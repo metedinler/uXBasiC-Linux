@@ -29,6 +29,39 @@ check literal 42 "$root/../tests/x86_emeklilik/basit.uxb"
 check sum 55 "$root/../tests/wasm_model/for_loop_sum.uxb"
 check output OUTPUT_ROOT_SMOKE "$root/../tests/output_policy/output_root_smoke.uxb"
 check diagnostic LIVE_JSON_SMOKE "$root/../tests/diagnostics/live_json_write_smoke.uxb"
+check integer_ops $'-3\n-2\n16\n-9\n20\n0\n5\n-5\n0\n5\n-1'
+for name in if_else_parity do_while_double select_case; do
+    suite="$root/../tests/wasm_model"
+    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+done
+
+check_error() {
+    local name=$1 expected_error=$2 expected_stdout=$3 rc=0
+    cat >"$name.uxb"
+    "$root/run_uxb.sh" elf64 "$name.uxb" -o "$name"
+    timeout 8 "./$name" >result 2>diagnostic || rc=$?
+    test "$rc" -eq 1
+    test "$(cat diagnostic)" = "$expected_error"
+    test "$(cat result)" = "$expected_stdout"
+    echo "PASS $name"
+}
+check_error divzero 'division by zero' '' <<'UXB'
+DIM n AS I64 = 7
+DIM d AS I64 = 0
+PRINT n \ d
+UXB
+check_error modzero 'modulo by zero' '' <<'UXB'
+DIM n AS I64 = 7
+DIM d AS I64 = 0
+PRINT n MOD d
+UXB
+check_error overflow 'integer division overflow' '0' <<'UXB'
+DIM a AS I64 = 1
+DIM b AS I64 = -1
+a = a SHL 63
+PRINT a MOD b
+PRINT a \ b
+UXB
 printf 'PRINT 3.5\n' > unsupported.uxb
 if "$root/run_uxb.sh" elf64 unsupported.uxb -o unsupported; then exit 1; fi
 test ! -e unsupported

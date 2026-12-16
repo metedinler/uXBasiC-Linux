@@ -1,6 +1,6 @@
 # uXBasic • Linux x86-64 ve Ranix
 
-Ortak kaynak sürümü [UxBasic_Full 1ec8ec3](https://github.com/metedinler/UxBasic_Full/tree/1ec8ec3). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full 50273e3](https://github.com/metedinler/UxBasic_Full/tree/50273e3). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
@@ -21,7 +21,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 
 ## Kapsam
 
-* Linux koşusunda motor seçimleriyle 501 kontrol geçti. ELF testleri beş programı beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
+* Linux koşusunda motor seçimleriyle 620 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
 * mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. Tek MAIN, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. Çok işlevli programlar ve kayan nokta kapsam dışındadır. MIR üzerinden C üretilmez.
 * build_libraries.sh 18 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
 
@@ -33,7 +33,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 linux/test_ranix.sh /path/to/build/ranix.elf
 ```
 
-Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Beş Linux ELF çıktısı konukta karşılaştırılır. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
+Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Altı Linux ELF çıktısı konukta karşılaştırılır. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
 
 ## Aralık ek testleri
 
@@ -49,3 +49,13 @@ done
 Bu manifest 142 girdi içerir. Negatif örneklerde çalıştırıcı sıfırdan farklı dönüş kodunu denetler. linux/test_numeric_ir.sh ayrıca tüm kayıtları, x64 FFI çağrı planını ve iki anlamsal denetim programını çalıştırır. x64 testi Windows için üretilen assembly metnini sınar.
 
 libuxffi.so yerel libffi çağrı sözleşmesini kullanır. Eski uxffi.dll ve uxb_bigfp.dll adları, derleyicinin yükleme katmanında Linux kitaplıklarına eşlenir. FFI örnekleri için uxmath.dll adı libuxmath.so yoluna yönlendirilir. Diğer Windows DLL dosyalarının Linux üzerinde yüklenmesi desteklenmez. FFI metin dönüşü için /proc/self/maps okunabilmelidir. Kontrol betiği hem gerçek metin dönüşünü hem de kullanılan tanıtıcının bırakıldığını sınar.
+
+## ELF64 tamsayı işlemleri
+
+`linux/tests/integer_ops.uxb` işaretli tamsayı bölme, MOD, NOT, SHL ve SHR
+işlemlerini sınar. Bölüm sıfıra doğru kesilir. Kalan, bölünenin işaretini
+taşır. SHR işaret bitini korur. 64 bit kaydırma sayısının altı düşük biti
+kullanılır. Sıfır bölen veya I64 alt sınırının -1'e bölünmesi durumunda
+program standart hataya tanı yazar ve 1 ile çıkar. Aynı sınırda MOD -1
+sonucu sıfırdır. `linux/test_elf64.sh` bu üç hata yolunda çıkış kodunu,
+standart çıktıyı ve tanıyı ayrı ayrı denetler.

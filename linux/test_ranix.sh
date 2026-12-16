@@ -12,7 +12,7 @@ ln -s busybox fs/bin/sh
 cp "$out/uxbasic" fs/bin/
 cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
 cp "$root/tests/product.uxb" fs/
-for test in product hello loop for branch; do
+for test in product hello loop for branch integer_ops; do
     "$root/run_uxb.sh" elf64 "$root/tests/$test.uxb" -o "fs/$test"
     "fs/$test" >"fs/$test.expected"
 done
@@ -27,7 +27,7 @@ cat >fs/sbin/init <<'INIT'
 set -e
 /bin/busybox uname -a
 cd /tmp
-for test in product hello loop for branch; do
+for test in product hello loop for branch integer_ops; do
     "/$test" >result
     /bin/busybox cmp result "/$test.expected"
     echo "ELF PASS $test"

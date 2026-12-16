@@ -57,9 +57,24 @@ Private Function ElfBinary(ByVal opId As Integer, ByRef code As String) As Integ
     Case UXB_OPID_MIR_ADD: code &= "add rax, rcx" & nl
     Case UXB_OPID_MIR_SUB: code &= "sub rax, rcx" & nl
     Case UXB_OPID_MIR_MUL: code &= "imul rax, rcx" & nl
-    Case UXB_OPID_MIR_AND: code &= "and rax, rcx" & nl
-    Case UXB_OPID_MIR_OR: code &= "or rax, rcx" & nl
-    Case UXB_OPID_MIR_XOR: code &= "xor rax, rcx" & nl
+    Case UXB_OPID_MIR_AND, UXB_OPID_MIR_BAND: code &= "and rax, rcx" & nl
+    Case UXB_OPID_MIR_OR, UXB_OPID_MIR_BOR: code &= "or rax, rcx" & nl
+    Case UXB_OPID_MIR_XOR, UXB_OPID_MIR_BXOR: code &= "xor rax, rcx" & nl
+    Case UXB_OPID_MIR_SHL: code &= "shl rax, cl" & nl
+    Case UXB_OPID_MIR_SHR: code &= "sar rax, cl" & nl
+    Case UXB_OPID_MIR_IDIV, UXB_OPID_MIR_MOD
+        ' x86 idiv traps on zero and INT64_MIN / -1. The latter has remainder zero.
+        code &= "test rcx, rcx" & nl
+        If opId = UXB_OPID_MIR_MOD Then
+            code &= "jz .Lmodzero" & nl & "cmp rcx, -1" & nl & "jne 1f" & nl
+            code &= "xor eax, eax" & nl & "jmp 2f" & nl
+        Else
+            code &= "jz .Ldivzero" & nl & "cmp rcx, -1" & nl & "jne 1f" & nl
+            code &= "neg rax" & nl & "jo .Loverflow" & nl & "jmp 2f" & nl
+        End If
+        code &= "1: cqo" & nl & "idiv rcx" & nl
+        If opId = UXB_OPID_MIR_MOD Then code &= "mov rax, rdx" & nl
+        code &= "2:" & nl
     Case UXB_OPID_MIR_EQ: cc = "e"
     Case UXB_OPID_MIR_NE: cc = "ne"
     Case UXB_OPID_MIR_LT: cc = "l"
@@ -71,6 +86,21 @@ Private Function ElfBinary(ByVal opId As Integer, ByRef code As String) As Integ
     If Len(cc) Then code &= "cmp rax, rcx" & nl & "set" & cc & " al" & nl & "movzx eax, al" & nl & "neg rax" & nl
     Return 1
 End Function
+
+Private Sub ElfEmitError(ByVal f As Integer, ByVal tag As String, ByVal msg As String)
+    Print #f, ".pushsection .rodata"
+    Print #f, tag & "_msg: .ascii " & Chr(34) & msg & Chr(34)
+    Print #f, ".byte 10"
+    Print #f, ".popsection"
+    Print #f, tag & ":"
+    Print #f, "mov edi, 2"
+    Print #f, "lea rsi, [rip+" & tag & "_msg]"
+    Print #f, "mov edx, " & ElfNum(Len(msg)+1)
+    Print #f, "call write@PLT"
+    Print #f, "mov eax, 1"
+    Print #f, "leave"
+    Print #f, "ret"
+End Sub
 
 Private Function UXBEmitElf64(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByRef dest As String, ByRef why As String) As Integer
     why = "ELF64 tek ana yordam ve doğrulanmış MIR gerektirir"
@@ -90,7 +120,7 @@ Private Function UXBEmitElf64(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, 
     If ElfFind(labels(), labelCount, "MAIN") <> 1 Then Return 0
     Dim nl As String = Chr(10), ro As String = ".section .rodata" & nl
     ro &= ".Lnum: .asciz " & Chr(34) & "%lld" & Chr(34) & nl & ".Ltxt: .asciz " & Chr(34) & "%s" & Chr(34) & nl
-    Dim code As String
+    Dim code As String, usesDivision As Integer, usesModulo As Integer
     For i As Integer = 0 To m.instructionCount-1
         Dim ins As MIRIRInstruction Ptr = @m.instructions(i)
         Dim opId As Integer = UXBMIRCanonicalId(*ins)
@@ -136,18 +166,23 @@ Private Function UXBEmitElf64(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, 
             Continue For
         Case UXB_OPID_MIR_LOAD_CONST
             If argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then Return 0
-        Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG
+        Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
             If argc <> 1 OrElse lhs = 0 Then Return 0
             If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
             code &= "mov rax, " & ElfMem(lhs) & nl
             If opId = UXB_OPID_MIR_NEG Then
                 If destType = UXB_TID_STRING Then Return 0
                 code &= "neg rax" & nl
+            ElseIf opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT Then
+                If destType = UXB_TID_STRING Then Return 0
+                code &= "not rax" & nl
             End If
         Case Else
             If argc <> 2 OrElse lhs = 0 OrElse rhs = 0 Then Return 0
             If slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then Return 0
             code &= "mov rax, " & ElfMem(lhs) & nl & "mov rcx, " & ElfMem(rhs) & nl
+            If opId = UXB_OPID_MIR_IDIV Then usesDivision = 1
+            If opId = UXB_OPID_MIR_MOD Then usesModulo = 1
             If ElfBinary(opId, code) = 0 Then Return 0
         End Select
         If ElfScalar(destType) = 0 OrElse ins->resultName = "" Then Return 0
@@ -172,6 +207,11 @@ Private Function UXBEmitElf64(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, 
     Print #f, "push rbp" & nl & "mov rbp, rsp" & nl & "sub rsp, " & ElfNum(((used*8+15) And Not 15))
     Print #f, code
     Print #f, ".Lexit:" & nl & "xor eax, eax" & nl & "leave" & nl & "ret"
+    If usesDivision Then
+        ElfEmitError f, ".Ldivzero", "division by zero"
+        ElfEmitError f, ".Loverflow", "integer division overflow"
+    End If
+    If usesModulo Then ElfEmitError f, ".Lmodzero", "modulo by zero"
     Print #f, ".size main, .-main" & nl & ".section .note.GNU-stack," & Chr(34) & Chr(34) & ",@progbits"
     Close #f
     why = ""
