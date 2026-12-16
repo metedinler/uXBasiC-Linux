@@ -10,11 +10,14 @@ cd "$work"
 uxb="$root/linux/run_uxb.sh"
 cc=${CCWIN:-x86_64-w64-mingw32-gcc}
 for fixture in adim08/positive/adim08_call_dll adim15/positive/adim15_call_dll_beep \
-               adim36_full_surface/positive/32_winapi_messagebox_decl; do
+               adim36_full_surface/positive/32_winapi_messagebox_decl s780_dll_sifir_arguman; do
     source_file="$root/xtestx/$fixture.bas"
     name=${fixture##*/}
     : >expected.txt
-    if [[ $name == 32_winapi_messagebox_decl ]]; then
+    if [[ $name == s780_dll_sifir_arguman ]]; then
+        source_file="$root/tests/kv_kapanis/$name.uxb"
+        awk '{sub(/\r$/,"");print}' "$root/tests/kv_kapanis/expected/$name.txt" >expected.txt
+    elif [[ $name == 32_winapi_messagebox_decl ]]; then
         echo WINAPI_ROUTE >expected.txt
     fi
     "$uxb" ffi "$source_file" -o "$work/$name"

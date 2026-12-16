@@ -52,6 +52,24 @@ Bu manifest 142 girdi içerir. Negatif örneklerde çalıştırıcı sıfırdan 
 
 libuxffi.so yerel libffi çağrı sözleşmesini kullanır. Eski uxffi.dll ve uxb_bigfp.dll adları, derleyicinin yükleme katmanında Linux kitaplıklarına eşlenir. FFI örnekleri için uxmath.dll adı libuxmath.so yoluna yönlendirilir. Diğer Windows DLL dosyalarının Linux üzerinde yüklenmesi desteklenmez. FFI metin dönüşü için /proc/self/maps okunabilmelidir. Kontrol betiği hem gerçek metin dönüşünü hem de kullanılan tanıtıcının bırakıldığını sınar.
 
+### Linux sistem çağrıları
+
+AST ve MIR için `libuxffi.so`, açık yol içermeyen DLL adlarında şu
+uyumlu imzaları eşler. Windows kitaplığı yüklenmez.
+
+| Kaynak | Linux karşılığı |
+| --- | --- |
+| kernel32.dll GetTickCount() | CLOCK_BOOTTIME, milisaniyenin düşük 32 biti |
+| kernel32.dll GetCurrentProcessId() | getpid() |
+| kernel32.dll Sleep(I32 veya U32) | nanosleep, milisaniye |
+| msvcrt.dll abs(I32) | libc abs |
+| user32.dll MessageBeep(I32 veya U32) | Terminal BEL, ses biçimi dikkate alınmaz |
+
+Sleep için VOID veya 32 bit sonuç kabul edilir. Diğer işlevler 32 bit
+sonuç döndürür. Bu uyarlama FFI izin kararını değiştirmez. Konsolun
+uyarı sesi ayarlara bağlıdır. `bash linux/test_ffi_platform.sh`
+desteklenen örnekleri ve desteklenmeyen imzaların reddini denetler.
+
 ## ELF64 tamsayı işlemleri
 
 `linux/tests/integer_ops.uxb` işaretli tamsayı bölme, MOD, NOT, SHL ve SHR
