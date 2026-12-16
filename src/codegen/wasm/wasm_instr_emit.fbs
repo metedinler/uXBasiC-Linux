@@ -48,95 +48,55 @@ Public Function UXBWasmMethodTargetId(ByRef targetName As String) As Integer
 End Function
 
 Public Function UXBWasmCanonicalOpcode(ByRef opcodeText As String) As String
-    Dim op As String
-    op = UCase(Trim(opcodeText))
+    Dim op As String = UCase(Trim(opcodeText))
     If Left(op, 4) = "MIR_" Then op = Mid(op, 5)
-    Select Case op
-    Case "NOP": Return "NOP"
-    Case "LOAD_CONST", "CONST": Return "LOAD_CONST"
-    Case "DIM": Return "DIM"
-    Case "LOCAL_DECL", "GLOBAL_DECL", "PARAM_DECL", "DECLARE", "AS": Return "DECL"
-    Case "LOAD_LOCAL", "LOAD_GLOBAL", "LOAD_VAR", "LOAD": Return "LOAD_VAR"
-    Case "STORE_LOCAL", "STORE_GLOBAL", "STORE_VAR", "STORE": Return "STORE_VAR"
-    Case "+", "ADD": Return "ADD"
-    Case "-", "SUB": Return "SUB"
-    Case "*", "MUL": Return "MUL"
-    Case "/", "DIV", "IDIV": Return "DIV"
-    Case "%", "MOD": Return "MOD"
-    Case "**", "POW": Return "POW"
-    Case "=", "==", "EQ": Return "EQ"
-    Case "<>", "!=", "NE": Return "NE"
-    Case "<", "LT": Return "LT"
-    Case "<=", "LE": Return "LE"
-    Case ">", "GT": Return "GT"
-    Case ">=", "GE": Return "GE"
-    Case "AND", "BAND": Return "AND"
-    Case "OR", "BOR": Return "OR"
-    Case "XOR", "^", "BXOR", "BITXOR": Return "XOR"
-    Case "NAND": Return "NAND"
-    Case "NOR": Return "NOR"
-    Case "XNOR", "NXOR", "EQV", "EQA", "IFF": Return "XNOR"
-    Case "IMP": Return "IMP"
-    Case "CIMP": Return "CIMP"
-    Case "NIMP": Return "NIMP"
-    Case "NCIMP": Return "NCIMP"
-    Case "IDA": Return "IDA"
-    Case "IDB": Return "IDB"
-    Case "NOTA": Return "NOTA"
-    Case "NOTB": Return "NOTB"
-    Case "NOT", "BNOT": Return "NOT"
-    Case "<<", "SHL": Return "SHL"
-    Case ">>", "SHR": Return "SHR"
-    Case "JMP_IF_FALSE", "JZ": Return "JZ"
-    Case "JMP_IF_TRUE", "JNZ": Return "JNZ"
-    Case "JMP", "GOTO": Return "JMP"
-    Case "GOSUB": Return "GOSUB"
-    Case "RETURN", "RET", "EXIT": Return "RET"
-    Case "CALL_RUNTIME", "PRINT", "INPUT", "TIMER", "RND", "RANDOMIZE", "CALL_BUILTIN", "CALL_EXTERNAL", "CALL", "HOST_CALL", "LIBRARY_CALL", "BROWSER_CALL", "JS_CALL", "EXTFP_CALL": Return "HOST_IMPORT"
-    Case "CALL_DLL", "CALL_API", "INLINE", "INLINE_ASM", "NATIVE_ONLY": Return "WASM_BLOCKED"
-    Case "FILE_OPEN", "OPEN", "FILE_CLOSE", "CLOSE", "FILE_READ", "GET", "FILE_WRITE", "PUT", "FILE_SEEK", "SEEK", "FILE_DELETE", "EOF", "LOF": Return "HOST_IMPORT"
-    Case "MEM_COPY", "MEMCOPY", "MEM_FILL", "MEMFILL", "MEM_LOAD", "PEEK", "MEM_STORE", "POKE", "MEMORY_LOAD", "MEMORY_STORE", "MEMORY_COPY", "MEMORY_FILL", "MEMORY_READ_SEQUENCE", "MEMORY_WRITE_SEQUENCE", "MIR_MEMORY_LOAD", "MIR_MEMORY_STORE", "MIR_MEMORY_COPY", "MIR_MEMORY_FILL", "MIR_MEMORY_READ_SEQUENCE", "MIR_MEMORY_WRITE_SEQUENCE": Return op
-    Case "ARRAY_FIELD_LOAD", "ARRAY_FIELD_STORE": Return op
-    Case "ARRAY_NEW", "ARRAY_LOAD", "ARRAY_STORE": Return "HOST_IMPORT"
-    Case "MEMORY_REF": Return "WASM_BLOCKED"
-    Case "ARRAY_SIZEOF": Return "DIRECT"
-    Case "OBJECT_NEW", "FIELD_LOAD", "FIELD_STORE", "UNION_FIELD_LOAD", "UNION_FIELD_STORE", "METHOD_CALL", "VIRTUAL_CALL", "DELETE_OBJECT": Return op
-    Case "JSON", "REGEX", "HTTP", "OS", "STRINGX", "LLAMA", "LUA", "PROLOG", "SQLITE", "CURL", "CRYPTO", "ARCHIVE", "IMAGE", "AUDIO", "GRAPHICS", "SERVER", "ONNX", "WEBGPU", "CANVAS": Return "HOST_IMPORT"
-    End Select
-    Return op
+    Dim rawId As Integer = UXBOpcodeIdFromName(opcodeText)
+    If rawId = 0 Then
+        If Left(op, 4) = "MIR_" Then Return op
+        rawId = UXBOpcodeIdFromName(op)
+    End If
+    If rawId = 0 Then Return op
+    Return UXBOpcodeNameFromId(UXBWasmOpcodeId(rawId))
 End Function
+
+Public Function UXBWasmCanonicalOpcodeId(ByRef ins As MIRIRInstruction) As Integer
+    If ins.opcodeId <> 0 Then Return UXBWasmOpcodeId(ins.opcodeId)
+    Return UXBOpcodeIdFromName(UXBWasmCanonicalOpcode(ins.opcode))
+End Function
+
 
 Public Function UXBWasmBinaryInstr(ByRef opcode As String) As String
     Dim op As String
     op = UXBWasmCanonicalOpcode(opcode)
-    Select Case op
-    Case "ADD": Return "i32.add"
-    Case "SUB": Return "i32.sub"
-    Case "MUL": Return "i32.mul"
-    Case "DIV": Return "i32.div_s"
-    Case "MOD": Return "i32.rem_s"
+    Dim localOpcodeId As Integer = UXBOpcodeIdFromName(op)
+    Select Case localOpcodeId
+    Case UXB_OPID_ADD: Return "i32.add"
+    Case UXB_OPID_SUB: Return "i32.sub"
+    Case UXB_OPID_MUL: Return "i32.mul"
+    Case UXB_OPID_DIV: Return "i32.div_s"
+    Case UXB_OPID_MOD: Return "i32.rem_s"
     ' S-077: unsigned forms (the WAT numeric model is i32; a 64-bit integer
     ' model for the WASM target is a separate registered item).
-    Case "UIDIV": Return "i32.div_u"
-    Case "UMOD": Return "i32.rem_u"
-    Case "ULT": Return "i32.lt_u"
-    Case "ULE": Return "i32.le_u"
-    Case "UGT": Return "i32.gt_u"
-    Case "UGE": Return "i32.ge_u"
-    Case "EQ": Return "i32.eq"
-    Case "NE": Return "i32.ne"
-    Case "LT": Return "i32.lt_s"
-    Case "LE": Return "i32.le_s"
-    Case "GT": Return "i32.gt_s"
-    Case "GE": Return "i32.ge_s"
-    Case "AND": Return "i32.and"
-    Case "OR": Return "i32.or"
-    Case "XOR": Return "i32.xor"
-    Case "SHL": Return "i32.shl"
-    Case "SHR": Return "i32.shr_s"
+    Case UXB_OPID_UIDIV: Return "i32.div_u"
+    Case UXB_OPID_UMOD: Return "i32.rem_u"
+    Case UXB_OPID_ULT: Return "i32.lt_u"
+    Case UXB_OPID_ULE: Return "i32.le_u"
+    Case UXB_OPID_UGT: Return "i32.gt_u"
+    Case UXB_OPID_UGE: Return "i32.ge_u"
+    Case UXB_OPID_EQ: Return "i32.eq"
+    Case UXB_OPID_NE: Return "i32.ne"
+    Case UXB_OPID_LT: Return "i32.lt_s"
+    Case UXB_OPID_LE: Return "i32.le_s"
+    Case UXB_OPID_GT: Return "i32.gt_s"
+    Case UXB_OPID_GE: Return "i32.ge_s"
+    Case UXB_OPID_AND: Return "i32.and"
+    Case UXB_OPID_OR: Return "i32.or"
+    Case UXB_OPID_XOR: Return "i32.xor"
+    Case UXB_OPID_SHL: Return "i32.shl"
+    Case UXB_OPID_SHR: Return "i32.shr_s"
     ' S-513: the lowering emits USHR for a shift right of an unsigned type; it has no sign to extend
     ' (U8/U16 hold a non-negative i32, a U32 above 2^31 is the same bit pattern), so the logical shift is exact.
-    Case "USHR": Return "i32.shr_u"
+    Case UXB_OPID_USHR: Return "i32.shr_u"
     End Select
     Return ""
 End Function
@@ -147,6 +107,7 @@ End Function
 ' 32 bit uses the native rotate. Operands are variable reads or constants, so they can be emitted more than once.
 ' 64 bit rotation cannot be expressed on the i32 carrier: that is an explicit error, never a silent value.
 Public Function UXBWasmEmitRotate(ByRef ins As MIRIRInstruction, ByRef op As String, ByRef errText As String) As String
+    Dim localOpcodeId As Integer = UXBOpcodeIdFromName(op)
     If Trim(ins.result) = "" Or ins.operandCount < 2 Then
         errText = "WAT " & op & " requires two operands and a result"
         Return ""
@@ -160,22 +121,26 @@ Public Function UXBWasmEmitRotate(ByRef ins As MIRIRInstruction, ByRef op As Str
     Case "U16": widthBits = 16
     Case "I16": widthBits = 16: signedResult = 1
     Case "U32", "I32": widthBits = 32
+    Case "U64", "I64": widthBits = 64   ' S-085: exact i64 carrier
     Case Else
-        errText = "UXB_WASM_ROTATE_WIDTH_UNSUPPORTED: " & op & " on " & IIf(srcType = "", "an untyped value", srcType) & " (the WASM integer model is 32 bit)"
+        errText = "UXB_WASM_ROTATE_WIDTH_UNSUPPORTED: " & op & " on " & IIf(srcType = "", "an untyped value", srcType)
         Return ""
     End Select
     Dim s As String
-    If widthBits = 32 Then
-        s = UXBWasmEmitValue(ins.operands(0)) & UXBWasmEmitValue(ins.operands(1))
-        s &= "      " & IIf(op = "ROL", "i32.rotl", "i32.rotr") & Chr(10)
+    If widthBits = 64 Then
+        s = UXBWasmTypedValue(ins.operands(0), srcType) & UXBWasmTypedValue(ins.operands(1), srcType)
+        s &= "      " & IIf(localOpcodeId = UXB_OPID_ROL, "i64.rotl", "i64.rotr") & Chr(10)
+    ElseIf widthBits = 32 Then
+        s = UXBWasmTypedValue(ins.operands(0), srcType) & UXBWasmTypedValue(ins.operands(1), "I32")
+        s &= "      " & IIf(localOpcodeId = UXB_OPID_ROL, "i32.rotl", "i32.rotr") & Chr(10)
     Else
         Dim maskText As String = LTrim(Str((1 Shl widthBits) - 1))
         Dim countMaskText As String = LTrim(Str(widthBits - 1))
         Dim widthText As String = LTrim(Str(widthBits))
-        Dim fwdShift As String = UXBWasmEmitValue(ins.operands(1)) & "      i32.const " & countMaskText & Chr(10) & "      i32.and" & Chr(10)
+        Dim fwdShift As String = UXBWasmTypedValue(ins.operands(1), "I32") & "      i32.const " & countMaskText & Chr(10) & "      i32.and" & Chr(10)
         Dim backShift As String = "      i32.const " & widthText & Chr(10) & fwdShift & "      i32.sub" & Chr(10) & "      i32.const " & countMaskText & Chr(10) & "      i32.and" & Chr(10)
-        Dim keepBits As String = UXBWasmEmitValue(ins.operands(0)) & "      i32.const " & maskText & Chr(10) & "      i32.and" & Chr(10)
-        If op = "ROL" Then
+        Dim keepBits As String = UXBWasmTypedValue(ins.operands(0), "I32") & "      i32.const " & maskText & Chr(10) & "      i32.and" & Chr(10)
+        If localOpcodeId = UXB_OPID_ROL Then
             s = keepBits & fwdShift & "      i32.shl" & Chr(10) & keepBits & backShift & "      i32.shr_u" & Chr(10)
         Else
             s = keepBits & fwdShift & "      i32.shr_u" & Chr(10) & keepBits & backShift & "      i32.shl" & Chr(10)
@@ -204,7 +169,13 @@ Public Function UXBWasmEmitValue(ByRef valueText As String) As String
     If UCase(t) = "ME" Or UCase(t) = "SUPER" Then t = "THIS"
     Dim radixDecimal As String = UXBWasmRadixLiteralDecimal(t)   ' S-563
     If radixDecimal <> "" Then t = radixDecimal
-    If UXBWasmIsIntLiteral(t) <> 0 Then Return "      i32.const " & t & Chr(10)
+    If UXBWasmIsIntLiteral(t) <> 0 Then
+        ' S-085: a literal outside the i32 range is a 64-bit constant (exact bit pattern; U64 above the I64 maximum).
+        Dim litBits As ULongInt
+        Dim litKind As Integer = UXBWasmIntLiteralBits(t, litBits)
+        If litKind >= 2 Then Return "      i64.const " & UXBWasmBitsI64Text(litBits) & Chr(10)
+        Return "      i32.const " & t & Chr(10)
+    End If
     If LCase(t) = "true" Then Return "      i32.const -1" & Chr(10)
     If LCase(t) = "false" Then Return "      i32.const 0" & Chr(10)
     If UXBWasmLooksLikeStringSymbol(t) <> 0 Then Return UXBWasmStringLiteral(t)
@@ -218,8 +189,9 @@ End Function
 Private Function UXBWasmIsLogic16Opcode(ByRef opcodeText As String) As Integer
     Dim op As String
     op = UXBWasmCanonicalOpcode(opcodeText)
-    Select Case op
-    Case "NAND", "NOR", "XNOR", "IMP", "CIMP", "NIMP", "NCIMP", "IDA", "IDB", "NOTA", "NOTB"
+    Dim localOpcodeId As Integer = UXBOpcodeIdFromName(op)
+    Select Case localOpcodeId
+    Case UXB_OPID_NAND, UXB_OPID_NOR, UXB_OPID_XNOR, UXB_OPID_IMP, UXB_OPID_CIMP, UXB_OPID_NIMP, UXB_OPID_NCIMP, UXB_OPID_IDA, UXB_OPID_IDB, UXB_OPID_NOTA, UXB_OPID_NOTB
         Return 1
     End Select
     Return 0
@@ -233,71 +205,43 @@ Public Function UXBWasmEmitBitNot32() As String
 End Function
 
 Public Function UXBWasmEmitLogic16Binary(ByRef opcodeText As String, ByRef lhsText As String, ByRef rhsText As String, ByRef resultName As String, ByRef errText As String) As String
-    ' WASM MVP path is i32, so Logic16 is emitted as 32-bit bit logic.
-    ' TRUE is i32.const -1, FALSE is i32.const 0.
-    Dim op As String
+    ' Logic16 is bitwise logic on the integer carrier. S-085: the width is 64 bit when either operand or the result is a
+    ' 64-bit integer (exact i64 lane), otherwise 32 bit. TRUE is -1, FALSE is 0 in both widths.
+    Dim op As String = UXBWasmCanonicalOpcode(opcodeText)
+    Dim domainType As String = "I32"
+    If UXBWasmCarrier(UXBWasmValueType(lhsText)) = "i64" Or UXBWasmCarrier(UXBWasmValueType(rhsText)) = "i64" Or UXBWasmCarrier(UXBWasmValueType(resultName)) = "i64" Then domainType = "I64"
+    Dim c As String = UXBWasmCarrier(domainType)
+    Dim a As String = UXBWasmTypedValue(lhsText, domainType)
+    Dim b As String = UXBWasmTypedValue(rhsText, domainType)
+    Dim bitNot As String = "      " & c & ".const -1" & Chr(10) & "      " & c & ".xor" & Chr(10)
     Dim outText As String
-    op = UXBWasmCanonicalOpcode(opcodeText)
-    outText = ""
-    Select Case op
-    Case "NAND"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= "      i32.and" & Chr(10)
-        outText &= UXBWasmEmitBitNot32()
-    Case "NOR"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= "      i32.or" & Chr(10)
-        outText &= UXBWasmEmitBitNot32()
-    Case "XNOR"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= "      i32.xor" & Chr(10)
-        outText &= UXBWasmEmitBitNot32()
-    Case "IMP"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitBitNot32()
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= "      i32.or" & Chr(10)
-    Case "CIMP"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= UXBWasmEmitBitNot32()
-        outText &= "      i32.or" & Chr(10)
-    Case "NIMP"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= UXBWasmEmitBitNot32()
-        outText &= "      i32.and" & Chr(10)
-    Case "NCIMP"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitBitNot32()
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= "      i32.and" & Chr(10)
-    Case "IDA"
-        outText &= UXBWasmEmitValue(lhsText)
-    Case "IDB"
-        outText &= UXBWasmEmitValue(rhsText)
-    Case "NOTA"
-        outText &= UXBWasmEmitValue(lhsText)
-        outText &= UXBWasmEmitBitNot32()
-    Case "NOTB"
-        outText &= UXBWasmEmitValue(rhsText)
-        outText &= UXBWasmEmitBitNot32()
+    Dim localOpcodeId As Integer = UXBOpcodeIdFromName(op)
+    Select Case localOpcodeId
+    Case UXB_OPID_NAND: outText = a & b & "      " & c & ".and" & Chr(10) & bitNot
+    Case UXB_OPID_NOR: outText = a & b & "      " & c & ".or" & Chr(10) & bitNot
+    Case UXB_OPID_XNOR: outText = a & b & "      " & c & ".xor" & Chr(10) & bitNot
+    Case UXB_OPID_IMP: outText = a & bitNot & b & "      " & c & ".or" & Chr(10)
+    Case UXB_OPID_CIMP: outText = a & b & bitNot & "      " & c & ".or" & Chr(10)
+    Case UXB_OPID_NIMP: outText = a & b & bitNot & "      " & c & ".and" & Chr(10)
+    Case UXB_OPID_NCIMP: outText = a & bitNot & b & "      " & c & ".and" & Chr(10)
+    Case UXB_OPID_IDA: outText = a
+    Case UXB_OPID_IDB: outText = b
+    Case UXB_OPID_NOTA: outText = a & bitNot
+    Case UXB_OPID_NOTB: outText = b & bitNot
     Case Else
         errText = "WAT Logic16 mapping missing: " & opcodeText
         Return ""
     End Select
-    If Trim(resultName) <> "" Then outText &= UXBWasmEmitVarSet(resultName)
+    If Trim(resultName) <> "" Then outText &= UXBWasmConvert(domainType, UXBWasmValueType(resultName)) & UXBWasmEmitVarSet(resultName)
     Return outText
 End Function
 
 Public Function UXBWasmOpcodeIsDirect(ByRef opcodeText As String) As Integer
     Dim op As String
     op = UXBWasmCanonicalOpcode(opcodeText)
-    Select Case op
-    Case "NOP", "DECL", "LOAD_CONST", "LOAD_VAR", "STORE_VAR", "ADD", "SUB", "MUL", "DIV", "MOD", "POW", "EQ", "NE", "LT", "LE", "GT", "GE", "AND", "OR", "XOR", "NAND", "NOR", "XNOR", "IMP", "CIMP", "NIMP", "NCIMP", "IDA", "IDB", "NOTA", "NOTB", "SHL", "SHR", "USHR", "ROL", "ROR", "JMP", "JZ", "JNZ", "RET"
+    Dim localOpcodeId As Integer = UXBOpcodeIdFromName(op)
+    Select Case localOpcodeId
+    Case UXB_OPID_NOP, UXB_OPID_DECL, UXB_OPID_LOAD_CONST, UXB_OPID_LOAD_VAR, UXB_OPID_STORE_VAR, UXB_OPID_ADD, UXB_OPID_SUB, UXB_OPID_MUL, UXB_OPID_DIV, UXB_OPID_MOD, UXB_OPID_POW, UXB_OPID_EQ, UXB_OPID_NE, UXB_OPID_LT, UXB_OPID_LE, UXB_OPID_GT, UXB_OPID_GE, UXB_OPID_AND, UXB_OPID_OR, UXB_OPID_XOR, UXB_OPID_NAND, UXB_OPID_NOR, UXB_OPID_XNOR, UXB_OPID_IMP, UXB_OPID_CIMP, UXB_OPID_NIMP, UXB_OPID_NCIMP, UXB_OPID_IDA, UXB_OPID_IDB, UXB_OPID_NOTA, UXB_OPID_NOTB, UXB_OPID_SHL, UXB_OPID_SHR, UXB_OPID_USHR, UXB_OPID_ROL, UXB_OPID_ROR, UXB_OPID_JMP, UXB_OPID_JZ, UXB_OPID_JNZ, UXB_OPID_RET
         Return 1
     End Select
     If UXBWasmBinaryInstr(op) <> "" Then Return 1
@@ -336,11 +280,32 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "SGN": Return 23
     Case "CDBL": Return 24
     Case "CSNG": Return 25
+    Case "ROUND", "ROUND_EVEN": Return 26
+    Case "ROUND_AWAY": Return 27
+    Case "ROUND_TRUNC": Return 28
+    Case "ROUND_FLOOR": Return 29
+    Case "ROUND_CEIL": Return 30
     Case "LEN": Return 30
     Case "ASC": Return 31
     Case "CHR": Return 32
     Case "VAL": Return 33
     Case "STR": Return 34
+    ' TIP-P1b: IEEE class tests (35 = F32 STR is taken).
+    Case "ISNAN": Return 36
+    Case "ISINF": Return 37
+    Case "ISFINITE": Return 38
+    ' TIP-P2b: tipli parse (39 durum, 40..49 deger kind 1..10)
+    Case "_UXB_VAL_STATUS": Return 39
+    Case "_UXB_VALI8_VALUE": Return 40
+    Case "_UXB_VALU8_VALUE": Return 41
+    Case "_UXB_VALI16_VALUE": Return 42
+    Case "_UXB_VALU16_VALUE": Return 43
+    Case "_UXB_VALI32_VALUE": Return 44
+    Case "_UXB_VALU32_VALUE": Return 45
+    Case "_UXB_VALI64_VALUE": Return 46
+    Case "_UXB_VALU64_VALUE": Return 47
+    Case "_UXB_VALF32_VALUE": Return 48
+    Case "_UXB_VALF64_VALUE": Return 49
     Case "OPEN": Return 50
     Case "CLOSE": Return 51
     Case "GET": Return 52
@@ -359,6 +324,9 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "ARRAY_NEW": Return 80
     Case "ARRAY_LOAD": Return 81
     Case "ARRAY_STORE": Return 82
+    Case "INLINE_FIELD_ARRAY_LOAD": Return 145
+    Case "INLINE_FIELD_ARRAY_STORE": Return 146
+    Case "INLINE_FIELD_ARRAY_REF": Return 147
     Case "OBJECT_NEW": Return 90
     Case "FIELD_LOAD": Return 91
     Case "FIELD_STORE": Return 92
@@ -366,6 +334,44 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "VIRTUAL_CALL": Return 94
     Case "DELETE_OBJECT": Return 95
     Case "PROGRAM_END": Return 97
+    Case "LIST_NEW": Return 110
+    Case "LISTADD": Return 111
+    Case "LISTGET": Return 112
+    Case "LISTSET": Return 113
+    Case "LISTREMOVE": Return 114
+    Case "LISTCLEAR": Return 115
+    Case "LISTLEN": Return 116
+    Case "DICT_NEW": Return 120
+    Case "DICTSET": Return 121
+    Case "DICTGET": Return 122
+    Case "DICTHAS": Return 123
+    Case "DICTCLEAR": Return 124
+    Case "DICTLEN": Return 125
+    Case "DICTKEYAT": Return 126
+    Case "DICTVALUEAT": Return 127
+    Case "SET_NEW": Return 130
+    Case "SETADD": Return 131
+    Case "SETHAS": Return 132
+    Case "SETREMOVE": Return 133
+    Case "SETCLEAR": Return 134
+    Case "SETLEN": Return 135
+    Case "SETMEMBERAT": Return 136
+    Case "ITER_CREATE": Return 140
+    Case "ITER_NEXT": Return 141
+    Case "ITER_CLOSE": Return 142
+    Case "ITER_AUX": Return 144
+    Case "ITER_HASVALUE": Return 143
+    Case "__UXB_DATA_APPEND": Return 160
+    Case "__UXB_DATA_READ": Return 161
+    Case "__UXB_DATA_RESTORE": Return 162
+    Case "RATIONAL.FROM_I64": Return 170
+    Case "RATIONAL.FROM_PAIR": Return 171
+    Case "RATIONAL.ADD": Return 172
+    Case "RATIONAL.SUB": Return 173
+    Case "RATIONAL.MUL": Return 174
+    Case "RATIONAL.DIV": Return 175
+    Case "RATIONAL.EQ": Return 176
+    Case "RATIONAL.GT": Return 177
     End Select
     Return -1
 End Function
@@ -381,16 +387,44 @@ Public Function UXBWasmEmitHostCall4(ByRef callName As String, ByRef ins As MIRI
         Return ""
     End If
     outText &= "      i32.const " & Str(hostCallId) & Chr(10)
+    Dim collectionValueKind As Integer = 0
+    Dim upperCall As String = UCase(Trim(callName))
+    ' S-764: SETADD/SETHAS/SETREMOVE carry the same value-kind argument as LIST
+    ' (1 integer, 2 float, 3 text). The host used to guess "text handle first",
+    ' so I32 members 7 and 9 were both read as one empty string.
+    Dim isSetMemberCall As Integer = 0
+    If upperCall = "SETADD" Or upperCall = "SETHAS" Or upperCall = "SETREMOVE" Then isSetMemberCall = 1
+    If upperCall = "LISTADD" Or upperCall = "LISTSET" Or upperCall = "LISTGET" Or isSetMemberCall <> 0 Then
+        Dim kindType As String
+        If upperCall = "LISTGET" Then
+            kindType = UXBWasmSourceType(UXBWasmValueType(resultName))
+        ElseIf ins.operandCount > 2 Then
+            ' LISTADD value is operand 2; LISTSET value is operand 3
+            ' (operand 2 is the index).  Using the index type here silently
+            ' encoded STRING updates as numeric handles on WASM.
+            Dim valueOperand As Integer = IIf(upperCall = "LISTSET", 3, 2)
+            If valueOperand < ins.operandCount Then kindType = UXBWasmSourceType(UXBWasmValueType(ins.operands(valueOperand)))
+        End If
+        If UXBWasmIsText(kindType) <> 0 Then
+            collectionValueKind = 3
+        ElseIf Left(kindType, 1) = "F" Then
+            collectionValueKind = 2
+        Else
+            collectionValueKind = 1
+        End If
+    End If
     For i = 0 To 3
-        If startIndex + i < ins.operandCount Then
-            outText &= UXBWasmEmitValue(ins.operands(startIndex + i))
+        If i = 3 And collectionValueKind <> 0 Then
+            outText &= "      i32.const " & LTrim(Str(collectionValueKind)) & Chr(10)
+        ElseIf startIndex + i < ins.operandCount Then
+            outText &= UXBWasmTypedValue(ins.operands(startIndex + i), "I32")
         Else
             outText &= "      i32.const 0" & Chr(10)
         End If
     Next i
     outText &= "      call $uxb_host_call4" & Chr(10)
     If Trim(resultName) <> "" Then
-        outText &= UXBWasmEmitVarSet(resultName)
+        outText &= UXBWasmConvert("I32", UXBWasmValueType(resultName)) & UXBWasmEmitVarSet(resultName)
     Else
         outText &= "      drop" & Chr(10)
     End If

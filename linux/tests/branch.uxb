@@ -1,0 +1,6 @@
+DIM n AS I32 = 17
+IF n > 10 THEN
+  PRINT n - 2
+ELSE
+  PRINT 99
+END IF

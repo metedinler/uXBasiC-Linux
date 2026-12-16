@@ -37,17 +37,76 @@ Private Function UXBMIRInterpObjectRefLive(ByRef ctx As UXBInterpContext, ByRef 
     Return 1
 End Function
 
+Private Function UXBMIRInterpInlineFieldSlot(ByRef st As UXBMIRInterpState, ByRef rootName As String, ByRef fieldName As String, ByVal createSlot As Integer) As Integer
+    Dim rootIdx As Integer = UXBMIRInterpFindVar(st, rootName)
+    If rootIdx < 0 Then Return -1
+    Dim rootVar As UXBMIRInterpVar Ptr = st.vars(rootIdx)
+    For i As Integer = 0 To rootVar->inlineFieldCount - 1
+        If UCase(Trim(rootVar->inlineFieldNames(i))) = UCase(Trim(fieldName)) Then Return i
+    Next i
+    If createSlot = 0 Or rootVar->inlineFieldCount >= 8 Then Return -1
+    Dim slot As Integer = rootVar->inlineFieldCount
+    rootVar->inlineFieldNames(slot) = UCase(Trim(fieldName))
+    rootVar->inlineFieldCount += 1
+    Return slot
+End Function
+
 Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef ctx As UXBInterpContext, ByRef st As UXBMIRInterpState) As UXBInterpValue
-    Dim op As String = UXBMIRStep4CanonicalOpcode(ins.opcode)
-    Select Case op
-    Case "MIR_ARRAY_NEW"
+    Dim dispatchId As Integer = UXBMIRCanonicalId(ins)
+    If dispatchId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_LOAD Then
+        If ins.operandCount < 6 Or Trim(ins.resultName) = "" Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "inline field array load operands invalid")
+        Dim rootIdx As Integer = UXBMIRInterpFindVar(st, ins.operands(0))
+        If rootIdx < 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "inline field root not found: " & ins.operands(0))
+        Dim slot As Integer = UXBMIRInterpInlineFieldSlot(st, ins.operands(0), ins.operands(2), 1)
+        Dim iv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
+        Dim loadLower As Integer = 0, loadCount As Integer = 256
+        If ins.operandCount >= 8 Then loadLower = CInt(Val(Trim(ins.operands(6)))): loadCount = CInt(Val(Trim(ins.operands(7))))
+        Dim loadPos As Integer = CInt(iv.intValue) - loadLower
+        If loadPos < 0 Or loadPos >= loadCount Or loadPos >= 256 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "inline field array index out of bounds")
+        If st.vars(rootIdx)->inlineFieldItemCounts(slot) <= loadPos Then st.vars(rootIdx)->inlineFieldItemCounts(slot) = loadPos + 1
+        Dim loaded As UXBInterpValue = st.vars(rootIdx)->inlineFieldItems(slot, loadPos)
+        If loaded.kind = UXB_VAL_VOID Then loaded = UXBInterpValueDefaultForType(ins.resultType)
+        Return loaded
+    End If
+    If dispatchId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_STORE Then
+        If ins.operandCount < 7 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "inline field array store operands invalid")
+        Dim rootIdx As Integer = UXBMIRInterpFindVar(st, ins.operands(0))
+        If rootIdx < 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "inline field root not found: " & ins.operands(0))
+        Dim slot As Integer = UXBMIRInterpInlineFieldSlot(st, ins.operands(0), ins.operands(2), 1)
+        Dim iv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
+        Dim storeLower As Integer = 0, storeCount As Integer = 256
+        If ins.operandCount >= 9 Then storeLower = CInt(Val(Trim(ins.operands(7)))): storeCount = CInt(Val(Trim(ins.operands(8))))
+        Dim storePos As Integer = CInt(iv.intValue) - storeLower
+        If storePos < 0 Or storePos >= storeCount Or storePos >= 256 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "inline field array index out of bounds")
+        st.vars(rootIdx)->inlineFieldItems(slot, storePos) = UXBMIRInterpGetOperand(st, ins.operands(3))
+        If st.vars(rootIdx)->inlineFieldItemCounts(slot) <= storePos Then st.vars(rootIdx)->inlineFieldItemCounts(slot) = storePos + 1
+        Return UXBInterpValueVoid()
+    End If
+    If dispatchId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF Then
+        If ins.operandCount < 5 Or Trim(ins.resultName) = "" Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "inline field REF operands invalid")
+        Dim refValue As UXBInterpValue = UXBInterpValueVoid()
+        refValue.kind = UXB_VAL_PTR
+        refValue.typeName = "REF TO " & UCase(Trim(ins.operands(2)))
+        refValue.refKind = 1
+        refValue.refRootName = Trim(ins.operands(0))
+        refValue.refFieldName = UCase(Trim(ins.operands(1)))
+        refValue.refElemType = UCase(Trim(ins.operands(2)))
+        refValue.refElemOffset = CInt(Val(Trim(ins.operands(3))))
+        refValue.refElemStride = CInt(Val(Trim(ins.operands(4))))
+        refValue.refLowerBound = 0
+        refValue.refElementCount = 256
+        If ins.operandCount >= 7 Then refValue.refLowerBound = CInt(Val(Trim(ins.operands(5)))): refValue.refElementCount = CInt(Val(Trim(ins.operands(6))))
+        Return refValue
+    End If
+    Select Case dispatchId
+    Case UXB_OPID_MIR_ARRAY_NEW
         Dim id As Integer = UXBInterpHeapAlloc(ctx.heap, "ARRAY", ins.resultType)
         If ins.operandCount > 0 Then
             Dim n As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
             UXBInterpHeapResizeArray ctx.heap, id, CInt(n.intValue)
         End If
         Return UXBInterpValueHandle("ARRAY", id)
-    Case "MIR_ARRAY_REDIM"
+    Case UXB_OPID_MIR_ARRAY_REDIM
         ' S-035: REDIM / REDIM PRESERVE was a silent no-op in canonical-MIR --
         ' the raw "REDIM" opcode used to canonicalize to MIR_ARRAY_NEW (mir_registry.fbs),
         ' an unrelated opcode that allocates a brand-new orphaned array and
@@ -63,29 +122,57 @@ Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef
         Dim redimLower As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
         Dim redimUpper As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(2))
         Dim redimPreserve As Integer = CInt(Val(Trim(ins.operands(3))))
-        If UXBInterpHeapRedimArray(ctx.heap, redimArrId, CInt(redimLower.intValue), CInt(redimUpper.intValue), redimPreserve) = 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_BAD_ARGUMENT, "REDIM: invalid array bounds")
+        Dim replacementId As Integer
+        If UXBInterpHeapRedimArrayReplace(ctx.heap, redimArrId, CInt(redimLower.intValue), CInt(redimUpper.intValue), redimPreserve, replacementId) = 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_BAD_ARGUMENT, "REDIM: invalid array bounds")
+        st.vars(redimVarIdx)->value = UXBInterpValueHandle("ARRAY", replacementId)
         Return UXBInterpValueVoid()
-    Case "MIR_OBJECT_NEW"
+    Case UXB_OPID_MIR_OBJECT_NEW
         Dim objectTypeName As String
         objectTypeName = ins.resultType
         If ins.operandCount >= 1 And Trim(ins.operands(0)) <> "" Then objectTypeName = UCase(Trim(ins.operands(0)))
         Dim id As Integer = UXBInterpHeapAlloc(ctx.heap, "OBJECT", objectTypeName)
         Return UXBInterpValueHandle("OBJECT", id)
-    Case "MIR_ARRAY_LOAD"
+    Case UXB_OPID_MIR_ARRAY_LOAD
         If ins.operandCount < 2 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "MIR_ARRAY_LOAD requires array and index")
         Dim av As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
         Dim iv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
+        If av.refKind = 1 Then
+            Dim refRootIdx As Integer = UXBMIRInterpFindVar(st, av.refRootName)
+            If refRootIdx < 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "REF root not found: " & av.refRootName)
+            Dim refSlot As Integer = UXBMIRInterpInlineFieldSlot(st, av.refRootName, av.refFieldName, 1)
+            Dim refPos As Integer = CInt(iv.intValue) - av.refLowerBound
+            If refPos < 0 Or refPos >= av.refElementCount Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "REF index out of bounds: " & av.refFieldName)
+            Dim refLoaded As UXBInterpValue = st.vars(refRootIdx)->inlineFieldItems(refSlot, refPos)
+            If refLoaded.kind = UXB_VAL_VOID Then refLoaded = UXBInterpValueDefaultForType(av.refElemType)
+            Return refLoaded
+        End If
+        If Left(UCase(Trim(av.typeName)), 7) = "REF TO " And av.kind <> UXB_VAL_ARRAY Then
+            Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "invalid or expired REF")
+        End If
         Dim outv As UXBInterpValue = UXBInterpValueVoid()
         If UXBInterpHeapGetIndex(ctx.heap, UXBMIRInterpObjectId(av), CInt(iv.intValue), outv) = 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, UXBMIRInterpArrayOobText(ctx.heap, UXBMIRInterpObjectId(av)))
         Return outv
-    Case "MIR_ARRAY_STORE"
+    Case UXB_OPID_MIR_ARRAY_STORE
         If ins.operandCount < 3 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "MIR_ARRAY_STORE requires array, index and value")
         Dim av As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
         Dim iv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
         Dim vv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(2))
+        If av.refKind = 1 Then
+            Dim refRootIdx2 As Integer = UXBMIRInterpFindVar(st, av.refRootName)
+            If refRootIdx2 < 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "REF root not found: " & av.refRootName)
+            Dim refSlot2 As Integer = UXBMIRInterpInlineFieldSlot(st, av.refRootName, av.refFieldName, 1)
+            Dim refPos2 As Integer = CInt(iv.intValue) - av.refLowerBound
+            If refPos2 < 0 Or refPos2 >= av.refElementCount Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "REF index out of bounds: " & av.refFieldName)
+            st.vars(refRootIdx2)->inlineFieldItems(refSlot2, refPos2) = vv
+            If st.vars(refRootIdx2)->inlineFieldItemCounts(refSlot2) <= refPos2 Then st.vars(refRootIdx2)->inlineFieldItemCounts(refSlot2) = refPos2 + 1
+            Return UXBInterpValueVoid()
+        End If
+        If Left(UCase(Trim(av.typeName)), 7) = "REF TO " And av.kind <> UXB_VAL_ARRAY Then
+            Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "invalid or expired REF")
+        End If
         If UXBInterpHeapSetIndex(ctx.heap, UXBMIRInterpObjectId(av), CInt(iv.intValue), vv) = 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, UXBMIRInterpArrayOobText(ctx.heap, UXBMIRInterpObjectId(av)))
         Return UXBInterpValueVoid()
-    Case "MIR_FIELD_LOAD"
+    Case UXB_OPID_MIR_FIELD_LOAD
         If ins.operandCount < 2 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "MIR_FIELD_LOAD requires object and field")
         Dim ov As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
         Dim fieldName As String = ins.operands(1)
@@ -115,7 +202,7 @@ Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef
             Return UXBInterpValueInt(0)
         End If
         Return outv
-    Case "MIR_FIELD_STORE"
+    Case UXB_OPID_MIR_FIELD_STORE
         If ins.operandCount < 3 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "MIR_FIELD_STORE requires object, field and value")
         Dim ov As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
         Dim fieldName As String = ins.operands(1)
@@ -129,7 +216,7 @@ Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef
             Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "object field cannot be written: " & fieldName)
         End If
         Return UXBInterpValueVoid()
-    Case "MIR_ARRAY_FIELD_LOAD"
+    Case UXB_OPID_MIR_ARRAY_FIELD_LOAD
         ' S-050: real fix for array-of-TYPE field reads with a runtime index
         ' (e.g. pts(i).X). Previously this case fell through generic
         ' CALL_EXPR lowering into a flat compile-time-literal pseudo-variable
@@ -163,7 +250,7 @@ Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef
         Dim afl_outv As UXBInterpValue = UXBInterpValueVoid()
         If UXBInterpHeapGetField(ctx.heap, afl_elemObjId, afl_fieldName, afl_outv) = 0 Then Return UXBInterpValueDefaultForType(ins.resultType)
         Return afl_outv
-    Case "MIR_ARRAY_FIELD_STORE"
+    Case UXB_OPID_MIR_ARRAY_FIELD_STORE
         ' S-050: write-side counterpart of MIR_ARRAY_FIELD_LOAD -- see its
         ' comment. Same lazy-materialize-then-write behavior.
         If ins.operandCount < 4 Then Return UXBInterpValueError(UXB_INTERP_ERR_MIR_OPCODE, "MIR_ARRAY_FIELD_STORE requires array, index, field and value")
@@ -186,10 +273,10 @@ Function UXBMIRInterpExecArrayObject(ByRef ins As UXBMIRInstructionRecord, ByRef
         End If
         If UXBInterpHeapSetField(ctx.heap, afs_elemObjId, afs_fieldName, afs_vv) = 0 Then Return UXBInterpValueError(UXB_INTERP_ERR_RUNTIME_SERVICE, "object field cannot be written: " & afs_fieldName)
         Return UXBInterpValueVoid()
-    Case "MIR_TYPE_DECL", "MIR_CLASS_DECL", "MIR_METHOD_DECL", "MIR_INTERFACE_DECL", "MIR_PROPERTY_DECL", "MIR_OPERATOR_DECL", "MIR_CONSTRUCTOR_DECL", "MIR_DESTRUCTOR_DECL", "MIR_IMPLEMENTS_DECL"
+    Case UXB_OPID_MIR_TYPE_DECL, UXB_OPID_MIR_CLASS_DECL, UXB_OPID_MIR_METHOD_DECL, UXB_OPID_MIR_INTERFACE_DECL, UXB_OPID_MIR_PROPERTY_DECL, UXB_OPID_MIR_OPERATOR_DECL, UXB_OPID_MIR_CONSTRUCTOR_DECL, UXB_OPID_MIR_DESTRUCTOR_DECL, UXB_OPID_MIR_IMPLEMENTS_DECL
         UXBRuntimeOutputEventAdd ctx.runtime, "META", UXBMIRStep4CanonicalOpcode(ins.opcode), ins.resultName
         Return UXBInterpValueVoid()
-    Case "MIR_DELETE_OBJECT"
+    Case UXB_OPID_MIR_DELETE_OBJECT
         If ins.operandCount < 1 Then Return UXBInterpValueVoid()
         Dim dv As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(0))
         UXBRuntimeOutputEventAdd ctx.runtime, "OBJECT", "DELETE#" & Str(UXBMIRInterpObjectId(dv)), ins.opcode

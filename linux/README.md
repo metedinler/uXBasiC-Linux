@@ -1,0 +1,35 @@
+# uXBasic • Linux x86-64 ve Ranix
+
+Ortak kaynak sürümü [UxBasic_Full 1cee499](https://github.com/metedinler/UxBasic_Full/tree/1cee499). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+
+## Derleme ve sınama
+
+Depo kökünden çalıştırın. FreeBASIC 1.10.1, GCC, G++, binutils, Python 3, ncurses, libquadmath, PCRE2 ve Zstandard geliştirme dosyaları gerekir. Derleyicinin kendisini oluşturmak için Clang 19 kullanıldı. FBC değişkeni çalıştırılabilir dosyayı, FBC_PREFIX kurulum dizinini, UXB_HOST_CC ise FreeBASIC ara çıktısını derleyecek aracı seçer.
+
+```sh
+linux/build_linux.sh
+linux/build_libraries.sh
+linux/run_tests.sh
+linux/test_elf64.sh
+linux/run_uxb.sh run linux/tests/product.uxb --interpreter-backend MIR
+linux/run_uxb.sh elf64 linux/tests/product.uxb -o /tmp/product
+/tmp/product
+```
+
+Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run_uxb.sh, derleyiciye LD_PRELOAD ile yol uyarlaması sağlar. kernel32 uyumluluk katmanı sınırlıdır. Windows dosya eşleme işlevlerinin tümünü kapsamaz.
+
+## Kapsam
+
+* Linux koşusunda motor seçimleriyle 501 kontrol geçti. ELF testleri beş programı beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
+* mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. Tek MAIN, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. Çok işlevli programlar ve kayan nokta kapsam dışındadır. MIR üzerinden C üretilmez.
+* build_libraries.sh 16 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
+
+## Ranix 0.9.3
+
+Önce yukarıdaki derleme ve ELF testlerini tamamlayın. Linux makinesinde statik BusyBox, cpio, GRUB i386-pc, grub-mkrescue, xorriso ve qemu-system-x86_64 gerekir. [Ranix](https://github.com/RasifoX/ranix) x86-64 çekirdeğinin Multiboot2 ELF dosyasını verin.
+
+```sh
+linux/test_ranix.sh /path/to/build/ranix.elf
+```
+
+Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Beş Linux ELF çıktısı konukta karşılaştırılır. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.

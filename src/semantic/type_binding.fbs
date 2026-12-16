@@ -17,6 +17,10 @@ Type TypeBinding
     isCollection As Integer
     collectionKind As String
     isTask As Integer
+    ' Generic carrier metadata retained for the future tagged OPTION/RESULT provider.
+    ' typeKind remains OPTION/RESULT for existing coercion/layout callers.
+    genericValueTypeName As String
+    genericErrorTypeName As String
 End Type
 
 Type VarBinding
@@ -32,6 +36,12 @@ Dim Shared gTypeBindings() As TypeBinding
 Dim Shared gTypeBindingCount As Integer
 Dim Shared gVarBindings() As VarBinding
 Dim Shared gVarBindingCount As Integer
+' S-766 (2026-12-16): name -> binding index, open addressing. gVarBindings is only ever appended by
+' VarBindingCreate (names stored UCase(Trim)) and cleared by TypeBindingInit, so the table stays exact.
+' Before, every lookup scanned all bindings with UCase (2048 locals: ~4 million UCase calls).
+Dim Shared gVarBindingHashIdx() As Integer
+Dim Shared gVarBindingHashCap As Integer
+Dim Shared gVarBindingHashCount As Integer
 
 Private Function TypeBindingCanonical(ByRef rawKind As String) As String
     Dim k As String
@@ -72,6 +82,8 @@ Private Function TypeBindingCanonical(ByRef rawKind As String) As String
         Return "TYPE"
     Case "PTR"
         Return "POINTER"
+    Case "REF"
+        Return "REF"
     Case "SINGLE", "SNG", "SNGLE"
         Return "F32"
     End Select
@@ -94,16 +106,54 @@ Private Function TypeBindingFindByKey(ByRef kindName As String, ByRef typeName A
     Return -1
 End Function
 
+Private Function VarBindingHashOf(ByRef key As String) As UInteger
+    Dim h As UInteger = 2166136261
+    Dim i As Integer
+    For i = 0 To Len(key) - 1
+        h = (h Xor key[i]) * 16777619
+    Next i
+    Return h
+End Function
+
+Private Sub VarBindingHashClear(ByVal newCap As Integer)
+    gVarBindingHashCap = newCap
+    ReDim gVarBindingHashIdx(newCap - 1)
+    Dim i As Integer
+    For i = 0 To newCap - 1
+        gVarBindingHashIdx(i) = -1
+    Next i
+    gVarBindingHashCount = 0
+End Sub
+
+' Stores idx under its (already UCase/Trim) name unless that name is present: the first binding wins.
+Private Sub VarBindingHashPut(ByVal idx As Integer)
+    If gVarBindingHashCap <= 0 OrElse (gVarBindingHashCount + 1) * 10 > gVarBindingHashCap * 7 Then
+        Dim newCap As Integer = IIf(gVarBindingHashCap < 256, 256, gVarBindingHashCap * 2)
+        VarBindingHashClear newCap
+        Dim j As Integer
+        For j = 0 To gVarBindingCount - 1
+            If j <> idx Then VarBindingHashPut j
+        Next j
+    End If
+    Dim slot As UInteger = VarBindingHashOf(gVarBindings(idx).varName) Mod gVarBindingHashCap
+    Do While gVarBindingHashIdx(slot) <> -1
+        If gVarBindings(gVarBindingHashIdx(slot)).varName = gVarBindings(idx).varName Then Exit Sub
+        slot = (slot + 1) Mod gVarBindingHashCap
+    Loop
+    gVarBindingHashIdx(slot) = idx
+    gVarBindingHashCount += 1
+End Sub
+
 Private Function VarBindingFindByName(ByRef varName As String) As Integer
+    If gVarBindingCount <= 0 OrElse gVarBindingHashCap <= 0 Then Return -1
     Dim nameKey As String
     nameKey = UCase(Trim(varName))
 
-    Dim i As Integer
-    For i = 0 To gVarBindingCount - 1
-        If UCase(gVarBindings(i).varName) = nameKey Then
-            Return i
-        End If
-    Next i
+    Dim slot As UInteger = VarBindingHashOf(nameKey) Mod gVarBindingHashCap
+    Do While gVarBindingHashIdx(slot) <> -1
+        If gVarBindings(gVarBindingHashIdx(slot)).varName = nameKey Then Return gVarBindingHashIdx(slot)
+        slot = (slot + 1) Mod gVarBindingHashCap
+    Loop
 
     Return -1
 End Function
@@ -111,6 +161,8 @@ End Function
 Sub TypeBindingInit()
     gTypeBindingCount = 0
     gVarBindingCount = 0
+    gVarBindingHashCap = 0
+    gVarBindingHashCount = 0
     UXBLibraryTypeRegistryInit
     Dim libTypeErr As String
     UXBLibraryTypeEnsureReferenceSet libTypeErr
@@ -137,6 +189,8 @@ Function TypeBindingCreate(ByRef typeKind As String, ByRef typeName As String) A
     tb.isCollection = 0
     tb.collectionKind = ""
     tb.isTask = 0
+    tb.genericValueTypeName = ""
+    tb.genericErrorTypeName = ""
 
     Select Case k
     Case "I8", "U8"
@@ -188,7 +242,7 @@ Function TypeBindingCreate(ByRef typeKind As String, ByRef typeName As String) A
         tb.sizeBytes = 1
         tb.alignBytes = 1
         tb.isSigned = 1
-    Case "STRING", "REF", "POINTER"
+    Case "STRING", "WSTRING", "REF", "POINTER"
         tb.sizeBytes = ptrSize
         tb.alignBytes = ptrSize
     Case "ARRAY"
@@ -249,6 +303,8 @@ End Function
 Function TypeBindingResolve(ByRef typeName As String, ByRef errText As String) As Integer
     Dim canonical As String
     canonical = TypeBindingCanonical(typeName)
+    If Left(UCase(Trim(canonical)), 7) = "REF TO " Then canonical = "REF"
+    If Left(UCase(Trim(canonical)), 7) = "PTR TO " Then canonical = "POINTER"
 
     If Len(canonical) > 2 AndAlso Right(canonical, 2) = "[]" Then
         Dim elementType As String
@@ -270,8 +326,51 @@ Function TypeBindingResolve(ByRef typeName As String, ByRef errText As String) A
         Return arrayIdx
     End If
 
+    ' Keep a distinct binding identity for each generic carrier.  Existing
+    ' coercion/layout code still sees typeKind OPTION/RESULT, while the payload
+    ' TypeRef names remain available to the future tagged runtime provider.
+    Dim genericKind As String = ""
+    Dim genericValue As String = ""
+    Dim genericError As String = ""
+    Dim genericRaw As String = UCase(Trim(canonical))
+    If Left(genericRaw, 10) = "OPTION OF " Then
+        genericKind = "OPTION"
+        genericValue = Trim(Mid(genericRaw, 11))
+    ElseIf Left(genericRaw, 10) = "RESULT OF " Then
+        genericKind = "RESULT"
+        Dim commaPos As Integer = InStr(Mid(genericRaw, 11), ",")
+        If commaPos > 0 Then
+            commaPos += 10
+            genericValue = Trim(Left(genericRaw, commaPos - 11))
+            genericError = Trim(Mid(genericRaw, commaPos + 1))
+        End If
+    End If
+    If genericKind <> "" Then
+        If genericValue = "" OrElse (genericKind = "RESULT" AndAlso genericError = "") Then
+            errText = "type: incomplete " & genericKind & " TypeRef"
+            Return -1
+        End If
+        ' Validate both TypeRefs before publishing the carrier.  The parser
+        ' normally performs this check too, but TypeBinding is also consumed by
+        ' semantic/provider paths that can arrive here without that gate.
+        Dim genericValueIdx As Integer = TypeBindingResolve(genericValue, errText)
+        If genericValueIdx = -1 Then Return -1
+        If genericKind = "RESULT" Then
+            Dim genericErrorIdx As Integer = TypeBindingResolve(genericError, errText)
+            If genericErrorIdx = -1 Then Return -1
+        End If
+        Dim genericKey As String = genericRaw
+        Dim genericExisting As Integer = TypeBindingFindByKey(genericKind, genericKey)
+        If genericExisting <> -1 Then Return genericExisting
+        Dim genericIdx As Integer = TypeBindingAdd()
+        gTypeBindings(genericIdx) = TypeBindingCreate(genericKind, genericKey)
+        gTypeBindings(genericIdx).genericValueTypeName = genericValue
+        gTypeBindings(genericIdx).genericErrorTypeName = genericError
+        Return genericIdx
+    End If
+
     Select Case canonical
-    Case "I8", "U8", "I16", "U16", "I32", "U32", "I64", "U64", "F32", "F64", "F80", "F128", "BIGF", "BIGD", "BALL", "BIGINT", "BOOLEAN", "STRING", "ARRAY", "TYPE", "CLASS", "INTERFACE", "LIST", "DICT", "SET", "REF", "POINTER", "TASK", "TASKGROUP", "MUTEX"
+    Case "I8", "U8", "I16", "U16", "I32", "U32", "I64", "U64", "F32", "F64", "F80", "F128", "BIGF", "BIGD", "BALL", "BIGINT", "BOOLEAN", "STRING", "WSTRING", "ARRAY", "TYPE", "CLASS", "INTERFACE", "LIST", "DICT", "SET", "REF", "POINTER", "TASK", "TASKGROUP", "MUTEX", "OPTION", "RESULT", "TYPE_OPTION", "TYPE_RESULT"
         Dim existing As Integer
         existing = TypeBindingFindByKey(canonical, "")
         If existing <> -1 Then Return existing
@@ -315,6 +414,21 @@ Function TypeBindingResolve(ByRef typeName As String, ByRef errText As String) A
 
     errText = "type: unknown type '" & typeName & "'"
     Return -1
+End Function
+
+' Public read-only accessors for the generic carrier metadata.  They keep the
+' future OPTION/RESULT provider independent of the backing TypeBinding array
+' layout while returning an empty string for ordinary/non-generic bindings.
+Function TypeBindingGenericValueType(ByVal typeIdx As Integer) As String
+    If typeIdx < 0 OrElse typeIdx >= gTypeBindingCount Then Return ""
+    If gTypeBindings(typeIdx).typeKind <> "OPTION" AndAlso gTypeBindings(typeIdx).typeKind <> "RESULT" Then Return ""
+    Return gTypeBindings(typeIdx).genericValueTypeName
+End Function
+
+Function TypeBindingGenericErrorType(ByVal typeIdx As Integer) As String
+    If typeIdx < 0 OrElse typeIdx >= gTypeBindingCount Then Return ""
+    If gTypeBindings(typeIdx).typeKind <> "RESULT" Then Return ""
+    Return gTypeBindings(typeIdx).genericErrorTypeName
 End Function
 
 Function TypeBindingRegisterUserType(ByRef kindRaw As String, ByRef typeNameRaw As String, ByRef errText As String) As Integer
@@ -379,6 +493,7 @@ Function VarBindingCreate(ByRef varName As String, ByVal typeIdx As Integer, ByV
     gVarBindings(idx).constValue = constValue
     gVarBindings(idx).storageAddr = 0
     gVarBindings(idx).isGlobal = 1
+    VarBindingHashPut idx
 
     Return idx
 End Function

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/linux/out"
+compiler=${UXB:-"$out/uxbasic"}
+launch() {
+    LD_LIBRARY_PATH="$out/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    LD_PRELOAD="$out/libpathfix.so${LD_PRELOAD:+:$LD_PRELOAD}" "$compiler" "$@"
+}
+if [[ ${1:-} != elf64 ]]; then
+    unset UXB_LINUX_ASM_OUT
+    launch "$@"
+    exit
+fi
+mkdir -p "$out"
+exec 3>&2 2>>"$out/elf64.log"
+trap 'echo "ELF64 derlemesi başarısız. Günlük $out/elf64.log" >&3' ERR
+if [[ $# != 4 || $3 != -o || ! -f $2 || -z $4 || $2 -ef $4 || -d $4 ]]; then
+    echo "Kullanım: linux/run_uxb.sh elf64 program.uxb -o program" | tee -a "$out/elf64.log" >&3
+    exit 2
+fi
+src=$(realpath "$2")
+dest=$4
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+(
+    cd "$tmp"
+    UXB_LINUX_ASM_OUT="$tmp/main.s" launch mir "$src"
+    test -s "$tmp/main.s"
+) >>"$out/elf64.log" 2>&1
+"${CC:-gcc}" -fPIE -pie "$tmp/main.s" -o "$tmp/program"
+mv -fT -- "$tmp/program" "$dest"

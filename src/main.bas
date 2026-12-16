@@ -24,5 +24,8 @@
 #include once "build/main_web_backend_include_bundle.fbs"
 #include once "build/main_artifact_include_bundle.fbs"
 #include once "build/main_cli_runtime_helpers.fbs"
+#ifdef __FB_LINUX__
+#include once "../linux/mir_elf64.fbs"
+#endif
 #include once "main_program_entry.fbs"
 

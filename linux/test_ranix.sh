@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")" && pwd)
+out="$root/out"
+kernel=$(realpath "${1:?Ranix çekirdeğini belirtin}")
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+mkdir -p fs/{dev,proc,sys,run,tmp,bin,sbin,etc,lib,lib64} iso/boot/grub
+cp "$(command -v busybox)" fs/bin/
+ln -s busybox fs/bin/sh
+cp "$out/uxbasic" fs/bin/
+cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
+cp "$root/tests/product.uxb" fs/
+for test in product hello loop for branch; do
+    "$root/run_uxb.sh" elf64 "$root/tests/$test.uxb" -o "fs/$test"
+    "fs/$test" >"fs/$test.expected"
+done
+env -u LD_LIBRARY_PATH ldd fs/bin/uxbasic fs/product fs/lib/* |
+awk '/=> \/(lib|usr)/{print $3} $1~/^\//{print $1}' | sort -u |
+while read -r lib; do
+    mkdir -p "fs$(dirname "$lib")"
+    cp -L "$lib" "fs$lib"
+done
+cat >fs/sbin/init <<'INIT'
+#!/bin/sh
+set -e
+/bin/busybox uname -a
+cd /tmp
+for test in product hello loop for branch; do
+    "/$test" >result
+    /bin/busybox cmp result "/$test.expected"
+    echo "ELF PASS $test"
+done
+LD_LIBRARY_PATH=/lib /lib/uxclz_smoke
+echo 'SO PASS'
+for mode in AST MIR; do
+    LD_PRELOAD=/lib/libpathfix.so /bin/uxbasic run /product.uxb --interpreter-backend "$mode" >result
+    /bin/busybox cat result
+    /bin/busybox grep -qx 42 result
+    echo "PASS $mode"
+done
+echo UXB_RANIX_OK
+/bin/busybox poweroff -f
+INIT
+chmod +x fs/sbin/init
+(cd fs; find . -print0 | cpio --null -o --format=newc --owner=0:0) >iso/boot/initramfs.cpio
+cp "$kernel" iso/boot/ranix.elf
+cat >iso/boot/grub/grub.cfg <<'CFG'
+set timeout=0
+menuentry "Ranix" {
+ multiboot2 /boot/ranix.elf ranix.splash=0
+ module2 /boot/initramfs.cpio
+}
+CFG
+grub-mkrescue -d "${GRUB_DIR:-/usr/lib/grub/i386-pc}" --xorriso="$(command -v xorriso)" -o guest.iso iso >"$out/grub.log" 2>&1
+args=()
+if [[ -n ${QEMU_BIOS:-} ]]; then args+=(-bios "$QEMU_BIOS"); fi
+if [[ -n ${QEMU_DATA:-} ]]; then args+=(-L "$QEMU_DATA"); fi
+timeout 45 qemu-system-x86_64 "${args[@]}" -accel tcg -cpu max -m 1G -smp 2 -nic none -vga none -display none -serial stdio -monitor none -no-reboot -boot d -cdrom guest.iso >"$out/ranix.log" 2>&1 || test $? = 124
+grep -aE 'PASS|UXB_RANIX_OK' "$out/ranix.log" || true
+grep -aq UXB_RANIX_OK "$out/ranix.log"

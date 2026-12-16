@@ -37,6 +37,18 @@ Private Function UXBStep3InferChild(ByRef ps As ParseState, ByVal nodeIdx As Int
     Return 0
 End Function
 
+Private Function UXBStep3IeeeClassOperandSupported(ByVal rawType As String) As Integer
+    ' The IEEE class-test providers agree only on the core carriers. In
+    ' particular, F80 is F64 in AST/x64/JS but i32 in the current WASM value
+    ' bridge; F128 and BIG* are provider/handle values, not portable IEEE bits.
+    Dim t As String = UXBStep3TypeCanonical(UXBStep3StorageType(rawType))
+    Select Case t
+    Case TYPE_BOOL, TYPE_I8, TYPE_U8, TYPE_I16, TYPE_U16, TYPE_I32, TYPE_U32, TYPE_I64, TYPE_U64, TYPE_F32, TYPE_F64
+        Return 1
+    End Select
+    Return 0
+End Function
+
 
 Private Function UXBStep3ChildNodeAt(ByRef ps As ParseState, ByVal nodeIdx As Integer, ByVal childPos As Integer) As Integer
     If nodeIdx < 0 Or nodeIdx >= ps.ast.count Then Return -1
@@ -58,7 +70,7 @@ Private Function UXBStep3InferFfiCallReturnType(ByRef ps As ParseState, ByVal no
     typeOut = ""
     errText = ""
     If nodeIdx < 0 Or nodeIdx >= ps.ast.count Then Return 0
-    If UCase(Trim(ps.ast.nodes(nodeIdx).kind)) <> "CALL_EXPR" Then Return 0
+    If ps.ast.nodes(nodeIdx).kindId <> UXB_AST_KIND_CALL_EXPR Then Return 0
 
     Dim callName As String
     callName = UCase(Trim(ps.ast.nodes(nodeIdx).value))
@@ -72,11 +84,11 @@ Private Function UXBStep3InferFfiCallReturnType(ByRef ps As ParseState, ByVal no
         Dim markerNode As Integer
         markerNode = UXBStep3ChildNodeAt(ps, nodeIdx, 0)
         If markerNode = -1 Then Return 0
-        Dim markerKind As String
+        Dim markerKind As Integer
         Dim markerValue As String
-        markerKind = UCase(Trim(ps.ast.nodes(markerNode).kind))
+        markerKind = ps.ast.nodes(markerNode).kindId
         markerValue = UCase(Trim(ps.ast.nodes(markerNode).value))
-        If (markerKind = "IDENT" Or markerKind = "IDENTIFIER" Or markerKind = "KEYWORD_REF") And (markerValue = "DLL" Or markerValue = "API") Then
+        If (markerKind = UXB_AST_KIND_IDENTIFIER Or markerKind = UXB_AST_KIND_LONG_IDENTIFIER Or markerKind = UXB_AST_KIND_KEYWORD_REF) And (markerValue = "DLL" Or markerValue = "API") Then
             basePos = 1
         End If
     End Select
@@ -85,9 +97,9 @@ Private Function UXBStep3InferFfiCallReturnType(ByRef ps As ParseState, ByVal no
     Dim sigNode As Integer
     sigNode = UXBStep3ChildNodeAt(ps, nodeIdx, basePos + 2)
     If sigNode = -1 Then Return 0
-    Dim sigKind As String
-    sigKind = UCase(Trim(ps.ast.nodes(sigNode).kind))
-    If sigKind <> "KEYWORD_REF" And sigKind <> "IDENT" And sigKind <> "IDENTIFIER" Then Return 0
+    Dim sigKind As Integer
+    sigKind = ps.ast.nodes(sigNode).kindId
+    If sigKind <> UXB_AST_KIND_KEYWORD_REF And sigKind <> UXB_AST_KIND_IDENTIFIER And sigKind <> UXB_AST_KIND_LONG_IDENTIFIER Then Return 0
 
     Dim sigText As String
     sigText = UCase(Trim(ps.ast.nodes(sigNode).value))
@@ -131,10 +143,10 @@ Private Function UXBStep3InferScopeForNode(ByRef ps As ParseState, ByVal nodeIdx
         If guard > ps.ast.count Then Exit Do
     Loop
     Do While p >= 0 And p < ps.ast.count
-        Dim k As String = UCase(Trim(ps.ast.nodes(p).kind))
-        Select Case k
-        Case "FUNCTION_STMT", "SUB_STMT", "CLASS_STMT", "TYPE_STMT", "ENUM_STMT", "INTERFACE_STMT", "MODULE_STMT", "NAMESPACE_STMT", _
-             "CLASS_METHOD_DECL", "CLASS_CONSTRUCTOR_DECL", "CLASS_DESTRUCTOR_DECL", "CLASS_OPERATOR_DECL", "CLASS_PROPERTY_GET_STMT", "CLASS_PROPERTY_SET_STMT", "INTERFACE_METHOD_DECL"
+        Dim k As Integer = ps.ast.nodes(p).kindId
+        Select Case ps.ast.nodes(p).kindId
+        Case UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_STMT, UXB_AST_KIND_INTERFACE_STMT, UXB_AST_KIND_MODULE_STMT, UXB_AST_KIND_NAMESPACE_STMT, _
+             UXB_AST_KIND_CLASS_METHOD_DECL, UXB_AST_KIND_CLASS_CONSTRUCTOR_DECL, UXB_AST_KIND_CLASS_DESTRUCTOR_DECL, UXB_AST_KIND_CLASS_OPERATOR_DECL, UXB_AST_KIND_CLASS_PROPERTY_GET_STMT, UXB_AST_KIND_CLASS_PROPERTY_SET_STMT, UXB_AST_KIND_INTERFACE_METHOD_DECL
             ' S-611: a class member routine owns a scope of its own (same list as Step3ScopeForNode in semantic_step3_gate.fbs)
             Return p + 1
         End Select
@@ -169,7 +181,7 @@ Private Function UXBStep3FindAncestorClassNodeForType(ByRef ps As ParseState, By
         If guard > ps.ast.count Then Exit Do
     Loop
     Do While p >= 0 And p < ps.ast.count
-        If UCase(Trim(ps.ast.nodes(p).kind)) = "CLASS_STMT" Then Return p
+        If ps.ast.nodes(p).kindId = UXB_AST_KIND_CLASS_STMT Then Return p
         p = ps.ast.nodes(p).parent
     Loop
     Return -1
@@ -184,7 +196,7 @@ Private Function UXBStep3ClassFieldTypeFromAst(ByRef ps As ParseState, ByVal cla
     Dim ch As Integer
     ch = ps.ast.nodes(classNode).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "CLASS_FIELD" Or UCase(Trim(ps.ast.nodes(ch).kind)) = "CLASS_PROPERTY_DECL" Then
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_CLASS_FIELD Or ps.ast.nodes(ch).kindId = UXB_AST_KIND_CLASS_PROPERTY_DECL Then
             If UCase(Trim(ps.ast.nodes(ch).value)) = target Then
                 If Trim(ps.ast.nodes(ch).typeName) <> "" Then
                     typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).typeName)
@@ -193,7 +205,7 @@ Private Function UXBStep3ClassFieldTypeFromAst(ByRef ps As ParseState, ByVal cla
                 Dim typeNode As Integer
                 typeNode = ps.ast.nodes(ch).firstChild
                 Do While typeNode <> -1
-                    If UCase(Trim(ps.ast.nodes(typeNode).kind)) = "TYPE_REF" Then
+                    If ps.ast.nodes(typeNode).kindId = UXB_AST_KIND_TYPE_REF Then
                         typeOut = UXBStep3TypeCanonical(ps.ast.nodes(typeNode).value)
                         Return 1
                     End If
@@ -212,9 +224,9 @@ End Function
 Private Function UXBStep3ClassFieldTypeFromNode(ByRef ps As ParseState, ByVal fieldNode As Integer, ByRef typeOut As String) As Integer
     typeOut = ""
     If fieldNode < 0 Or fieldNode >= ps.ast.count Then Return 0
-    Dim fk As String
-    fk = UCase(Trim(ps.ast.nodes(fieldNode).kind))
-    If fk <> "CLASS_FIELD" And fk <> "CLASS_PROPERTY_DECL" Then Return 0
+    Dim fk As Integer
+    fk = ps.ast.nodes(fieldNode).kindId
+    If fk <> UXB_AST_KIND_CLASS_FIELD And fk <> UXB_AST_KIND_CLASS_PROPERTY_DECL Then Return 0
 
     If Trim(ps.ast.nodes(fieldNode).typeName) <> "" Then
         typeOut = UXBStep3TypeCanonical(ps.ast.nodes(fieldNode).typeName)
@@ -224,7 +236,7 @@ Private Function UXBStep3ClassFieldTypeFromNode(ByRef ps As ParseState, ByVal fi
     Dim ch As Integer
     ch = ps.ast.nodes(fieldNode).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
             typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).value)
             If Trim(typeOut) = "" Then typeOut = TYPE_OBJECT
             Return 1
@@ -253,9 +265,9 @@ Private Function UXBStep3DeclaredVarTypeFromAst(ByRef ps As ParseState, ByRef na
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
-        If (k = "DIM_DECL" Or k = "PARAM_DECL") And UCase(Trim(ps.ast.nodes(i).value)) = target Then
+        Dim k As Integer
+        k = ps.ast.nodes(i).kindId
+        If (k = UXB_AST_KIND_DIM_DECL Or k = UXB_AST_KIND_PARAM_DECL) And UCase(Trim(ps.ast.nodes(i).value)) = target Then
             If Trim(ps.ast.nodes(i).typeName) <> "" Then
                 typeOut = UXBStep3TypeCanonical(ps.ast.nodes(i).typeName)
                 Return IIf(Trim(typeOut) <> "", 1, 0)
@@ -263,7 +275,7 @@ Private Function UXBStep3DeclaredVarTypeFromAst(ByRef ps As ParseState, ByRef na
             Dim ch As Integer
             ch = ps.ast.nodes(i).firstChild
             Do While ch <> -1
-                If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+                If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
                     typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).value)
                     Return IIf(Trim(typeOut) <> "", 1, 0)
                 End If
@@ -287,15 +299,15 @@ Private Function UXBStep3NamespaceArrayElementType(ByRef ps As ParseState, ByRef
     Dim declHasBounds As Integer
     Dim declTypeText As String
     For declScan = 0 To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(declScan).kind)) <> "DIM_DECL" Then Continue For
+        If ps.ast.nodes(declScan).kindId <> UXB_AST_KIND_DIM_DECL Then Continue For
         If UCase(Trim(ps.ast.nodes(declScan).value)) <> wantedName Then Continue For
         declHasBounds = 0
         declTypeText = ""
         declChild = ps.ast.nodes(declScan).firstChild
         Do While declChild <> -1
-            Select Case UCase(Trim(ps.ast.nodes(declChild).kind))
-            Case "DIM_BOUNDS": declHasBounds = 1
-            Case "TYPE_REF": declTypeText = ps.ast.nodes(declChild).value
+            Select Case ps.ast.nodes(declChild).kindId
+            Case UXB_AST_KIND_DIM_BOUNDS: declHasBounds = 1
+            Case UXB_AST_KIND_TYPE_REF: declTypeText = ps.ast.nodes(declChild).value
             End Select
             declChild = ps.ast.nodes(declChild).nextSibling
         Loop
@@ -308,6 +320,48 @@ Private Function UXBStep3NamespaceArrayElementType(ByRef ps As ParseState, ByRef
     Return 0
 End Function
 
+Declare Function UXBTaskEnclosingRoutine(ByRef ps As ParseState, ByVal nodeIdx As Integer) As Integer
+
+' Bildirimin yazili tipi: TYPE_REF cocugu (PARAM_DECL tipi orada durur), yoksa dugumun typeName alani.
+Private Function UXBStep3DeclaredTypeText(ByRef ps As ParseState, ByVal declIdx As Integer) As String
+    Dim ch As Integer = ps.ast.nodes(declIdx).firstChild
+    Do While ch <> -1
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then Return UCase(Trim(ps.ast.nodes(ch).value))
+        ch = ps.ast.nodes(ch).nextSibling
+    Loop
+    Return UCase(Trim(ps.ast.nodes(declIdx).typeName))
+End Function
+
+' R2/S-113: a REF TO T variable is indexed with the same CALL_EXPR shape as
+' an array (r(i)).  Resolve the element type from the REF declaration so the
+' assignment checker does not mistake the lvalue for the descriptor itself.
+' S-765 (2026-12-11): bildirim kapsamla secilir -- kullanimi iceren rutindeki DIM_DECL / PARAM_DECL once,
+' yoksa program duzeyi. Eskiden yalniz DIM_DECL'ler ada gore taraniyordu: `SUB f(q AS REF TO I32) : q(0) = 5`
+' anlamsal hata veriyordu ("cannot convert TYPE_I32 to REF TO I32"), parametre adi bir kuresel REF ile
+' ayniysa da yanlislikla o kuresel bildirim kullaniliyordu.
+Private Function UXBStep3RefElementType(ByRef ps As ParseState, ByRef refName As String, ByVal useNodeIdx As Integer, ByRef typeOut As String) As Integer
+    typeOut = ""
+    Dim wanted As String = UCase(Trim(refName))
+    If wanted = "" Then Return 0
+    Dim useRoutine As Integer = UXBTaskEnclosingRoutine(ps, useNodeIdx)
+    Dim chosen As Integer = -1
+    Dim fallback As Integer = -1
+    For i As Integer = 0 To ps.ast.count - 1
+        Dim k As Integer = ps.ast.nodes(i).kindId
+        If k <> UXB_AST_KIND_DIM_DECL AndAlso k <> UXB_AST_KIND_PARAM_DECL Then Continue For
+        If UCase(Trim(ps.ast.nodes(i).value)) <> wanted Then Continue For
+        Dim declRoutine As Integer = UXBTaskEnclosingRoutine(ps, i)
+        If declRoutine = useRoutine Then chosen = i: Exit For
+        If declRoutine = -1 AndAlso fallback = -1 Then fallback = i
+    Next i
+    If chosen = -1 Then chosen = fallback
+    If chosen = -1 Then Return 0
+    Dim declared As String = UXBStep3DeclaredTypeText(ps, chosen)
+    If Left(declared, 7) <> "REF TO " Then Return 0
+    typeOut = UXBStep3TypeCanonical(Mid(declared, 8))
+    Return IIf(typeOut <> "", 1, 0)
+End Function
+
 Private Function UXBStep3DeclaredVarTypeRawFromAst(ByRef ps As ParseState, ByRef nameText As String, ByRef typeOut As String) As Integer
     typeOut = ""
     Dim target As String
@@ -316,9 +370,9 @@ Private Function UXBStep3DeclaredVarTypeRawFromAst(ByRef ps As ParseState, ByRef
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
-        If (k = "DIM_DECL" Or k = "PARAM_DECL") And UCase(Trim(ps.ast.nodes(i).value)) = target Then
+        Dim k As Integer
+        k = ps.ast.nodes(i).kindId
+        If (k = UXB_AST_KIND_DIM_DECL Or k = UXB_AST_KIND_PARAM_DECL) And UCase(Trim(ps.ast.nodes(i).value)) = target Then
             If Trim(ps.ast.nodes(i).typeName) <> "" Then
                 typeOut = Trim(ps.ast.nodes(i).typeName)
                 Return 1
@@ -326,7 +380,7 @@ Private Function UXBStep3DeclaredVarTypeRawFromAst(ByRef ps As ParseState, ByRef
             Dim ch As Integer
             ch = ps.ast.nodes(i).firstChild
             Do While ch <> -1
-                If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+                If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
                     typeOut = Trim(ps.ast.nodes(ch).value)
                     Return IIf(Trim(typeOut) <> "", 1, 0)
                 End If
@@ -334,6 +388,49 @@ Private Function UXBStep3DeclaredVarTypeRawFromAst(ByRef ps As ParseState, ByRef
             Loop
         End If
     Next i
+    Return 0
+End Function
+
+' R2 D-063: generic collection reads preserve the declared element/value type.
+' The builtin registry intentionally returns TYPE_OBJECT for LISTGET/DICTGET,
+' but a typed `LIST OF T`/`DICT OF K,V` receiver gives the call a stronger
+' result type before assignment compatibility is checked.
+Private Function UXBStep3GenericReadElementType(ByRef ps As ParseState, ByVal callNode As Integer, ByRef typeOut As String) As Integer
+    typeOut = ""
+    Dim firstArg As Integer = UXBStep3ChildNodeAt(ps, callNode, 0)
+    If firstArg = -1 Then Return 0
+    Dim fk As Integer = ps.ast.nodes(firstArg).kindId
+    If fk <> UXB_AST_KIND_IDENTIFIER AndAlso fk <> UXB_AST_KIND_LONG_IDENTIFIER Then Return 0
+    Dim declared As String
+    If UXBStep3DeclaredVarTypeRawFromAst(ps, ps.ast.nodes(firstArg).value, declared) = 0 Then Return 0
+    declared = UCase(Trim(declared))
+    ' Generic parser stores the physical family on DIM_DECL/TYPE_REF and
+    ' parameter types as child TYPE_REF nodes, so inspect those children first.
+    For di As Integer = 0 To ps.ast.count - 1
+        If ps.ast.nodes(di).kindId <> UXB_AST_KIND_DIM_DECL Then Continue For
+        If UCase(Trim(ps.ast.nodes(di).value)) <> UCase(Trim(ps.ast.nodes(firstArg).value)) Then Continue For
+        Dim tr As Integer = ps.ast.nodes(di).firstChild
+        Do While tr <> -1
+            If ps.ast.nodes(tr).kindId = UXB_AST_KIND_TYPE_REF Then
+                Dim family As String = UCase(Trim(ps.ast.nodes(tr).value))
+                Dim tc As Integer = ps.ast.nodes(tr).firstChild
+                If Left(family, 4) = "LIST" And tc <> -1 Then typeOut = UXBStep3TypeCanonical(ps.ast.nodes(tc).value): Return IIf(typeOut <> "", 1, 0)
+                If Left(family, 4) = "DICT" Then
+                    Dim keyNode As Integer = tc
+                    If keyNode <> -1 Then
+                        Dim valueNode As Integer = ps.ast.nodes(keyNode).nextSibling
+                        If valueNode <> -1 Then typeOut = UXBStep3TypeCanonical(ps.ast.nodes(valueNode).value): Return IIf(typeOut <> "", 1, 0)
+                    End If
+                End If
+            End If
+            tr = ps.ast.nodes(tr).nextSibling
+        Loop
+    Next di
+    If Left(declared, 8) = "LIST OF " Then typeOut = UXBStep3TypeCanonical(Mid(declared, 9)): Return IIf(typeOut <> "", 1, 0)
+    If Left(declared, 9) = "DICT OF " Then
+        Dim commaPos As Integer = InStr(Mid(declared, 9), ",")
+        If commaPos > 0 Then typeOut = UXBStep3TypeCanonical(Trim(Mid(declared, 9 + commaPos))): Return IIf(typeOut <> "", 1, 0)
+    End If
     Return 0
 End Function
 
@@ -345,9 +442,9 @@ Private Function UXBStep3DeclaredRoutineReturnTypeFromAst(ByRef ps As ParseState
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
-        If (k = "FUNCTION_STMT" Or k = "DECLARE_FUNCTION_STMT" Or k = "CLASS_METHOD_DECL" Or k = "INTERFACE_METHOD_DECL" Or k = "CLASS_OPERATOR_DECL") And UCase(Trim(ps.ast.nodes(i).value)) = target Then
+        Dim k As Integer
+        k = ps.ast.nodes(i).kindId
+        If (k = UXB_AST_KIND_FUNCTION_STMT Or k = UXB_AST_KIND_DECLARE_FUNCTION_STMT Or k = UXB_AST_KIND_CLASS_METHOD_DECL Or k = UXB_AST_KIND_INTERFACE_METHOD_DECL Or k = UXB_AST_KIND_CLASS_OPERATOR_DECL) And UCase(Trim(ps.ast.nodes(i).value)) = target Then
             If Trim(ps.ast.nodes(i).typeName) <> "" Then
                 typeOut = UXBStep3TypeCanonical(ps.ast.nodes(i).typeName)
                 Return IIf(Trim(typeOut) <> "", 1, 0)
@@ -355,7 +452,7 @@ Private Function UXBStep3DeclaredRoutineReturnTypeFromAst(ByRef ps As ParseState
             Dim ch As Integer
             ch = ps.ast.nodes(i).firstChild
             Do While ch <> -1
-                If UCase(Trim(ps.ast.nodes(ch).kind)) = "RETURN_TYPE" Or UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+                If ps.ast.nodes(ch).kindId = UXB_AST_KIND_RETURN_TYPE Or ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
                     typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).value)
                     Return IIf(Trim(typeOut) <> "", 1, 0)
                 End If
@@ -394,7 +491,7 @@ Private Function UXBStep3FindClassNodeByName(ByRef ps As ParseState, ByRef class
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(i).kind)) = "CLASS_STMT" Then
+        If ps.ast.nodes(i).kindId = UXB_AST_KIND_CLASS_STMT Then
             If UCase(Trim(ps.ast.nodes(i).value)) = target Then Return i
         End If
     Next i
@@ -408,7 +505,7 @@ Private Function UXBStep3ClassBaseName(ByRef ps As ParseState, ByVal classNodeId
     Dim ch As Integer
     ch = ps.ast.nodes(classNodeIdx).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "CLASS_BASE_REF" Then
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
             baseNameOut = UCase(Trim(ps.ast.nodes(ch).value))
             Return IIf(baseNameOut <> "", 1, 0)
         End If
@@ -429,9 +526,9 @@ Private Function UXBStep3RoutineNodeReturnType(ByRef ps As ParseState, ByVal rou
     Dim ch As Integer
     ch = ps.ast.nodes(routineNodeIdx).firstChild
     Do While ch <> -1
-        Dim ck As String
-        ck = UCase(Trim(ps.ast.nodes(ch).kind))
-        If ck = "RETURN_TYPE" Or ck = "TYPE_REF" Then
+        Dim ck As Integer
+        ck = ps.ast.nodes(ch).kindId
+        If ck = UXB_AST_KIND_RETURN_TYPE Or ck = UXB_AST_KIND_TYPE_REF Then
             typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).value)
             Return IIf(Trim(typeOut) <> "", 1, 0)
         End If
@@ -465,7 +562,7 @@ Private Function UXBStep3ClassMethodReturnTypeInHierarchy(ByRef ps As ParseState
         If classNode = -1 Then
             Dim interfaceIdx As Integer
             For interfaceIdx = 0 To ps.ast.count - 1
-                If UCase(ps.ast.nodes(interfaceIdx).kind) = "INTERFACE_STMT" AndAlso UCase(Trim(ps.ast.nodes(interfaceIdx).value)) = curClass Then
+                If ps.ast.nodes(interfaceIdx).kindId = UXB_AST_KIND_INTERFACE_STMT AndAlso UCase(Trim(ps.ast.nodes(interfaceIdx).value)) = curClass Then
                     classNode = interfaceIdx
                     Exit For
                 End If
@@ -486,9 +583,9 @@ Private Function UXBStep3ClassMethodReturnTypeInHierarchy(ByRef ps As ParseState
             Dim ch As Integer
             ch = ps.ast.nodes(classNode).firstChild
             Do While ch <> -1
-                Dim ck As String
-                ck = UCase(Trim(ps.ast.nodes(ch).kind))
-                If ck = "CLASS_METHOD_DECL" Or ck = "CLASS_OPERATOR_DECL" Or ck = "INTERFACE_METHOD_DECL" Then
+                Dim ck As Integer
+                ck = ps.ast.nodes(ch).kindId
+                If ck = UXB_AST_KIND_CLASS_METHOD_DECL Or ck = UXB_AST_KIND_CLASS_OPERATOR_DECL Or ck = UXB_AST_KIND_INTERFACE_METHOD_DECL Then
                     If UCase(Trim(ps.ast.nodes(ch).value)) = wanted Then
                         Return UXBStep3RoutineNodeReturnType(ps, ch, typeOut)
                     End If
@@ -543,17 +640,17 @@ Private Function UXBStep3NamespaceRoutineReturnType(ByRef ps As ParseState, ByRe
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim containerKind As String
-        containerKind = UCase(Trim(ps.ast.nodes(i).kind))
-        If containerKind <> "NAMESPACE_STMT" And containerKind <> "MODULE_STMT" Then Continue For
+        Dim containerKind As Integer
+        containerKind = ps.ast.nodes(i).kindId
+        If containerKind <> UXB_AST_KIND_NAMESPACE_STMT And containerKind <> UXB_AST_KIND_MODULE_STMT Then Continue For
         If UCase(Trim(ps.ast.nodes(i).value)) <> ownerName Then Continue For
 
         Dim ch As Integer
         ch = ps.ast.nodes(i).firstChild
         Do While ch <> -1
-            Dim routineKind As String
-            routineKind = UCase(Trim(ps.ast.nodes(ch).kind))
-            If routineKind = "FUNCTION_STMT" Or routineKind = "DECLARE_FUNCTION_STMT" Then
+            Dim routineKind As Integer
+            routineKind = ps.ast.nodes(ch).kindId
+            If routineKind = UXB_AST_KIND_FUNCTION_STMT Or routineKind = UXB_AST_KIND_DECLARE_FUNCTION_STMT Then
                 If UCase(Trim(ps.ast.nodes(ch).value)) = routineName Then
                     Return UXBStep3RoutineNodeReturnType(ps, ch, typeOut)
                 End If
@@ -578,7 +675,7 @@ Function UXBTaskOfResultTypeFromTypeNode(ByRef ps As ParseState, ByVal typeNode 
     Dim ch As Integer
     ch = ps.ast.nodes(typeNode).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" And UCase(Trim(ps.ast.nodes(ch).role)) = "TASK_RESULT_TYPE" Then
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF And UCase(Trim(ps.ast.nodes(ch).role)) = "TASK_RESULT_TYPE" Then
             Return UCase(Trim(ps.ast.nodes(ch).value))
         End If
         ch = ps.ast.nodes(ch).nextSibling
@@ -592,7 +689,7 @@ Function UXBTaskDeclTypeNode(ByRef ps As ParseState, ByVal declNode As Integer) 
     Dim ch As Integer
     ch = ps.ast.nodes(declNode).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
             If UCase(Trim(ps.ast.nodes(ch).value)) = "TASK" Then Return ch
             Return -1
         End If
@@ -640,18 +737,31 @@ Function UXBTaskFindDeclForName(ByRef ps As ParseState, ByRef nameRaw As String,
     Dim useRoutine As Integer
     useRoutine = UXBTaskEnclosingRoutine(ps, useNodeIdx)
     Dim fallback As Integer = -1
-    Dim i As Integer
-    For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
-        If k <> "DIM_DECL" And k <> "PARAM_DECL" Then Continue For
-        If UCase(Trim(ps.ast.nodes(i).value)) <> wanted Then Continue For
-        If UXBTaskDeclTypeNode(ps, i) = -1 Then Continue For
+    ' S-766: adaylar ad dizininin degisken grubundan (0) bastan sona gelir -- eski tam taramayla ayni sira ve ayni
+    ' tur/ad denetimi (her atamada butun agaci UCase ile taramak 1024 atamada saniyeler suruyordu).
+    Dim useIndex As Integer = UXBAstNameIndexEnsure(ps)
+    Dim e As Integer = -1
+    If useIndex <> 0 Then e = UXBAstNameIndexFirst(0, wanted)
+    Dim i As Integer = -1
+    Do
+        If useIndex <> 0 Then
+            If e = -1 Then Exit Do
+            i = UXBAstNameIndexNode(e)
+            e = UXBAstNameIndexNext(e)
+        Else
+            i += 1
+            If i >= ps.ast.count Then Exit Do
+        End If
+        Dim k As Integer
+        k = ps.ast.nodes(i).kindId
+        If k <> UXB_AST_KIND_DIM_DECL And k <> UXB_AST_KIND_PARAM_DECL Then Continue Do
+        If UCase(Trim(ps.ast.nodes(i).value)) <> wanted Then Continue Do
+        If UXBTaskDeclTypeNode(ps, i) = -1 Then Continue Do
         Dim declRoutine As Integer
         declRoutine = UXBTaskEnclosingRoutine(ps, i)
         If declRoutine = useRoutine Then Return i
         If declRoutine = -1 And fallback = -1 Then fallback = i
-    Next i
+    Loop
     Return fallback
 End Function
 
@@ -661,11 +771,11 @@ End Function
 Function UXBTaskExprResultType(ByRef ps As ParseState, ByVal exprIdx As Integer, ByRef isTaskOut As Integer) As String
     isTaskOut = 0
     If exprIdx < 0 Or exprIdx >= ps.ast.count Then Return ""
-    Dim k As String
-    k = UCase(Trim(ps.ast.nodes(exprIdx).kind))
+    Dim k As Integer
+    k = ps.ast.nodes(exprIdx).kindId
 
-    Select Case k
-    Case "SPAWN_EXPR"
+    Select Case ps.ast.nodes(exprIdx).kindId
+    Case UXB_AST_KIND_SPAWN_EXPR
         isTaskOut = 1
         Dim spawnCall As Integer
         spawnCall = ps.ast.nodes(exprIdx).left
@@ -674,28 +784,28 @@ Function UXBTaskExprResultType(ByRef ps As ParseState, ByVal exprIdx As Integer,
         targetName = UCase(Trim(ps.ast.nodes(spawnCall).value))
         Dim ti As Integer
         For ti = 0 To ps.ast.count - 1
-            Dim tk As String
-            tk = UCase(Trim(ps.ast.nodes(ti).kind))
-            If tk <> "THREAD_STMT" And tk <> "PARALEL_STMT" Then Continue For
+            Dim tk As Integer
+            tk = ps.ast.nodes(ti).kindId
+            If tk <> UXB_AST_KIND_THREAD_STMT And tk <> UXB_AST_KIND_PARALEL_STMT Then Continue For
             If UCase(Trim(ps.ast.nodes(ti).value)) <> targetName And UCase(Trim(ps.ast.nodes(ti).symbolName)) <> targetName Then Continue For
             Dim rc As Integer
             rc = ps.ast.nodes(ti).firstChild
             Do While rc <> -1
-                If UCase(Trim(ps.ast.nodes(rc).kind)) = "RETURN_TYPE" Then Return UCase(Trim(ps.ast.nodes(rc).value))
+                If ps.ast.nodes(rc).kindId = UXB_AST_KIND_RETURN_TYPE Then Return UCase(Trim(ps.ast.nodes(rc).value))
                 rc = ps.ast.nodes(rc).nextSibling
             Loop
             Return ""
         Next ti
         Return ""
 
-    Case "IDENT", "IDENTIFIER", "KEYWORD_REF"
+    Case UXB_AST_KIND_IDENTIFIER, UXB_AST_KIND_LONG_IDENTIFIER, UXB_AST_KIND_KEYWORD_REF
         Dim identDecl As Integer
         identDecl = UXBTaskFindDeclForName(ps, ps.ast.nodes(exprIdx).value, exprIdx)
         If identDecl = -1 Then Return ""
         isTaskOut = 1
         Return UXBTaskOfResultTypeFromTypeNode(ps, UXBTaskDeclTypeNode(ps, identDecl))
 
-    Case "CALL_EXPR"
+    Case UXB_AST_KIND_CALL_EXPR
         If ps.ast.nodes(exprIdx).left <> -1 Then Return ""   ' metot cagrisi: statik sonuc tipi yok
         Dim callName As String
         callName = Trim(ps.ast.nodes(exprIdx).value)
@@ -709,12 +819,12 @@ Function UXBTaskExprResultType(ByRef ps As ParseState, ByVal exprIdx As Integer,
         ' TASK donduren FUNCTION
         Dim fi As Integer
         For fi = 0 To ps.ast.count - 1
-            If UCase(Trim(ps.ast.nodes(fi).kind)) <> "FUNCTION_STMT" Then Continue For
+            If ps.ast.nodes(fi).kindId <> UXB_AST_KIND_FUNCTION_STMT Then Continue For
             If UCase(Trim(ps.ast.nodes(fi).value)) <> UCase(callName) Then Continue For
             Dim fc As Integer
             fc = ps.ast.nodes(fi).firstChild
             Do While fc <> -1
-                If UCase(Trim(ps.ast.nodes(fc).kind)) = "RETURN_TYPE" Then
+                If ps.ast.nodes(fc).kindId = UXB_AST_KIND_RETURN_TYPE Then
                     If UCase(Trim(ps.ast.nodes(fc).value)) <> "TASK" Then Return ""
                     isTaskOut = 1
                     Return UXBTaskOfResultTypeFromTypeNode(ps, fc)
@@ -725,7 +835,7 @@ Function UXBTaskExprResultType(ByRef ps As ParseState, ByVal exprIdx As Integer,
         Next fi
         Return ""
 
-    Case "PAREN_EXPR", "GROUP_EXPR", "EXPR_GROUP"
+    Case UXB_AST_KIND_PAREN_EXPR, UXB_AST_KIND_GROUP_EXPR, UXB_AST_KIND_EXPR_GROUP
         Dim inner As Integer
         inner = ps.ast.nodes(exprIdx).left
         If inner = -1 Then inner = ps.ast.nodes(exprIdx).firstChild
@@ -780,17 +890,17 @@ Function UXBAtomicDeclFor(ByRef ps As ParseState, ByVal nameRaw As String, ByVal
     Dim fallback As Integer = -1
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String = UCase(Trim(ps.ast.nodes(i).kind))
-        If k <> "DIM_DECL" And k <> "PARAM_DECL" Then Continue For
+        Dim k As Integer = ps.ast.nodes(i).kindId
+        If k <> UXB_AST_KIND_DIM_DECL And k <> UXB_AST_KIND_PARAM_DECL Then Continue For
         If UCase(Trim(ps.ast.nodes(i).value)) <> wanted Then Continue For
         Dim declRoutine As Integer = UXBTaskEnclosingRoutine(ps, i)
         If declRoutine = useRoutine Then
-            If k = "DIM_DECL" AndAlso UCase(Trim(ps.ast.nodes(i).op)) = "ATOMIC" Then Return i
+            If k = UXB_AST_KIND_DIM_DECL AndAlso UCase(Trim(ps.ast.nodes(i).op)) = "ATOMIC" Then Return i
             Return -1
         End If
         If declRoutine = -1 And fallback = -1 Then fallback = i
     Next i
-    If fallback <> -1 AndAlso UCase(Trim(ps.ast.nodes(fallback).kind)) = "DIM_DECL" AndAlso UCase(Trim(ps.ast.nodes(fallback).op)) = "ATOMIC" Then Return fallback
+    If fallback <> -1 AndAlso ps.ast.nodes(fallback).kindId = UXB_AST_KIND_DIM_DECL AndAlso UCase(Trim(ps.ast.nodes(fallback).op)) = "ATOMIC" Then Return fallback
     Return -1
 End Function
 
@@ -799,7 +909,7 @@ Function UXBAtomicDeclType(ByRef ps As ParseState, ByVal declNode As Integer) As
     If declNode < 0 Or declNode >= ps.ast.count Then Return ""
     Dim ch As Integer = ps.ast.nodes(declNode).firstChild
     Do While ch <> -1
-        If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then Return UCase(Trim(ps.ast.nodes(ch).value))
+        If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then Return UCase(Trim(ps.ast.nodes(ch).value))
         ch = ps.ast.nodes(ch).nextSibling
     Loop
     Return UCase(Trim(ps.ast.nodes(declNode).typeName))
@@ -809,8 +919,8 @@ End Function
 ' (karsilastirma sonucu gibi TRUE = -1). 1 = cozuldu, 0 = alici ATOMIC degil ya da bilinmeyen metot.
 Function UXBAtomicMemberType(ByRef ps As ParseState, ByVal receiverNode As Integer, ByRef memberRaw As String, ByRef typeOut As String) As Integer
     If receiverNode < 0 Or receiverNode >= ps.ast.count Then Return 0
-    Dim rk As String = UCase(Trim(ps.ast.nodes(receiverNode).kind))
-    If rk <> "IDENT" And rk <> "IDENTIFIER" Then Return 0
+    Dim rk As Integer = ps.ast.nodes(receiverNode).kindId
+    If rk <> UXB_AST_KIND_IDENTIFIER And rk <> UXB_AST_KIND_LONG_IDENTIFIER Then Return 0
     Dim decl As Integer = UXBAtomicDeclFor(ps, ps.ast.nodes(receiverNode).value, receiverNode)
     If decl = -1 Then Return 0
     Select Case UCase(Trim(memberRaw))
@@ -860,14 +970,14 @@ Private Function UXBStep3InferMethodCallReturnType(ByRef ps As ParseState, ByVal
         End If
 
         If receiverType = "" Or receiverType = TYPE_OBJECT Then
-            Dim rk As String
-            rk = UCase(Trim(ps.ast.nodes(receiverNode).kind))
-            If rk = "IDENT" Or rk = "IDENTIFIER" Then
+            Dim rk As Integer
+            rk = ps.ast.nodes(receiverNode).kindId
+            If rk = UXB_AST_KIND_IDENTIFIER Or rk = UXB_AST_KIND_LONG_IDENTIFIER Then
                 Dim rawType As String
                 If UXBStep3DeclaredVarTypeRawFromAst(ps, ps.ast.nodes(receiverNode).value, rawType) <> 0 Then
                     receiverType = UCase(Trim(rawType))
                 End If
-            ElseIf rk = "NEW_EXPR" Then
+            ElseIf rk = UXB_AST_KIND_NEW_EXPR Then
                 receiverType = UCase(Trim(ps.ast.nodes(receiverNode).value))
             End If
         End If
@@ -878,11 +988,11 @@ Private Function UXBStep3InferMethodCallReturnType(ByRef ps As ParseState, ByVal
     ' "assignment requires explicit cast TYPE_OBJECT to TYPE_I32" in every engine.
     ' As a method-call RECEIVER they are the enclosing class (SUPER: its base class).
     If (receiverType = "" Or receiverType = TYPE_OBJECT) And receiverNode <> -1 Then
-        Dim pseudoKind As String
+        Dim pseudoKind As Integer
         Dim pseudoWord As String
-        pseudoKind = UCase(Trim(ps.ast.nodes(receiverNode).kind))
+        pseudoKind = ps.ast.nodes(receiverNode).kindId
         pseudoWord = UCase(Trim(ps.ast.nodes(receiverNode).value))
-        If (pseudoKind = "IDENT" Or pseudoKind = "IDENTIFIER" Or pseudoKind = "KEYWORD_REF") And (pseudoWord = "THIS" Or pseudoWord = "ME" Or pseudoWord = "SUPER") Then
+        If (pseudoKind = UXB_AST_KIND_IDENTIFIER Or pseudoKind = UXB_AST_KIND_LONG_IDENTIFIER Or pseudoKind = UXB_AST_KIND_KEYWORD_REF) And (pseudoWord = "THIS" Or pseudoWord = "ME" Or pseudoWord = "SUPER") Then
             Dim pseudoClassNode As Integer
             pseudoClassNode = UXBStep3FindAncestorClassNodeForType(ps, callNodeIdx)
             If pseudoClassNode <> -1 Then
@@ -891,7 +1001,7 @@ Private Function UXBStep3InferMethodCallReturnType(ByRef ps As ParseState, ByVal
                     Dim pseudoBase As Integer
                     pseudoBase = ps.ast.nodes(pseudoClassNode).firstChild
                     Do While pseudoBase <> -1
-                        If UCase(Trim(ps.ast.nodes(pseudoBase).kind)) = "CLASS_BASE_REF" Then
+                        If ps.ast.nodes(pseudoBase).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
                             receiverType = UCase(Trim(ps.ast.nodes(pseudoBase).value))
                             Exit Do
                         End If
@@ -977,7 +1087,7 @@ Private Function UXBStep3FindConstDeclTypeAnyScopeFix6(ByRef ps As ParseState, B
 
     Dim i As Integer
     For i = firstIdx To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(i).kind)) = "CONST_DECL" Or UCase(Trim(ps.ast.nodes(i).kind)) = "CONST_STMT" Then
+        If ps.ast.nodes(i).kindId = UXB_AST_KIND_CONST_DECL Or ps.ast.nodes(i).kindId = UXB_AST_KIND_CONST_STMT Then
             If UCase(Trim(ps.ast.nodes(i).value)) = target Then
                 If Trim(ps.ast.nodes(i).typeName) <> "" Then
                     typeOut = UXBStep3TypeCanonical(ps.ast.nodes(i).typeName)
@@ -986,16 +1096,16 @@ Private Function UXBStep3FindConstDeclTypeAnyScopeFix6(ByRef ps As ParseState, B
                 Dim ch As Integer
                 ch = ps.ast.nodes(i).firstChild
                 Do While ch <> -1
-                    If UCase(Trim(ps.ast.nodes(ch).kind)) = "TYPE_REF" Then
+                    If ps.ast.nodes(ch).kindId = UXB_AST_KIND_TYPE_REF Then
                         typeOut = UXBStep3TypeCanonical(ps.ast.nodes(ch).value)
                         Return IIf(Trim(typeOut) <> "", 1, 0)
                     End If
                     ch = ps.ast.nodes(ch).nextSibling
                 Loop
                 If ps.ast.nodes(i).left <> -1 Then
-                    Dim initKind As String
-                    initKind = UCase(Trim(ps.ast.nodes(ps.ast.nodes(i).left).kind))
-                    If initKind = "STRING" Then typeOut = TYPE_STRING Else typeOut = TYPE_I32
+                    Dim initKind As Integer
+                    initKind = ps.ast.nodes(ps.ast.nodes(i).left).kindId
+                    If initKind = UXB_AST_KIND_STRING Then typeOut = TYPE_STRING Else typeOut = TYPE_I32
                     Return 1
                 End If
                 typeOut = TYPE_OBJECT
@@ -1031,6 +1141,12 @@ Private Function UXBStep3InferBareFfiMetaType(ByVal tokenText As String, ByRef t
     Case "DLL", "API", "CDECL", "STDCALL", "BYREF", "BYVAL"
         typeOut = TYPE_OBJECT
         Return 1
+    Case "UTF8", "BYTES", "UTF16", "UTF32", "CODEPOINT", "GRAPHEME", "ASCII"
+        ' Contextual LEN selector. The owning LEN call validates the exact
+        ' position; this fallback prevents detached AST walks from treating
+        ' the selector token as a user variable.
+        typeOut = TYPE_STRING
+        Return 1
     End Select
 
     Return 0
@@ -1064,17 +1180,17 @@ Private Function UXBStep3InferTaskAliasType(ByRef ps As ParseState, ByVal nodeId
         guard += 1
         If guard > ps.ast.count Then Exit Do
 
-        Dim taskKind As String
-        taskKind = UCase(Trim(ps.ast.nodes(p).kind))
-        If taskKind = "EVENT_STMT" Or taskKind = "PIPE_STMT" Or taskKind = "THREAD_STMT" Or taskKind = "PARALEL_STMT" Then
+        Dim taskKind As Integer
+        taskKind = ps.ast.nodes(p).kindId
+        If taskKind = UXB_AST_KIND_EVENT_STMT Or taskKind = UXB_AST_KIND_PIPE_STMT Or taskKind = UXB_AST_KIND_THREAD_STMT Or taskKind = UXB_AST_KIND_PARALEL_STMT Then
             Dim aliasUpper As String
             aliasUpper = UCase(Trim(aliasName))
             If aliasUpper = UXB_TASK_RESULT_NAME Then
-                If taskKind <> "PIPE_STMT" Then Return 0
+                If taskKind <> UXB_AST_KIND_PIPE_STMT Then Return 0
                 Dim resultChild As Integer
                 resultChild = ps.ast.nodes(p).firstChild
                 Do While resultChild <> -1
-                    If UCase(Trim(ps.ast.nodes(resultChild).kind)) = "RETURN_TYPE" Then
+                    If ps.ast.nodes(resultChild).kindId = UXB_AST_KIND_RETURN_TYPE Then
                         typeOut = UXBStep3TypeCanonical(ps.ast.nodes(resultChild).value)
                         If typeOut <> "" Then Return 1
                     End If
@@ -1087,7 +1203,7 @@ Private Function UXBStep3InferTaskAliasType(ByRef ps As ParseState, ByVal nodeId
                 Dim paramChild As Integer
                 paramChild = ps.ast.nodes(p).firstChild
                 Do While paramChild <> -1
-                    If UCase(Trim(ps.ast.nodes(paramChild).kind)) = "PARAM_DECL" Then
+                    If ps.ast.nodes(paramChild).kindId = UXB_AST_KIND_PARAM_DECL Then
                         If Trim(ps.ast.nodes(paramChild).typeName) <> "" Then
                             typeOut = UXBStep3TypeCanonical(ps.ast.nodes(paramChild).typeName)
                             Return 1
@@ -1095,7 +1211,7 @@ Private Function UXBStep3InferTaskAliasType(ByRef ps As ParseState, ByVal nodeId
                         Dim typeChild As Integer
                         typeChild = ps.ast.nodes(paramChild).firstChild
                         Do While typeChild <> -1
-                            If UCase(Trim(ps.ast.nodes(typeChild).kind)) = "TYPE_REF" Then
+                            If ps.ast.nodes(typeChild).kindId = UXB_AST_KIND_TYPE_REF Then
                                 typeOut = UXBStep3TypeCanonical(ps.ast.nodes(typeChild).value)
                                 Return 1
                             End If
@@ -1120,7 +1236,15 @@ Private Function UXBStep3InferIdentType(ByRef ps As ParseState, ByVal nodeIdx As
 
     Dim ownerNode As Integer = ps.ast.nodes(nodeIdx).parent
     If ownerNode >= 0 And ownerNode < ps.ast.count Then
-        If UCase(ps.ast.nodes(ownerNode).kind) = "CALL_EXPR" And ps.ast.nodes(ownerNode).left = nodeIdx Then
+        If ps.ast.nodes(ownerNode).kindId = UXB_AST_KIND_CALL_EXPR And UCase(Trim(ps.ast.nodes(ownerNode).value)) = "LEN" Then
+            If ps.ast.nodes(ownerNode).firstChild = nodeIdx And ps.ast.nodes(nodeIdx).nextSibling <> -1 Then
+                ' Contextual LEN selector (UTF16, ASCII, ...), not a symbol.
+                typeOut = TYPE_STRING
+                errText = ""
+                Return 1
+            End If
+        End If
+        If ps.ast.nodes(ownerNode).kindId = UXB_AST_KIND_CALL_EXPR And ps.ast.nodes(ownerNode).left = nodeIdx Then
             Dim ownerIdx As Integer, ownerType As String, ownerMember As String
             If UXBLibraryTypeFindCallOwner(ps.ast.nodes(ownerNode).value, ownerIdx, ownerType, ownerMember) <> 0 Then
                 typeOut = ownerType
@@ -1150,11 +1274,30 @@ Private Function UXBStep3InferIdentType(ByRef ps As ParseState, ByVal nodeIdx As
         errText = ""
         Return 1
     End If
-    ' YAMA2-POSTFIX: SUPER/THIS/ME are receiver pseudo-identifiers. Their
-    ' lexical owner is resolved later by class member resolution; retaining
-    ' OBJECT here avoids rejecting valid class bodies before that pass.
+    ' S-335: inside a class member, THIS/ME have the enclosing nominal class
+    ' type.  Keeping them as TYPE_OBJECT made `RETURN THIS` fail against a
+    ' method declared `AS MyClass`, and prevented a valid self-returning
+    ' method chain.  SUPER is the direct base class.  Outside a class there
+    ' is no pseudo-receiver type and the historical OBJECT fallback remains.
     If nu = "SUPER" Or nu = "THIS" Or nu = "ME" Then
-        typeOut = TYPE_OBJECT
+        Dim pseudoClassNode As Integer
+        pseudoClassNode = UXBStep3FindAncestorClassNodeForType(ps, nodeIdx)
+        If pseudoClassNode <> -1 Then
+            If nu = "SUPER" Then
+                Dim pseudoBaseNode As Integer
+                pseudoBaseNode = ps.ast.nodes(pseudoClassNode).firstChild
+                Do While pseudoBaseNode <> -1
+                    If ps.ast.nodes(pseudoBaseNode).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
+                        typeOut = UCase(Trim(ps.ast.nodes(pseudoBaseNode).value))
+                        Exit Do
+                    End If
+                    pseudoBaseNode = ps.ast.nodes(pseudoBaseNode).nextSibling
+                Loop
+            Else
+                typeOut = UCase(Trim(ps.ast.nodes(pseudoClassNode).value))
+            End If
+        End If
+        If Trim(typeOut) = "" Then typeOut = TYPE_OBJECT
         errText = ""
         Return 1
     End If
@@ -1168,11 +1311,21 @@ Private Function UXBStep3InferIdentType(ByRef ps As ParseState, ByVal nodeIdx As
         Return 1
     End If
     If n = "" Then typeOut = TYPE_OBJECT: errText = "": Return 1
+    ' R2/C-029: STRICT is a ZIP option marker, not a user variable, when it
+    ' appears as the final bare argument of ZIP(..., STRICT).
+    If nu = "STRICT" Then
+        Dim strictParent As Integer = ps.ast.nodes(nodeIdx).parent
+        If strictParent >= 0 And strictParent < ps.ast.count Then
+            If ps.ast.nodes(strictParent).kindId = UXB_AST_KIND_CALL_EXPR And UCase(Trim(ps.ast.nodes(strictParent).value)) = "ZIP" Then
+                typeOut = TYPE_STRING: errText = "": Return 1
+            End If
+        End If
+    End If
     Dim scopeId As Integer = UXBStep3InferScopeForNode(ps, nodeIdx)
     ' VALUE is the setter's implicit formal parameter, even if the class
     ' also declares a field named value. Do not reclassify it as that field.
     If nu = "VALUE" And scopeId > 0 And scopeId <= ps.ast.count Then
-        If UCase(ps.ast.nodes(scopeId - 1).kind) = "CLASS_PROPERTY_SET_STMT" Then
+        If ps.ast.nodes(scopeId - 1).kindId = UXB_AST_KIND_CLASS_PROPERTY_SET_STMT Then
             If UXBStep3SymbolFindExact(n, SYM_PARAM, scopeId) >= 0 Then
                 If UXBStep3ResolveSymbol(n, "", scopeId, typeOut, errText) = 0 Then Return 0
                 typeOut = UXBStep3TypeCanonical(typeOut): errText = "": Return 1
@@ -1240,9 +1393,9 @@ Private Function UXBStep3InferPipeBinaryType(ByRef ps As ParseState, ByVal nodeI
     targetIdx = UXBStep3ChildNodeAt(ps, nodeIdx, 1)
     If targetIdx = -1 Then errText = "type: |> target missing": Return 0
 
-    Dim targetKind As String
-    targetKind = UCase(Trim(ps.ast.nodes(targetIdx).kind))
-    If targetKind <> "IDENT" And targetKind <> "IDENTIFIER" And targetKind <> "KEYWORD_REF" Then
+    Dim targetKind As Integer
+    targetKind = ps.ast.nodes(targetIdx).kindId
+    If targetKind <> UXB_AST_KIND_IDENTIFIER And targetKind <> UXB_AST_KIND_LONG_IDENTIFIER And targetKind <> UXB_AST_KIND_KEYWORD_REF Then
         errText = "type: |> target must be identifier"
         Return 0
     End If
@@ -1263,21 +1416,21 @@ Private Function UXBStep3InferPipeBinaryType(ByRef ps As ParseState, ByVal nodeI
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(i).kind)) <> "PIPE_STMT" Then Continue For
+        If ps.ast.nodes(i).kindId <> UXB_AST_KIND_PIPE_STMT Then Continue For
         If UCase(Trim(ps.ast.nodes(i).value)) <> UCase(Trim(targetName)) And _
            UCase(Trim(ps.ast.nodes(i).symbolName)) <> UCase(Trim(targetName)) Then Continue For
 
         Dim bodyNode As Integer
         bodyNode = ps.ast.nodes(i).firstChild
         Do While bodyNode <> -1
-            Dim bodyKind As String
-            bodyKind = UCase(Trim(ps.ast.nodes(bodyNode).kind))
+            Dim bodyKind As Integer
+            bodyKind = ps.ast.nodes(bodyNode).kindId
             Dim valueNode As Integer
             valueNode = -1
 
-            If bodyKind = "RETURN_STMT" Then
+            If bodyKind = UXB_AST_KIND_RETURN_STMT Then
                 valueNode = UXBStep3ChildNodeAt(ps, bodyNode, 0)
-            ElseIf bodyKind = "ASSIGN_STMT" Then
+            ElseIf bodyKind = UXB_AST_KIND_ASSIGN_STMT Then
                 Dim lhsNode As Integer
                 lhsNode = UXBStep3ChildNodeAt(ps, bodyNode, 0)
                 If lhsNode <> -1 Then
@@ -1357,11 +1510,23 @@ Private Function UXBStep3InferBinaryType(ByRef ps As ParseState, ByVal nodeIdx A
         If UXBStep3TypeIsInteger(lt) = 0 Or UXBStep3TypeIsInteger(rt) = 0 Then errText = "type: integer or Boolean operands required for bit logic": Return 0
         typeOut = UXBStep3TypePromoteNumeric(lt, rt): errText = "": Return 1
     Case "+"
+        ' CL-07 (Mete, 2026-11-18): arithmetic operators do not implicitly treat
+        ' BOOLEAN as a number. Keep the same numeric operand gate as - and *;
+        ' callers can opt in with CINT/CLNG or a conditional expression.
+        If UXBStep3TypeCanonical(lt) = TYPE_BOOL OrElse UXBStep3TypeCanonical(rt) = TYPE_BOOL Then
+            errText = "type: numeric operands required"
+            Return 0
+        End If
         ' S-071: pointer arithmetic is BYTE-based and stays a pointer (locked
         ' memory design, item 6): PTR + integer -> PTR. Falling through to
         ' PromoteNumeric typed `p + 4` as I32, which the native x64 backend
         ' then sign-extended from 32 bits -- truncating a 64-bit heap pointer
         ' and crashing the next PEEK/POKE through it.
+        If UXBStep3TypeIsTypedPointer(lt) <> 0 Or UXBStep3TypeIsTypedPointer(rt) <> 0 Then
+            If UXBStep3TypeIsTypedPointer(lt) <> 0 And UXBStep3TypeIsInteger(rt) <> 0 Then typeOut = lt: errText = "": Return 1
+            If UXBStep3TypeIsInteger(lt) <> 0 And UXBStep3TypeIsTypedPointer(rt) <> 0 Then typeOut = rt: errText = "": Return 1
+            errText = "type: typed pointer arithmetic requires an integer element offset": Return 0
+        End If
         If UXBStep3TypeIsString(lt) = 0 And UXBStep3TypeIsString(rt) = 0 Then
             If UXBStep3TypeIsBytePointer(lt) <> 0 Or UXBStep3TypeIsBytePointer(rt) <> 0 Then
                 If UXBStep3TypeIsBytePointer(lt) <> 0 And UXBStep3TypeIsBytePointer(rt) <> 0 Then errText = "type: cannot add two pointers": Return 0
@@ -1388,6 +1553,11 @@ Private Function UXBStep3InferBinaryType(ByRef ps As ParseState, ByVal nodeIdx A
         errText = "": Return 1
     Case "-", "*", "**", "POW"
         ' S-071: PTR - integer -> PTR; PTR - PTR -> I64 byte distance.
+        If opText = "-" And UXBStep3TypeIsTypedPointer(lt) <> 0 Then
+            If UXBStep3TypeIsTypedPointer(rt) <> 0 Then typeOut = TYPE_I64: errText = "": Return 1
+            If UXBStep3TypeIsInteger(rt) <> 0 Then typeOut = lt: errText = "": Return 1
+            errText = "type: typed pointer arithmetic requires an integer element offset": Return 0
+        End If
         If opText = "-" And UXBStep3TypeIsBytePointer(lt) <> 0 Then
             If UXBStep3TypeIsBytePointer(rt) <> 0 Then typeOut = TYPE_I64: errText = "": Return 1
             If UXBStep3TypeIsInteger(rt) <> 0 Then typeOut = UXBStep3TypeCanonical(lt): errText = "": Return 1
@@ -1407,31 +1577,31 @@ Private Function UXBStep3DeclFieldType(ByRef ps As ParseState, ByVal declNode As
     If declNode < 0 Or declNode >= ps.ast.count Then Return 0
 
     Dim fkType As String
-    Dim declKind As String
-    declKind = UCase(Trim(ps.ast.nodes(declNode).kind))
-    If declKind = "ENUM_STMT" Then
+    Dim declKind As Integer
+    declKind = ps.ast.nodes(declNode).kindId
+    If declKind = UXB_AST_KIND_ENUM_STMT Then
         Dim enumBaseType As String
         enumBaseType = TYPE_I32
         Dim enumChild As Integer
         enumChild = ps.ast.nodes(declNode).firstChild
         Do While enumChild <> -1
-            If UCase(Trim(ps.ast.nodes(enumChild).kind)) = "ENUM_BASE_TYPE" Then
+            If ps.ast.nodes(enumChild).kindId = UXB_AST_KIND_ENUM_BASE_TYPE Then
                 If Trim(ps.ast.nodes(enumChild).value) <> "" Then enumBaseType = UXBStep3TypeCanonical(ps.ast.nodes(enumChild).value)
             End If
             enumChild = ps.ast.nodes(enumChild).nextSibling
         Loop
         enumChild = ps.ast.nodes(declNode).firstChild
         Do While enumChild <> -1
-            If UCase(Trim(ps.ast.nodes(enumChild).kind)) = "ENUM_ITEM" And UCase(Trim(ps.ast.nodes(enumChild).value)) = UCase(Trim(fieldName)) Then
+            If ps.ast.nodes(enumChild).kindId = UXB_AST_KIND_ENUM_ITEM And UCase(Trim(ps.ast.nodes(enumChild).value)) = UCase(Trim(fieldName)) Then
                 typeOut = UCase(Trim(ps.ast.nodes(declNode).value))
                 Return 1
             End If
             enumChild = ps.ast.nodes(enumChild).nextSibling
         Loop
         Return 0
-    ElseIf declKind = "TYPE_STMT" Then
+    ElseIf declKind = UXB_AST_KIND_TYPE_STMT Then
         fkType = "TYPE_FIELD"
-    ElseIf declKind = "CLASS_STMT" Then
+    ElseIf declKind = UXB_AST_KIND_CLASS_STMT Then
         fkType = "CLASS_FIELD"
     Else
         Return 0
@@ -1453,7 +1623,7 @@ Private Function UXBStep3DeclFieldType(ByRef ps As ParseState, ByVal declNode As
                     Dim tch As Integer
                     tch = ps.ast.nodes(ch).firstChild
                     Do While tch <> -1
-                        If UCase(Trim(ps.ast.nodes(tch).kind)) = "TYPE_REF" Then
+                        If ps.ast.nodes(tch).kindId = UXB_AST_KIND_TYPE_REF Then
                             t = ps.ast.nodes(tch).value
                             Exit Do
                         End If
@@ -1476,6 +1646,57 @@ Private Function UXBStep3DeclFieldType(ByRef ps As ParseState, ByVal declNode As
 End Function
 
 #include once "../parser/ast_namespace_const_lookup.fbs"
+
+' R2/S-113: TYPE icindeki inline dizi alaninin eleman turunu ortak bir
+' baglama yardimcisiyla cozer. Parser, `h.Names` alanini FIELD_EXPR,
+' `h.Names(i)` ifadesini ise noktali CALL_EXPR olarak verir.
+Function UXBStep3IndexedFieldArrayElementType(ByRef ps As ParseState, ByVal nodeIdx As Integer, ByRef typeOut As String) As Integer
+    typeOut = ""
+    If nodeIdx < 0 Or nodeIdx >= ps.ast.count Then Return 0
+    Dim nodeKind As Integer = ps.ast.nodes(nodeIdx).kindId
+    If nodeKind <> UXB_AST_KIND_FIELD_EXPR And nodeKind <> UXB_AST_KIND_MEMBER_EXPR And nodeKind <> UXB_AST_KIND_CALL_EXPR Then Return 0
+    Dim baseIdx As Integer = ps.ast.nodes(nodeIdx).left
+    If baseIdx < 0 Or baseIdx >= ps.ast.count Then Return 0
+    Dim fieldPath As String = Trim(ps.ast.nodes(nodeIdx).value)
+    Dim fieldName As String
+    Dim dotPos As Integer = InStr(fieldPath, ".")
+    If dotPos > 0 And dotPos < Len(fieldPath) Then
+        fieldName = UCase(Trim(Mid(fieldPath, dotPos + 1)))
+    ElseIf nodeKind = UXB_AST_KIND_FIELD_EXPR Or nodeKind = UXB_AST_KIND_MEMBER_EXPR Then
+        fieldName = UCase(Trim(fieldPath))
+    Else
+        Return 0
+    End If
+    If fieldName = "" Or InStr(fieldName, ".") > 0 Then Return 0
+    Dim baseType As String, baseErr As String
+    If UXBStep3InferExprType(ps, baseIdx, baseType, baseErr) = 0 Then Return 0
+    baseType = UCase(Trim(UXBStep3TypeCanonical(baseType)))
+    If Left(baseType, 5) = "TYPE_" Then baseType = Mid(baseType, 6)
+    If baseType = "" Or baseType = TYPE_OBJECT Then Return 0
+    Dim typeNode As Integer = -1
+    For i As Integer = 0 To ps.ast.count - 1
+        If ps.ast.nodes(i).kindId = UXB_AST_KIND_TYPE_STMT And UCase(Trim(ps.ast.nodes(i).value)) = baseType Then typeNode = i: Exit For
+    Next i
+    If typeNode < 0 Then Return 0
+    Dim fieldNode As Integer = ps.ast.nodes(typeNode).firstChild
+    Do While fieldNode <> -1
+        If ps.ast.nodes(fieldNode).kindId = UXB_AST_KIND_TYPE_FIELD And UCase(Trim(ps.ast.nodes(fieldNode).value)) = fieldName Then
+            Dim boundsNode As Integer = -1
+            Dim typeText As String = Trim(ps.ast.nodes(fieldNode).typeName)
+            Dim child As Integer = ps.ast.nodes(fieldNode).firstChild
+            Do While child <> -1
+                If ps.ast.nodes(child).kindId = UXB_AST_KIND_DIM_BOUNDS Then boundsNode = child
+                If ps.ast.nodes(child).kindId = UXB_AST_KIND_TYPE_REF And typeText = "" Then typeText = Trim(ps.ast.nodes(child).value)
+                child = ps.ast.nodes(child).nextSibling
+            Loop
+            If boundsNode = -1 Or typeText = "" Then Return 0
+            typeOut = UXBStep3TypeCanonical(typeText)
+            Return IIf(typeOut <> "", 1, 0)
+        End If
+        fieldNode = ps.ast.nodes(fieldNode).nextSibling
+    Loop
+    Return 0
+End Function
 
 Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer, ByRef typeOut As String, ByRef errText As String) As Integer
     typeOut = TYPE_OBJECT
@@ -1520,11 +1741,11 @@ Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal node
     End If
 
     Dim baseType As String
-    Dim baseKind As String
-    baseKind = UCase(Trim(ps.ast.nodes(baseIdx).kind))
+    Dim baseKind As Integer
+    baseKind = ps.ast.nodes(baseIdx).kindId
     Dim baseIdent As String
     baseIdent = UCase(Trim(ps.ast.nodes(baseIdx).value))
-    If (baseKind = "IDENT" Or baseKind = "IDENTIFIER" Or baseKind = "KEYWORD_REF") And _
+    If (baseKind = UXB_AST_KIND_IDENTIFIER Or baseKind = UXB_AST_KIND_LONG_IDENTIFIER Or baseKind = UXB_AST_KIND_KEYWORD_REF) And _
        (baseIdent = "THIS" Or baseIdent = "ME" Or baseIdent = "SUPER") Then
         Dim receiverClassNode As Integer
         receiverClassNode = UXBStep3FindAncestorClassNodeForType(ps, nodeIdx)
@@ -1534,7 +1755,7 @@ Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal node
                 Dim receiverBase As Integer
                 receiverBase = ps.ast.nodes(receiverClassNode).firstChild
                 Do While receiverBase <> -1
-                    If UCase(Trim(ps.ast.nodes(receiverBase).kind)) = "CLASS_BASE_REF" Then
+                    If ps.ast.nodes(receiverBase).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
                         baseType = UCase(Trim(ps.ast.nodes(receiverBase).value))
                         Exit Do
                     End If
@@ -1549,7 +1770,7 @@ Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal node
     End If
     baseType = UCase(Trim(UXBStep3TypeCanonical(baseType)))
     If baseType = "" Or baseType = TYPE_OBJECT Then
-        If baseKind = "IDENT" Or baseKind = "IDENTIFIER" Then
+        If baseKind = UXB_AST_KIND_IDENTIFIER Or baseKind = UXB_AST_KIND_LONG_IDENTIFIER Then
             Dim rawDeclType As String
             If UXBStep3DeclaredVarTypeRawFromAst(ps, ps.ast.nodes(baseIdx).value, rawDeclType) <> 0 Then
                 baseType = UCase(Trim(rawDeclType))
@@ -1564,9 +1785,9 @@ Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal node
         Dim foundDecl As Integer
         foundDecl = -1
         For i = 0 To ps.ast.count - 1
-            Dim dk As String
-            dk = UCase(Trim(ps.ast.nodes(i).kind))
-            If (dk = "TYPE_STMT" Or dk = "CLASS_STMT" Or dk = "ENUM_STMT") And UCase(Trim(ps.ast.nodes(i).value)) = baseType Then
+            Dim dk As Integer
+            dk = ps.ast.nodes(i).kindId
+            If (dk = UXB_AST_KIND_TYPE_STMT Or dk = UXB_AST_KIND_CLASS_STMT Or dk = UXB_AST_KIND_ENUM_STMT) And UCase(Trim(ps.ast.nodes(i).value)) = baseType Then
                 foundDecl = i
                 If UXBStep3DeclFieldType(ps, i, memberName, typeOut) <> 0 Then
                     If Trim(typeOut) = "" Then typeOut = TYPE_OBJECT
@@ -1581,7 +1802,7 @@ Private Function UXBStep3ResolveFieldExprType(ByRef ps As ParseState, ByVal node
         Dim baseChild As Integer
         baseChild = ps.ast.nodes(foundDecl).firstChild
         Do While baseChild <> -1
-            If UCase(Trim(ps.ast.nodes(baseChild).kind)) = "CLASS_BASE_REF" Then
+            If ps.ast.nodes(baseChild).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
                 nextBase = UCase(Trim(ps.ast.nodes(baseChild).value))
                 Exit Do
             End If
@@ -1614,6 +1835,26 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
     Case "BOOLEAN"
         typeOut = TYPE_BOOL: errText = "": Return 1
     Case "IDENT", "IDENTIFIER", "KEYWORD_REF"
+        If UCase(Trim(v)) = "OPTION" OrElse UCase(Trim(v)) = "RESULT" Then
+            typeOut = TYPE_OBJECT
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+        ' The target type in ISTYPE(x, T) is a compile-time token, not a
+        ' value identifier.  Do not send OPTION/RESULT (or another type name)
+        ' through ordinary lexical symbol resolution.
+        Dim identParent As Integer = ps.ast.nodes(nodeIdx).parent
+        If identParent >= 0 AndAlso identParent < ps.ast.count Then
+            If ps.ast.nodes(identParent).kindId = UXB_AST_KIND_CALL_EXPR AndAlso _
+               UCase(Trim(ps.ast.nodes(identParent).value)) = "ISTYPE" AndAlso _
+               ps.ast.nodes(nodeIdx).nextSibling < 0 Then
+                typeOut = TYPE_OBJECT
+                ps.ast.nodes(nodeIdx).typeName = typeOut
+                errText = ""
+                Return 1
+            End If
+        End If
         Dim identOk As Integer
         identOk = UXBStep3InferIdentType(ps, nodeIdx, typeOut, errText)
         If identOk <> 0 Then ps.ast.nodes(nodeIdx).typeName = UXBStep3TypeCanonical(typeOut)
@@ -1640,6 +1881,11 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
         ElseIf opText = "BNOT" Or opText = "~" Then
             If UXBStep3TypeIsInteger(childT) = 0 Then errText = "type: bit NOT requires an integer operand": Return 0
             typeOut = childT
+        ElseIf opText = "-" AndAlso UXBStep3TypeCanonical(childT) = TYPE_BOOL Then
+            ' S-505: unary arithmetic negation of the language's -1/0 Boolean
+            ' representation produces the ordinary I32 value 1/0. This is a
+            ' unary rule; CL-07's binary arithmetic gate remains strict.
+            typeOut = TYPE_I32
         Else
             typeOut = childT
         End If
@@ -1676,6 +1922,13 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
         If fieldOk <> 0 Then ps.ast.nodes(nodeIdx).typeName = UXBStep3TypeCanonical(typeOut)
         Return fieldOk
     Case "CALL_EXPR", "CALL_STMT"
+        Dim indexedFieldElementType As String
+        If UXBStep3IndexedFieldArrayElementType(ps, nodeIdx, indexedFieldElementType) <> 0 Then
+            typeOut = indexedFieldElementType
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
         Dim callName As String
         callName = Trim(v)
         If callName = "" Then callName = Trim(ps.ast.nodes(nodeIdx).symbolName)
@@ -1684,10 +1937,142 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
             Dim callCallee As Integer
             callCallee = ps.ast.nodes(nodeIdx).firstChild
             If callCallee <> -1 Then
-                Dim ck As String
-                ck = UCase(Trim(ps.ast.nodes(callCallee).kind))
-                If ck = "IDENT" Or ck = "IDENTIFIER" Then callName = Trim(ps.ast.nodes(callCallee).value)
+                Dim ck As Integer
+                ck = ps.ast.nodes(callCallee).kindId
+                If ck = UXB_AST_KIND_IDENTIFIER Or ck = UXB_AST_KIND_LONG_IDENTIFIER Then callName = Trim(ps.ast.nodes(callCallee).value)
             End If
+        End If
+
+        ' ISTYPE is lowered by semantic naming; its second argument is a
+        ' compile-time type token (for example OPTION/RESULT), not a runtime
+        ' variable.  Infer the lowered boolean without resolving that token as
+        ' an ordinary symbol during the early type pass.
+        If UCase(Trim(callName)) = "ISTYPE" Or UCase(Trim(callName)) = "IS.T" Then
+            typeOut = "BOOLEAN"
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+
+        If UCase(Trim(callName)) = "LISTGET" Or UCase(Trim(callName)) = "DICTGET" Then
+            Dim genericReadType As String
+            If UXBStep3GenericReadElementType(ps, nodeIdx, genericReadType) <> 0 Then
+                typeOut = genericReadType
+                ps.ast.nodes(nodeIdx).typeName = typeOut
+                errText = ""
+                Return 1
+            End If
+        End If
+
+        If UCase(Trim(callName)) = "LIST_LITERAL" Then
+            typeOut = "LIST"
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+        If UCase(Trim(callName)) = "DICT_LITERAL" Then
+            typeOut = "DICT"
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+        If UCase(Trim(callName)) = "SET_LITERAL" Then
+            typeOut = "SET"
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+
+        ' R2 S-113: REF(array) is a typed reference constructor.  Resolve the
+        ' element declaration here so assignment compatibility does not degrade
+        ' the call to TYPE_OBJECT.
+        If UCase(Trim(callName)) = "REF" Then
+            Dim refArg As Integer = ps.ast.nodes(nodeIdx).firstChild
+            If refArg = -1 Then
+                errText = "type: REF expects an array operand"
+                Return 0
+            End If
+            Dim refElementType As String
+            Dim refArgKind As Integer = ps.ast.nodes(refArg).kindId
+            If (refArgKind = UXB_AST_KIND_FIELD_EXPR Or refArgKind = UXB_AST_KIND_MEMBER_EXPR) And UXBStep3IndexedFieldArrayElementType(ps, refArg, refElementType) <> 0 Then
+                ' TYPE inline array field; keep the element type resolved above.
+            Else
+                If refArgKind <> UXB_AST_KIND_IDENTIFIER And refArgKind <> UXB_AST_KIND_LONG_IDENTIFIER Then
+                    errText = "type: REF expects an array identifier"
+                    Return 0
+                End If
+                If UXBStep3NamespaceArrayElementType(ps, ps.ast.nodes(refArg).value, refElementType) = 0 Then
+                    errText = "type: REF expects an array declaration"
+                    Return 0
+                End If
+            End If
+            typeOut = "REF TO " & UXBStep3TypeLegacyName(refElementType)
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+
+        ' R2 A-04 / D30-11: LEN's first argument is a contextual selector,
+        ' not a user identifier. Do not send UTF16/UTF32/CODEPOINT/ASCII
+        ' through ordinary symbol resolution.
+        If UCase(Trim(callName)) = "LEN" Then
+            Dim lenArg0 As Integer = ps.ast.nodes(nodeIdx).firstChild
+            If lenArg0 = -1 Then
+                errText = "type: LEN expects a text operand"
+                Return 0
+            End If
+            Dim lenArg1 As Integer = ps.ast.nodes(lenArg0).nextSibling
+            If lenArg1 <> -1 Then
+                If ps.ast.nodes(lenArg1).nextSibling <> -1 Then
+                    errText = "type: LEN expects one text operand and an optional selector"
+                    Return 0
+                End If
+                Dim lenSelector As String = UCase(Trim(ps.ast.nodes(lenArg0).value))
+                If ps.ast.nodes(lenArg0).kindId <> UXB_AST_KIND_IDENTIFIER And ps.ast.nodes(lenArg0).kindId <> UXB_AST_KIND_KEYWORD_REF Then
+                    errText = "type: LEN selector must be UTF8, UTF16, UTF32, CODEPOINT, GRAPHEME or ASCII"
+                    Return 0
+                End If
+                If lenSelector <> "UTF8" And lenSelector <> "BYTES" And lenSelector <> "UTF16" And lenSelector <> "UTF32" And lenSelector <> "CODEPOINT" And lenSelector <> "GRAPHEME" And lenSelector <> "ASCII" Then
+                    errText = "type: LEN selector must be UTF8, UTF16, UTF32, CODEPOINT, GRAPHEME or ASCII"
+                    Return 0
+                End If
+                Dim lenSourceType As String
+                If UXBStep3InferExprType(ps, lenArg1, lenSourceType, errText) = 0 Then Return 0
+            Else
+                Dim lenSourceType1 As String
+                If UXBStep3InferExprType(ps, lenArg0, lenSourceType1, errText) = 0 Then Return 0
+            End If
+            typeOut = TYPE_I32
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+
+        If UCase(Trim(callName)) = "RATIONAL" Then
+            Dim rationalArg As Integer = ps.ast.nodes(nodeIdx).firstChild
+            Dim rationalCount As Integer = 0
+            Do While rationalArg <> -1
+                rationalCount += 1
+                rationalArg = ps.ast.nodes(rationalArg).nextSibling
+            Loop
+            If rationalCount <> 1 And rationalCount <> 2 Then
+                errText = "type: RATIONAL expects one or two numeric arguments"
+                Return 0
+            End If
+            rationalArg = ps.ast.nodes(nodeIdx).firstChild
+            Do While rationalArg <> -1
+                Dim rationalArgType As String
+                If UXBStep3InferExprType(ps, rationalArg, rationalArgType, errText) = 0 Then Return 0
+                If UXBStep3TypeIsNumeric(rationalArgType) = 0 Then
+                    errText = "type: RATIONAL arguments must be numeric"
+                    Return 0
+                End If
+                rationalArg = ps.ast.nodes(rationalArg).nextSibling
+            Loop
+            typeOut = "RATIONAL"
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
         End If
 
         Dim scalarCastType As String
@@ -1752,6 +2137,82 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
             Return 1
         End If
 
+        ' R2-D035: ROUND preserves the input numeric type and accepts one
+        ' contextual mode operand. The parser normalizes a bare mode token to
+        ' NUMBER(op=ROUND_MODE), not a global reserved word.
+        If UCase(Trim(callName)) = "ROUND" Or Left(UCase(Trim(callName)), 6) = "ROUND_" Then
+            Dim roundFirst As Integer = ps.ast.nodes(nodeIdx).firstChild
+            If roundFirst = -1 Then
+                errText = "type: ROUND expects a numeric operand"
+                Return 0
+            End If
+            Dim roundSecond As Integer = ps.ast.nodes(roundFirst).nextSibling
+            If roundSecond <> -1 AndAlso ps.ast.nodes(roundSecond).nextSibling <> -1 Then
+                errText = "type: ROUND expects one numeric operand and an optional mode"
+                Return 0
+            End If
+            Dim roundSourceType As String
+            If UXBStep3InferExprType(ps, roundFirst, roundSourceType, errText) = 0 Then Return 0
+            If UXBStep3TypeIsNumeric(roundSourceType) = 0 Then
+                errText = "type: ROUND takes a number, not text (the operand must be numeric)"
+                Return 0
+            End If
+            If roundSecond <> -1 Then
+                If ps.ast.nodes(roundSecond).kindId <> UXB_AST_KIND_NUMBER Or UCase(Trim(ps.ast.nodes(roundSecond).op)) <> "ROUND_MODE" Then
+                    errText = "type: ROUND mode must be EVEN, AWAY, TRUNC, FLOOR or CEIL"
+                    Return 0
+                End If
+                Dim roundModeCode As Integer = ValInt(ps.ast.nodes(roundSecond).value)
+                If roundModeCode < 0 Or roundModeCode > 4 Then
+                    errText = "type: ROUND mode must be EVEN, AWAY, TRUNC, FLOOR or CEIL"
+                    Return 0
+                End If
+            End If
+            typeOut = UXBStep3TypeCanonical(roundSourceType)
+            ps.ast.nodes(nodeIdx).typeName = typeOut
+            errText = ""
+            Return 1
+        End If
+
+        ' S-738 (Mete 2026-11-06 "Evet, hata olsun"): CINT / CLNG / CSNG / CDBL convert numbers, never text. Until now the registry
+        ' said ANY:1 and the six engines answered six different ways (AST/MIR read a number prefix, JS printed nan, WASM/x64 printed
+        ' the text's address, legacy AST-x64 failed to build). The registry policy NOTTEXT:1 makes a STRING / WSTRING argument one
+        ' compile error here, before any engine runs; VAL(text) is the one way to read a number from text.
+        ' S-739 (Mete 2026-11-08): the same rule for ABS / SIN / COS / TAN / ATN / LOG / EXP / SQR / SQRT / SGN (policy NUMONLY:1,
+        ' wording "takes a number" because these do not convert anything).
+        Dim noTextRet As String, noTextArgs As String, noTextTarget As String
+        If UXBBuiltinTypeRegistryReturnType(callName, noTextRet, noTextArgs, noTextTarget) <> 0 Then
+            If UXBBuiltinArgPolicyRefusesText(noTextArgs) <> 0 Then
+                Dim normalizedBuiltin As String = UCase(Trim(callName))
+                If noTextArgs = "NUMONLY:1" And (normalizedBuiltin = "ISNAN" Or normalizedBuiltin = "ISINF" Or normalizedBuiltin = "ISFINITE") Then
+                    Dim ieeeArg As Integer = UXBStep3ChildNodeAt(ps, nodeIdx, 0)
+                    If ieeeArg <> -1 AndAlso ps.ast.nodes(ieeeArg).nextSibling = -1 Then
+                        Dim ieeeType As String, ieeeErr As String
+                        If UXBStep3InferExprType(ps, ieeeArg, ieeeType, ieeeErr) <> 0 Then
+                            If UXBStep3TypeIsString(ieeeType) = 0 AndAlso UXBStep3IeeeClassOperandSupported(ieeeType) = 0 Then
+                                errText = "type: " & normalizedBuiltin & " requires BOOLEAN, fixed-width integer, F32 or F64 operand"
+                                Return 0
+                            End If
+                        End If
+                    End If
+                End If
+                Dim noTextArg As Integer = ps.ast.nodes(nodeIdx).firstChild
+                If noTextArg <> -1 Then
+                    If ps.ast.nodes(noTextArg).nextSibling = -1 Then
+                        Dim noTextType As String, noTextErr As String
+                        If UXBStep3InferExprType(ps, noTextArg, noTextType, noTextErr) <> 0 Then
+                            If UXBStep3TypeIsString(noTextType) <> 0 Then
+                                Dim noTextVerb As String = " converts numbers, not text"
+                                If noTextArgs = "NUMONLY:1" Then noTextVerb = " takes a number, not text"
+                                errText = "type: " & UCase(Trim(callName)) & noTextVerb & " (the operand must be numeric, Boolean or a pointer); use VAL(text) to read a number from a string"
+                                Return 0
+                            End If
+                        End If
+                    End If
+                End If
+            End If
+        End If
+
         If UXBStep3InferFfiCallReturnType(ps, nodeIdx, typeOut, errText) <> 0 Then
             ' S-144: stamp the call node with its declared C return type. The AST engine's condition/loop
             ' evaluator decides "float involved?" from the operand stamps; an unstamped `CALL(DLL, ..., F64, ...)`
@@ -1773,6 +2234,13 @@ Function UXBStep3InferExprType(ByRef ps As ParseState, ByVal nodeIdx As Integer,
                 Return 1
             End If
             If UXBStep3InferMethodCallReturnType(ps, nodeIdx, callName, typeOut, errText) <> 0 Then
+                errText = ""
+                Return 1
+            End If
+        End If
+
+        If ps.ast.nodes(nodeIdx).firstChild <> -1 Then
+            If UXBStep3RefElementType(ps, callName, nodeIdx, typeOut) <> 0 Then
                 errText = ""
                 Return 1
             End If
@@ -1877,7 +2345,11 @@ Function UXBMemoryAddrIsPointer(ByRef ps As ParseState, ByVal nodeIdx As Integer
     Dim addrType As String
     Dim addrErr As String
     If UXBStep3InferExprType(ps, nodeIdx, addrType, addrErr) = 0 Then Return 0
-    Return UXBStep3TypeIsBytePointer(addrType)
+    ' Typed pointers are native process addresses too.  They differ from
+    ' PTR only in arithmetic stride; memory operations still consume the
+    ' resulting byte address and therefore must select the NATIVE path.
+    If UXBStep3TypeIsBytePointer(addrType) <> 0 Then Return 1
+    Return UXBStep3TypeIsTypedPointer(addrType)
 End Function
 
 ' S-077: static "is this expression an unsigned 64-bit integer" query for MIR

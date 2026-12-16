@@ -1,0 +1,3 @@
+DIM x AS I32 = 6
+DIM y AS I32 = 7
+PRINT x*y

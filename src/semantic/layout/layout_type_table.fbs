@@ -1,4 +1,5 @@
 #include once "layout_shared_core.fbs"
+#include once "../ast_name_index.fbs"
 
 #include once "../library_type_contract.fbs"
 #include once "../library_type_manifest_io.fbs"
@@ -9,11 +10,11 @@ Private Function EvalConstIntExpr(ByRef ps As ParseState, ByVal nodeIdx As Integ
     Dim n As ASTNode
     n = ps.ast.nodes(nodeIdx)
 
-    Select Case UCase(n.kind)
-    Case "NUMBER"
+    Select Case n.kindId
+    Case UXB_AST_KIND_NUMBER
         valueOut = ValInt(n.value)
         Return 1
-    Case "UNARY"
+    Case UXB_AST_KIND_UNARY
         Dim rv As Integer
         Dim unaryNode As Integer
         unaryNode = n.left
@@ -27,7 +28,7 @@ Private Function EvalConstIntExpr(ByRef ps As ParseState, ByVal nodeIdx As Integ
             Return 1
         End If
         Return 0
-    Case "BINARY"
+    Case UXB_AST_KIND_BINARY
         Dim lv As Integer
         Dim rv As Integer
         If EvalConstIntExpr(ps, n.left, lv) = 0 Then Return 0
@@ -88,7 +89,7 @@ Private Function BuildArrayFieldLayout(ByRef ps As ParseState, ByVal boundsNode 
     arrayElemCount = 1
 
     If boundsNode <> -1 Then
-        If UCase(ps.ast.nodes(boundsNode).kind) = "DIM_BOUNDS" Then
+        If ps.ast.nodes(boundsNode).kindId = UXB_AST_KIND_DIM_BOUNDS Then
             isArrayFieldOut = 1
             firstDimOut = gTypeLayoutDimCount
 
@@ -163,16 +164,16 @@ Private Function ConfigureTypeLayoutRecord(ByRef ps As ParseState, ByVal typeIdx
     declNode = gTypeLayouts(typeIdx).declNode
     If declNode < 0 Or declNode >= ps.ast.count Then Return 0
 
-    Dim nodeKind As String
+    Dim nodeKind As Integer
     Dim contractText As String
     Dim recordKind As String
     Dim abiKind As String
     Dim packText As String
     Dim alignText As String
-    nodeKind = UCase(Trim(ps.ast.nodes(declNode).kind))
+    nodeKind = ps.ast.nodes(declNode).kindId
     contractText = UCase(Trim(ps.ast.nodes(declNode).op))
 
-    If nodeKind = "CLASS_STMT" Then
+    If nodeKind = UXB_AST_KIND_CLASS_STMT Then
         recordKind = "CLASS"
         abiKind = "UX"
     Else
@@ -190,13 +191,13 @@ Private Function ConfigureTypeLayoutRecord(ByRef ps As ParseState, ByVal typeIdx
     gTypeLayouts(typeIdx).recordKind = recordKind
     gTypeLayouts(typeIdx).abiKind = abiKind
     gTypeLayouts(typeIdx).baseTypeName = ""
-    If nodeKind = "CLASS_STMT" Then
+    If nodeKind = UXB_AST_KIND_CLASS_STMT Then
         Dim baseRefNode As Integer
         baseRefNode = LayoutChildAt(ps, declNode, 0)
         Dim baseScan As Integer
         baseScan = ps.ast.nodes(declNode).firstChild
         Do While baseScan <> -1
-            If UCase(Trim(ps.ast.nodes(baseScan).kind)) = "CLASS_BASE_REF" Then
+            If ps.ast.nodes(baseScan).kindId = UXB_AST_KIND_CLASS_BASE_REF Then
                 gTypeLayouts(typeIdx).baseTypeName = UCase(Trim(ps.ast.nodes(baseScan).value))
                 Exit Do
             End If
@@ -249,13 +250,13 @@ Private Function LoadLibraryTypeManifestsForLayout(ByRef ps As ParseState, ByRef
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(i).kind)) <> "INCLUDE_STMT" Then Continue For
+        If ps.ast.nodes(i).kindId <> UXB_AST_KIND_INCLUDE_STMT Then Continue For
         If UCase(Trim(ps.ast.nodes(i).op)) <> "LIBTYPE" Then Continue For
 
         Dim child As Integer
         child = ps.ast.nodes(i).firstChild
         Do While child <> -1
-            If UCase(Trim(ps.ast.nodes(child).kind)) = "STRING" Then
+            If ps.ast.nodes(child).kindId = UXB_AST_KIND_STRING Then
                 Dim manifestPath As String
                 manifestPath = Trim(ps.ast.nodes(child).value)
                 Dim resolvedPath As String
@@ -286,21 +287,55 @@ Private Function ResolveTypeLayout(ByRef ps As ParseState, ByRef rawTypeName As 
     Dim typeIdx As Integer
     Dim normalizedTypeName As String
     normalizedTypeName = UCase(Trim(rawTypeName))
+    If (Left(normalizedTypeName, 7) = "PTR TO " Or Left(normalizedTypeName, 7) = "REF TO ") And Len(Trim(Mid(normalizedTypeName, 8))) > 0 Then
+        sizeOut = 8
+        alignOut = 8
+        Return 1
+    End If
     If normalizedTypeName = "PTR" Then normalizedTypeName = "POINTER"
     If normalizedTypeName = "BIGI" Then normalizedTypeName = "BIGINT"
 
+    ' R2-A6/BIS: OPTION OF T and RESULT OF T,E carry their payload/error
+    ' type roles in the AST, but the public object layout is an opaque managed
+    ' handle until the runtime provider is selected.  Keep member/property
+    ' layout registration consistent with DIM and parameter declarations.
+    If normalizedTypeName = "OPTION" Or normalizedTypeName = "RESULT" _
+        Or Left(normalizedTypeName, 10) = "OPTION OF " Or Left(normalizedTypeName, 10) = "RESULT OF " Then
+        sizeOut = 8
+        alignOut = 8
+        Return 1
+    End If
+
+    If UXBStep3GenericCollectionFamily(normalizedTypeName) <> "" Then normalizedTypeName = UXBStep3GenericCollectionFamily(normalizedTypeName)
+
     ' ENUM names retain nominal identity, while storage follows their integer base.
     ' SIZEOF also runs while parsing, before the semantic binding registry exists.
-    For enumNode As Integer = 0 To ps.ast.count - 1
-        If UCase(ps.ast.nodes(enumNode).kind) <> "ENUM_STMT" Or UCase(ps.ast.nodes(enumNode).value) <> normalizedTypeName Then Continue For
+    ' S-766: her DIM'in turu icin butun AST iki kez (ENUM, INTERFACE) UCase ile taraniyordu; 2048 yerelli islevde
+    ' .s9 11 sn. Adaylar ad dizininden (grup 7 ENUM_STMT; grup 4 INTERFACE_STMT + grup 8 INTERFACE) gelir, kaynak
+    ' sirasiyla ve asagidaki ayni kosullarla denetlenir: sonuc eski taramayla birebir ayni. Dizin kullanilamazsa
+    ' eski tarama.
+    Dim useNameIdx As Integer = UXBAstNameIndexEnsure(ps)
+    Dim enumEntry As Integer = -1
+    If useNameIdx <> 0 Then enumEntry = UXBAstNameIndexFirst(7, normalizedTypeName)
+    Dim enumNode As Integer = -1
+    Do
+        If useNameIdx <> 0 Then
+            If enumEntry = -1 Then Exit Do
+            enumNode = UXBAstNameIndexNode(enumEntry)
+            enumEntry = UXBAstNameIndexNext(enumEntry)
+        Else
+            enumNode += 1
+            If enumNode >= ps.ast.count Then Exit Do
+        End If
+        If ps.ast.nodes(enumNode).kindId <> UXB_AST_KIND_ENUM_STMT Or UCase(ps.ast.nodes(enumNode).value) <> normalizedTypeName Then Continue Do
         Dim enumBaseType As String = "I32"
         Dim enumChild As Integer = ps.ast.nodes(enumNode).firstChild
         Do While enumChild <> -1
-            If UCase(ps.ast.nodes(enumChild).kind) = "ENUM_BASE_TYPE" Then enumBaseType = ps.ast.nodes(enumChild).value
+            If ps.ast.nodes(enumChild).kindId = UXB_AST_KIND_ENUM_BASE_TYPE Then enumBaseType = ps.ast.nodes(enumChild).value
             enumChild = ps.ast.nodes(enumChild).nextSibling
         Loop
         If IsBuiltinLayoutType(enumBaseType, sizeOut, alignOut) <> 0 Then Return 1
-    Next enumNode
+    Loop
 
     If IsBuiltinLayoutType(normalizedTypeName, builtinSize, builtinAlign) Then
         sizeOut = builtinSize
@@ -318,14 +353,32 @@ Private Function ResolveTypeLayout(ByRef ps As ParseState, ByRef rawTypeName As 
     Dim interfaceNode As Integer
     interfaceNode = -1
     Dim astI As Integer
-    For astI = 0 To ps.ast.count - 1
-        If UCase(Trim(ps.ast.nodes(astI).kind)) = "INTERFACE" Or UCase(Trim(ps.ast.nodes(astI).kind)) = "INTERFACE_STMT" Then
-            If UCase(Trim(ps.ast.nodes(astI).value)) = normalizedTypeName Then
-                interfaceNode = astI
-                Exit For
+    If useNameIdx <> 0 Then
+        ' iki grubun ilk gecerli adaylarinin kucugu = eski taramanin ilk eslesmesi
+        Dim ifGrp As Integer
+        For ifGrp = 0 To 1
+            Dim ifEntry As Integer = UXBAstNameIndexFirst(IIf(ifGrp = 0, 4, 8), normalizedTypeName)
+            Do While ifEntry <> -1
+                astI = UXBAstNameIndexNode(ifEntry)
+                ifEntry = UXBAstNameIndexNext(ifEntry)
+                If ps.ast.nodes(astI).kindId = UXB_AST_KIND_INTERFACE Or ps.ast.nodes(astI).kindId = UXB_AST_KIND_INTERFACE_STMT Then
+                    If UCase(Trim(ps.ast.nodes(astI).value)) = normalizedTypeName Then
+                        If interfaceNode = -1 OrElse astI < interfaceNode Then interfaceNode = astI
+                        Exit Do
+                    End If
+                End If
+            Loop
+        Next ifGrp
+    Else
+        For astI = 0 To ps.ast.count - 1
+            If ps.ast.nodes(astI).kindId = UXB_AST_KIND_INTERFACE Or ps.ast.nodes(astI).kindId = UXB_AST_KIND_INTERFACE_STMT Then
+                If UCase(Trim(ps.ast.nodes(astI).value)) = normalizedTypeName Then
+                    interfaceNode = astI
+                    Exit For
+                End If
             End If
-        End If
-    Next astI
+        Next astI
+    End If
     If interfaceNode <> -1 Then
         sizeOut = 8
         alignOut = 8
@@ -373,7 +426,7 @@ Private Function ResolveTypeLayout(ByRef ps As ParseState, ByRef rawTypeName As 
     ' CLASS objects use a single vtable pointer at offset 0.  Derived classes
     ' reuse the complete base object layout instead of allocating a second vptr
     ' or restarting their fields at offset 8.
-    If UCase(Trim(ps.ast.nodes(declNode).kind)) = "CLASS_STMT" Then
+    If ps.ast.nodes(declNode).kindId = UXB_AST_KIND_CLASS_STMT Then
         If Trim(gTypeLayouts(typeIdx).baseTypeName) <> "" Then
             Dim baseSize As Integer
             Dim baseAlign As Integer
@@ -403,15 +456,15 @@ Private Function ResolveTypeLayout(ByRef ps As ParseState, ByRef rawTypeName As 
         fieldKind = UCase(ps.ast.nodes(fieldNode).kind)
 
         If fieldKind = "TYPE_FIELD" Or fieldKind = "CLASS_FIELD" Or fieldKind = "CLASS_PROPERTY_DECL" Then
-            If UCase(Trim(ps.ast.nodes(declNode).kind)) = "CLASS_STMT" Then
+            If ps.ast.nodes(declNode).kindId = UXB_AST_KIND_CLASS_STMT Then
                 Dim staticMember As Integer
                 staticMember = 0
                 Dim flagScan As Integer
                 flagScan = ps.ast.nodes(fieldNode).firstChild
                 Do While flagScan <> -1
-                    Dim fk As String
-                    fk = UCase(Trim(ps.ast.nodes(flagScan).kind))
-                    If (fieldKind = "CLASS_FIELD" And fk = "CLASS_FIELD_FLAG" And UCase(Trim(ps.ast.nodes(flagScan).value)) = "STATIC") Or (fieldKind = "CLASS_PROPERTY_DECL" And fk = "CLASS_PROPERTY_FLAG" And UCase(Trim(ps.ast.nodes(flagScan).value)) = "STATIC") Then
+                    Dim fk As Integer
+                    fk = ps.ast.nodes(flagScan).kindId
+                    If (fieldKind = "CLASS_FIELD" And fk = UXB_AST_KIND_CLASS_FIELD_FLAG And UCase(Trim(ps.ast.nodes(flagScan).value)) = "STATIC") Or (fieldKind = "CLASS_PROPERTY_DECL" And fk = UXB_AST_KIND_CLASS_PROPERTY_FLAG And UCase(Trim(ps.ast.nodes(flagScan).value)) = "STATIC") Then
                         staticMember = 1
                         Exit Do
                     End If
@@ -467,7 +520,7 @@ Private Function ResolveTypeLayout(ByRef ps As ParseState, ByRef rawTypeName As 
                 End If
                 Dim fieldTypeDeclNode As Integer
                 fieldTypeDeclNode = gTypeLayouts(fieldTypeIdx).declNode
-                If UCase(Trim(ps.ast.nodes(fieldTypeDeclNode).kind)) = "CLASS_STMT" Then
+                If ps.ast.nodes(fieldTypeDeclNode).kindId = UXB_AST_KIND_CLASS_STMT Then
                     ' CLASS values are object references, including recursive links.
                     elemSize = 8
                     elemAlign = 8
@@ -615,6 +668,10 @@ Function TypeLayoutStrideOf(ByRef ps As ParseState, ByRef rawTypeName As String,
     Dim payloadBytes As Integer
     Dim alignBytes As Integer
     Dim abiStride As Integer
+    If (Left(UCase(Trim(rawTypeName)), 7) = "PTR TO " Or Left(UCase(Trim(rawTypeName)), 7) = "REF TO ") And Len(Trim(Mid(UCase(Trim(rawTypeName)), 8))) > 0 Then
+        strideOut = 8
+        Return 1
+    End If
     If UXBTypeAbi(rawTypeName, payloadBytes, alignBytes, abiStride) <> 0 Then
         strideOut = abiStride
         Return 1

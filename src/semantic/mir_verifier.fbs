@@ -167,19 +167,19 @@ Function UXBMIRVerifyModule(ByRef m As MIRModule, ByRef r As UXBMIRVerifyResult,
                 Dim op As String
                 op = UCase(Trim(inst->opcode))
 
-                Select Case op
-                Case MIR_OP_JMP
+                Select Case inst->opcodeId
+                Case UXB_OPID_JMP
                     UXBMIRVerifyBranchTarget *fn, *inst, 0, fi, bi, ii, r
 
-                Case MIR_OP_JZ, MIR_OP_JNZ
+                Case UXB_OPID_JZ, UXB_OPID_JNZ
                     UXBMIRVerifyBranchTarget *fn, *inst, 1, fi, bi, ii, r
 
-                Case MIR_OP_CALL
+                Case UXB_OPID_CALL
                     If inst->operandCount < 1 Or Trim(inst->operands(0)) = "" Then
                         UXBMIRVerifyAddError r, "MIR CALL target missing (fn=" & LTrim(Str(fi)) & ", block=" & LTrim(Str(bi)) & ", inst=" & LTrim(Str(ii)) & ")"
                     End If
 
-                Case MIR_OP_LOAD_VAR
+                Case UXB_OPID_LOAD_VAR
                     If inst->operandCount < 1 Or Trim(inst->operands(0)) = "" Then
                         UXBMIRVerifyAddError r, "MIR LOAD_VAR source symbol missing"
                     End If
@@ -187,7 +187,7 @@ Function UXBMIRVerifyModule(ByRef m As MIRModule, ByRef r As UXBMIRVerifyResult,
                         UXBMIRVerifyAddError r, "MIR LOAD_VAR result symbol missing"
                     End If
 
-                Case MIR_OP_STORE_VAR
+                Case UXB_OPID_STORE_VAR
                     If inst->operandCount < 1 Or Trim(inst->operands(0)) = "" Then
                         UXBMIRVerifyAddError r, "MIR STORE_VAR source symbol missing"
                     End If
@@ -195,7 +195,7 @@ Function UXBMIRVerifyModule(ByRef m As MIRModule, ByRef r As UXBMIRVerifyResult,
                         UXBMIRVerifyAddError r, "MIR STORE_VAR target symbol missing"
                     End If
 
-                Case MIR_OP_LOAD_INDEXED
+                Case UXB_OPID_LOAD_INDEXED
                     If inst->operandCount < 2 Then
                         UXBMIRVerifyAddError r, "MIR LOAD_INDEXED requires array and index operands"
                     Else
@@ -206,7 +206,7 @@ Function UXBMIRVerifyModule(ByRef m As MIRModule, ByRef r As UXBMIRVerifyResult,
                         UXBMIRVerifyAddError r, "MIR LOAD_INDEXED result symbol missing"
                     End If
 
-                Case MIR_OP_STORE_INDEXED
+                Case UXB_OPID_STORE_INDEXED
                     If inst->operandCount < 3 Then
                         UXBMIRVerifyAddError r, "MIR STORE_INDEXED requires array,index,value operands"
                     Else
@@ -240,6 +240,7 @@ End Function
 #include once "../surface/uxb_surface_layer_bridge.fbs"
 Function UXBMIRVerifySurfaceContractStatus(ByRef surfaceText As String) As String
     Dim layerText As String = "MIR_VERIFY"
+    If Left(Trim(surfaceText), 1) = "." And Trim(surfaceText) <> "." Then Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Select Case UCase(Trim(surfaceText))
     Case "ABS": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case "ASC": Return UXBSurfaceLayerStatus(surfaceText, layerText)
@@ -367,14 +368,10 @@ Function UXBMIRVerifySurfaceContractStatus(ByRef surfaceText As String) As Strin
     Case ".bas": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".bi": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".h": Return UXBSurfaceLayerStatus(surfaceText, layerText)
-    Case ".hx": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".js": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".json": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".mir.json": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".uxb": Return UXBSurfaceLayerStatus(surfaceText, layerText)
-    Case ".uxbasic": Return UXBSurfaceLayerStatus(surfaceText, layerText)
-    Case ".uxm": Return UXBSurfaceLayerStatus(surfaceText, layerText)
-    Case ".uxmh": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".wasm": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case ".wat": Return UXBSurfaceLayerStatus(surfaceText, layerText)
     Case "CLOSE": Return UXBSurfaceLayerStatus(surfaceText, layerText)

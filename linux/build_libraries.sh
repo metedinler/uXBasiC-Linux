@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# GCC, G++, libquadmath, libpcre2-dev, libzstd-dev, Python 3
+set -Eeuo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+src="$here/../runtime_ext"
+out=${1:-"$here/out/lib"}
+mkdir -p "$out"
+exec 3>&2 2>>"$out/build.log"
+trap 'echo "Kitaplık doğrulaması başarısız. Günlük: $out/build.log" | tee -a "$out/build.log" >&3 || true' ERR
+build() {
+    local name=$1 file=$2
+    shift 2
+    "${CC:-gcc}" -O2 -fPIC -shared -Wl,-z,defs -Wl,-soname,"lib$name.so" \
+        "$src/$file.c" "$@" -lm -o "$out/lib$name.so"
+}
+for name in uxaimath uxdataset uxmath uxmathcore uxnn uxnn2 uxnn3 uxstats uxstats2; do
+    build "$name" "$name/$name"
+done
+build uxgraph uxgraph/uxgraph_igraph
+build uxmatrix uxmatrix/uxmatrix_openblas
+build uxb_fp80 fp80/uxb_fp80_ld -lquadmath
+build uxb_fp128 fp128/uxb_fp128_quad -lquadmath
+build uxregex uxregex/uxregex -lpcre2-8
+build uxcompress uxcompress/uxcompress -lzstd
+cxx=("${CXX:-g++}" -O2 -std=c++17 -I"$src/uxclz/include")
+"${cxx[@]}" -fPIC -shared -Wl,-z,defs -DUXCLZ_BUILD_DLL "$src/uxclz/src/uxclz.cpp" -o "$out/libuxclz.so"
+"${cxx[@]}" "$src/uxclz/tests/uxclz_smoke.cpp" -L"$out" -luxclz -Wl,-rpath,'$ORIGIN' -o "$out/uxclz_smoke"
+"$out/uxclz_smoke"
+python3 "$here/check_libraries.py" "$out"

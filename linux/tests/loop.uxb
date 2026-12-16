@@ -1,0 +1,5 @@
+DIM x AS I32 = 0
+WHILE x < 3
+  PRINT x
+  x = x + 1
+WEND

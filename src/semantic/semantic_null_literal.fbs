@@ -13,8 +13,8 @@
 Private Function SemNullLiteralIsDeclaredName(ByRef ps As ParseState, ByRef nameUpper As String) As Integer
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Select Case UCase(Trim(ps.ast.nodes(i).kind))
-        Case "DIM_DECL", "PARAM_DECL", "CONST_DECL", "REDIM_DECL", "CLASS_FIELD", "TYPE_FIELD", "SUB_STMT", "FUNCTION_STMT", "CLASS_STMT", "TYPE_STMT", "ENUM_ITEM", "CLASS_METHOD_DECL"
+        Select Case ps.ast.nodes(i).kindId
+        Case UXB_AST_KIND_DIM_DECL, UXB_AST_KIND_PARAM_DECL, UXB_AST_KIND_CONST_DECL, UXB_AST_KIND_REDIM_DECL, UXB_AST_KIND_CLASS_FIELD, UXB_AST_KIND_TYPE_FIELD, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_ITEM, UXB_AST_KIND_CLASS_METHOD_DECL
             If UCase(Trim(ps.ast.nodes(i).value)) = nameUpper Then Return 1
         End Select
     Next i
@@ -28,31 +28,30 @@ Private Function SemNormalizeNullLiterals(ByRef ps As ParseState, ByRef errText 
     shadowNothing = -1
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
-        If k <> "IDENT" And k <> "IDENTIFIER" And k <> "KEYWORD_REF" Then Continue For
+        Dim k As Integer
+        k = ps.ast.nodes(i).kindId
+        If k <> UXB_AST_KIND_IDENTIFIER And k <> UXB_AST_KIND_LONG_IDENTIFIER And k <> UXB_AST_KIND_KEYWORD_REF Then Continue For
         Dim nm As String
         nm = UCase(Trim(ps.ast.nodes(i).value))
-        If nm <> "NULL" And nm <> "NOTHING" Then Continue For
+        ' TIP-P6: tek yokluk adi NONE; NULL/NOTHING/NIL kaldirildi (eskiye uyum yok)
+        If nm <> "NONE" And nm <> "NULL" And nm <> "NOTHING" And nm <> "NIL" Then Continue For
 
         ' a member name after a dot (`obj.Null`) is not the literal
         Dim p As Integer
         p = ps.ast.nodes(i).parent
         If p >= 0 And p < ps.ast.count Then
-            Dim pk As String
-            pk = UCase(Trim(ps.ast.nodes(p).kind))
-            If pk = "FIELD_EXPR" Or pk = "MEMBER_EXPR" Then
+            Dim pk As Integer
+            pk = ps.ast.nodes(p).kindId
+            If pk = UXB_AST_KIND_FIELD_EXPR Or pk = UXB_AST_KIND_MEMBER_EXPR Then
                 If ps.ast.nodes(p).right = i Then Continue For
             End If
         End If
 
-        ' a program that declares its own NULL / NOTHING keeps meaning it
-        If nm = "NULL" Then
-            If shadowNull = -1 Then shadowNull = SemNullLiteralIsDeclaredName(ps, nm)
-            If shadowNull <> 0 Then Continue For
-        Else
-            If shadowNothing = -1 Then shadowNothing = SemNullLiteralIsDeclaredName(ps, nm)
-            If shadowNothing <> 0 Then Continue For
+        ' a program that declares its own name keeps meaning it
+        If SemNullLiteralIsDeclaredName(ps, nm) <> 0 Then Continue For
+        If nm <> "NONE" Then
+            errText = "semantic: " & nm & " kaldirildi; yokluk adi NONE (TIP-P6) (satir " & LTrim(Str(ps.ast.nodes(i).lineNo)) & ")"
+            Return 0
         End If
 
         ps.ast.nodes(i).kind = "NUMBER"
