@@ -34,7 +34,10 @@ def handle(lib, fn, *args):
     return h
 
 
-check(call("uxaimath", "uxaimath_sigmoid", D, [D], 0), 0.5, "sigmoid")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests/support"))
+from check_numeric_libraries import check_uxaimath, check_uxstats
+check_uxaimath(call)
+check_uxstats(call)
 values = (D * 3)(3, 5, 10)
 check(call("uxstats", "uxstats_mean_f64", D, [P, I], values, 3), 6, "ortalama")
 
