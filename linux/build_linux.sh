@@ -14,7 +14,12 @@ cc=${CC:-gcc}
 "$cc" -fPIC -c linux/shim/kernel32_shim.c -o "$out/shim/k32.o"
 ar rcs "$out/shim/libkernel32.a" "$out/shim/k32.o"
 cp "$out/shim/libkernel32.a" "$out/shim/libkernel32.dll.a"
-"$cc" -fPIC -shared linux/shim/pathfix.c -o "$out/libpathfix.so" -ldl
+# Keep a concurrent test process from loading a partially written shim.
+shim_stage=$(mktemp -d "$out/.pathfix.XXXXXXXX")
+exe_stage=$(mktemp -d "$(dirname "$target")/.uxbasic.XXXXXXXX")
+trap 'rm -rf -- "$shim_stage" "$exe_stage"' EXIT
+"$cc" -fPIC -shared linux/shim/pathfix.c -o "$shim_stage/libpathfix.so" -ldl
+mv -fT "$shim_stage/libpathfix.so" "$out/libpathfix.so"
 # FBC'nin kendi ara çıktısı. Kaynak ve nesne dosyalarını src dışına yaz.
 "${fbc[@]}" -m main -r src/main.bas -o "$out/main.c"
 backend=${UXB_HOST_CC:-$(command -v clang || command -v clang-19 || command -v gcc)}
@@ -24,5 +29,6 @@ if "$backend" --version | grep -qi clang; then
            -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types)
 fi
 "$backend" "${opts[@]}" -c "$out/main.c" -o "$out/main.o"
-"${fbc[@]}" -m main -p "$out/shim" -l dl "$out/main.o" -x "$target"
+"${fbc[@]}" -m main -p "$out/shim" -l dl "$out/main.o" -x "$exe_stage/uxbasic"
+mv -fT "$exe_stage/uxbasic" "$target"
 echo "$target"
