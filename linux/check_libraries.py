@@ -81,4 +81,26 @@ check(c.string_at(*blob(plain)), data, "uxcompress")
 for h in (compressed, plain):
     call("uxcompress", "uxcompress_blob_free", None, [H], h)
 
+check(call("uxffi", "uxffi_version", I, []), 131, "FFI ABI")
+check(call("uxffi", "uxffi_max_args", I, []), 10, "FFI argument limit")
+# ABI10 STRPTR transfers ownership of a bounded copy through a one-use token.
+token, status, error = H(), D(), c.create_string_buffer(256)
+ok = call("uxffi", "uxffi_invoke10", I, [S, S, I, I, P, P, P, P, P, S, I],
+          bytes(root / "libuxnn2.so"), b"uxnn2_backend", 7, 0, None, None, None,
+          c.byref(token), c.byref(status), error, len(error))
+check(ok, 1, f"FFI STRPTR {error.value!r}")
+buf = c.create_string_buffer(128)
+check(call("uxffi", "uxffi_copy_string", I, [c.c_uint32, S, I], token.value, buf, len(buf)), 1, "FFI copy")
+check(buf.value, call("uxnn2", "uxnn2_backend", S, []), "FFI text")
+check(call("uxffi", "uxffi_string_length", I, [c.c_uint32], token.value), 0, "FFI released token")
+call("uxffi", "uxffi_shutdown", None, [])
+big = handle("uxb_bigfp", "uxb_bigf_init", 256)
+try:
+    check(call("uxb_bigfp", "uxb_bigf_from_str", I, [S, P], b"12.5", big), 1, "MPFR parse")
+    text = c.create_string_buffer(256)
+    call("uxb_bigfp", "uxb_bigf_to_str", None, [P, S, I], big, text, len(text))
+    check(float(text.value), 12.5, "MPFR output")
+finally:
+    call("uxb_bigfp", "uxb_bigf_free", None, [P], big)
+
 print(f"{len(libs)} C kitaplığı doğrulandı.")

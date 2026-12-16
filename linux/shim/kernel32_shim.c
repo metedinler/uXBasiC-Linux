@@ -2,7 +2,14 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include <string.h>
-void *LoadLibraryA(const char *n) { return dlopen(n, RTLD_NOW | RTLD_GLOBAL); }
+void *LoadLibraryA(const char *n) {
+    if (!n) return NULL;
+    const char *base = strrchr(n, '\\');
+    base = base ? base + 1 : n;
+    if (!strcasecmp(base, "uxffi.dll")) n = "libuxffi.so";
+    if (!strcasecmp(base, "uxb_bigfp.dll")) n = "libuxb_bigfp.so";
+    return dlopen(n, RTLD_NOW | RTLD_GLOBAL);
+}
 void *GetProcAddress(void *h, const char *s) { return dlsym(h, s); }
 int FreeLibrary(void *h) { return h ? dlclose(h) == 0 : 0; }
 unsigned GetModuleFileNameA(void *h, char *buf, unsigned n) {

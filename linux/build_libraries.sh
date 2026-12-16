@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GCC, G++, libquadmath, libpcre2-dev, libzstd-dev, Python 3
+# GCC, G++, libquadmath, libpcre2-dev, libzstd-dev, libffi-dev, libmpfr-dev, libgmp-dev, Python 3
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../runtime_ext"
@@ -16,6 +16,8 @@ build() {
 for name in uxaimath uxdataset uxmath uxmathcore uxnn uxnn2 uxnn3 uxstats uxstats2; do
     build "$name" "$name/$name"
 done
+build uxffi uxffi/uxffi -D_GNU_SOURCE -lffi -ldl -pthread
+build uxb_bigfp bigfp/uxb_bigfp_mpfr -DUXB_HAVE_GMP "$src/bigfp/uxb_bigi_gmp.c" "$src/bigfp/uxb_biginit_bridge_adim44.c" -lmpfr -lgmp
 build uxgraph uxgraph/uxgraph_igraph
 build uxmatrix uxmatrix/uxmatrix_openblas
 build uxb_fp80 fp80/uxb_fp80_ld -lquadmath
