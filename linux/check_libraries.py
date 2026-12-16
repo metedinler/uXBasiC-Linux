@@ -36,6 +36,8 @@ def handle(lib, fn, *args):
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests/support"))
 from check_numeric_libraries import check_uxaimath, check_uxstats
+from check_math_buffers import check_math
+check_math(call)
 check_uxaimath(call)
 check_uxstats(call)
 values = (D * 3)(3, 5, 10)
