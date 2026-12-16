@@ -1,0 +1,70 @@
+' Internal System V calls: signed scalar arguments in registers, result in RAX.
+Type UxbElfRoutine
+    startIdx As Integer
+    arity As Integer
+    carrier As Integer
+    key As String
+End Type
+
+Private Function ElfArgRegister(ByVal argPosition As Integer) As String
+    Select Case argPosition
+    Case 1: Return "rdi"
+    Case 2: Return "rsi"
+    Case 3: Return "rdx"
+    Case 4: Return "rcx"
+    Case 5: Return "r8"
+    Case 6: Return "r9"
+    End Select
+    Return ""
+End Function
+
+Private Function ElfSigned(ByVal id As Integer) As Integer
+    Return id = UXB_TID_I32 OrElse id = UXB_TID_I64
+End Function
+
+Private Function ElfIndexRoutines(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine) As Integer
+    Dim count As Integer
+    For i As Integer = 0 To m.instructionCount-1
+        Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
+        If entry->sourceTag <> UXB_SOURCE_FUNCTION_LABEL Then Continue For
+        If count >= m.functionCount OrElse UXBMIRCanonicalId(*entry) <> UXB_OPID_MIR_LABEL Then Return 0
+        With routines(count)
+            .startIdx = i
+            .arity = m.functions(count).paramCount
+            .carrier = UXBMIRTypeId(m.functions(count).returnType)
+            .key = UCase(Trim(m.functions(count).name))
+            If count = 0 AndAlso (i <> 0 OrElse .key <> "MAIN" OrElse .arity <> 0) Then Return 0
+            If .key = "" OrElse .key <> UCase(Trim(entry->resultName)) Then Return 0
+            If count > 0 AndAlso ElfSigned(.carrier) = 0 Then Return 0
+            If .arity < 0 OrElse .arity > 6 OrElse entry->operandCount <> .arity+1 Then Return 0
+            For j As Integer = 0 To count-1
+                If routines(j).key = .key Then Return 0
+            Next
+            For j As Integer = 1 To .arity
+                If i+j >= m.instructionCount Then Return 0
+                Dim arg As MIRIRInstruction Ptr = @m.instructions(i+j)
+                If UXBMIRCanonicalId(*arg) <> UXB_OPID_MIR_PARAM_DECL Then Return 0
+                If ElfSigned(arg->resultTypeId) = 0 OrElse arg->resultName <> entry->operands(j) Then Return 0
+            Next
+        End With
+        count += 1
+    Next
+    routines(count).startIdx = m.instructionCount
+    Return count = m.functionCount
+End Function
+
+Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String) As Integer
+    Dim key As String = UCase(Trim(ins.operands(0)))
+    For j As Integer = 1 To m.functionCount-1
+        If routines(j).key <> key Then Continue For
+        If ins.operandCount <> routines(j).arity+1 OrElse ins.resultTypeId <> routines(j).carrier Then Return 0
+        For argPosition As Integer = 1 To routines(j).arity
+            Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
+            If slot = 0 OrElse ElfSigned(slots(slot).carrier) = 0 Then Return 0
+            code &= "mov " & ElfArgRegister(argPosition) & ", " & ElfMem(slot) & Chr(10)
+        Next
+        code &= "call .Lfn" & ElfNum(j) & Chr(10)
+        Return 1
+    Next
+    Return 0
+End Function

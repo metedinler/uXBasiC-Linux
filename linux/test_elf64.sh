@@ -30,7 +30,8 @@ check sum 55 "$root/../tests/wasm_model/for_loop_sum.uxb"
 check output OUTPUT_ROOT_SMOKE "$root/../tests/output_policy/output_root_smoke.uxb"
 check diagnostic LIVE_JSON_SMOKE "$root/../tests/diagnostics/live_json_write_smoke.uxb"
 check integer_ops $'-3\n-2\n16\n-9\n20\n0\n5\n-5\n0\n5\n-1'
-for name in if_else_parity do_while_double select_case; do
+check six_args 91
+for name in if_else_parity do_while_double select_case recursion_factorial recursion_fibonacci local_shadows_global; do
     suite="$root/../tests/wasm_model"
     check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
 done
@@ -66,3 +67,19 @@ printf 'PRINT 3.5\n' > unsupported.uxb
 if "$root/run_uxb.sh" elf64 unsupported.uxb -o unsupported; then exit 1; fi
 test ! -e unsupported
 echo "PASS unsupported"
+check_error nested_divzero 'division by zero' '' <<'UXB'
+FUNCTION Quotient(n AS I64, d AS I64) AS I64
+    RETURN n \ d
+END FUNCTION
+PRINT Quotient(1, 0)
+UXB
+cat >seven.uxb <<'UXB'
+FUNCTION Many(a AS I32,b AS I32,c AS I32,d AS I32,e AS I32,f AS I32,g AS I32) AS I32
+    RETURN g
+END FUNCTION
+PRINT Many(1,2,3,4,5,6,7)
+UXB
+"$root/run_uxb.sh" mir seven.uxb >raw
+if "$root/run_uxb.sh" elf64 seven.uxb -o seven; then exit 1; fi
+test ! -e seven
+echo "PASS unsupported_stack_arguments"

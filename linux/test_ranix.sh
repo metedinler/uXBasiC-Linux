@@ -12,8 +12,10 @@ ln -s busybox fs/bin/sh
 cp "$out/uxbasic" fs/bin/
 cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
 cp "$root/tests/product.uxb" fs/
-for test in product hello loop for branch integer_ops; do
-    "$root/run_uxb.sh" elf64 "$root/tests/$test.uxb" -o "fs/$test"
+for test in product hello loop for branch integer_ops six_args recursion_factorial recursion_fibonacci; do
+    src="$root/tests/$test.uxb"
+    if [[ $test == recursion_* ]]; then src="$root/../tests/wasm_model/$test.uxb"; fi
+    "$root/run_uxb.sh" elf64 "$src" -o "fs/$test"
     "fs/$test" >"fs/$test.expected"
 done
 env -u LD_LIBRARY_PATH ldd fs/bin/uxbasic fs/product fs/lib/* |
@@ -27,7 +29,7 @@ cat >fs/sbin/init <<'INIT'
 set -e
 /bin/busybox uname -a
 cd /tmp
-for test in product hello loop for branch integer_ops; do
+for test in product hello loop for branch integer_ops six_args recursion_factorial recursion_fibonacci; do
     "/$test" >result
     /bin/busybox cmp result "/$test.expected"
     echo "ELF PASS $test"
