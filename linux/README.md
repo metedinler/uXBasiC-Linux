@@ -2,7 +2,7 @@
 
 [uXBasic geliyor — Ranix 0.9.3 uyumluluk sonuçları](RANIX_TR.md)
 
-Ortak kaynak sürümü [UxBasic_Full d54323c](https://github.com/metedinler/UxBasic_Full/tree/d54323c). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full eb49803c](https://github.com/metedinler/UxBasic_Full/tree/eb49803c). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
