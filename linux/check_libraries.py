@@ -49,7 +49,8 @@ from check_uxnn2 import check_nn2
 check_nn2(call)
 from check_uxnn3 import check_nn3
 check_nn3(call)
-check(call("uxtensor", "uxtensor_version", I, []), 1, "tensor version")
+from check_uxtensor import check_tensor
+check_tensor(call)
 check_graph(call)
 check_matrix(call)
 check_codecs(call)
