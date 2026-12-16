@@ -12,7 +12,7 @@ cp "$runtime/uxb_runtime.dll" .
 "${CCWIN:-x86_64-w64-mingw32-gcc}" -I"$root/runtime_ext/bigfp" \
     "$root/runtime_ext/bigfp/tests/api.c" -L"$big" -luxb_bigfp -o api.exe
 timeout 30 "${WINE:-wine}" "$work/api.exe"
-for fixture in big_dispatch/{bigi,bigf,bigd,ball} big_precision/{bigf128,bigf384,bigd28,ball128,mixed} big_lifetime/{counter,snapshot,float_snapshot,array_guard}; do
+for fixture in big_dispatch/{bigi,bigf,bigd,ball} big_precision/{bigf128,bigf384,bigd28,ball128,mixed} big_lifetime/{counter,snapshot,float_snapshot,nested,array_guard}; do
     suite="$root/tests/${fixture%/*}"
     name=${fixture##*/}
     python3 -c 'import sys,json; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' \

@@ -162,6 +162,25 @@ cp "$(x86_64-w64-mingw32-gcc -print-file-name=libwinpthread-1.dll)" "$out/"
 linux/test_big_win64.sh "$RUNTIME" "$out"
 ```
 
-Bu koşu önce C arayüzünü denetler. Ardından tests/big_dispatch, tests/big_precision ve tests/big_lifetime altındaki 13 geçerli
+Bu koşu önce C arayüzünü denetler. Ardından tests/big_dispatch, tests/big_precision ve tests/big_lifetime altındaki 14 geçerli
 programı AST ve MIR üzerinden üretir, NASM ve MinGW ile derler, Wine altında çalıştırır
 ve çıktıları cases.json ile karşılaştırır. CCWIN, NASM ve WINE ile araç yolları seçilebilir.
+
+### Büyük sayıların yorumlayıcılardaki yaşam süresi
+
+Her komut yeni bir süreçte çalışır. Tepe RSS birimi KiB olup derlemeyi de kapsar.
+Döngüde 100. adımda saklanan değer ve son değer ayrıca denetlenir.
+
+```bash
+for engine in AST MIR; do
+    for kind in BIGI BIGF BIGD; do
+        python3 linux/test_big_lifetime.py "$engine" 10000 --kind "$kind"
+        python3 linux/test_big_lifetime.py "$engine" 100000 --kind "$kind"
+    done
+done
+```
+
+Basit skaler programlarda AST yorumlayıcısı FOR adımında, MIR yorumlayıcısı
+geriye atlamalarda erişilen tutamaçları korur. Tarama 256 kayıtta başlar.
+128 yuva sınırının aşılması veya desteklenmeyen komutlar görülmesi durumunda
+kapanışta temizleme davranışı korunur.
