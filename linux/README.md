@@ -119,3 +119,9 @@ derleyiciyle birlikte güncelleyin. TIMEOUT milisaniyedir ve süre dolunca
 CODEVAR 124 alır. Yorumlayıcıda her kanal en çok 65535 bayt metin döndürür.
 Doğrulama için depo kökünde
 `python3 tests/shell_linux/check.py linux/run_uxb.sh` çalıştırın.
+
+NOWAIT için de güncel libuxb_runtime.so kullanılır. Göreli dosya yolları
+RUNPATH dizininde açılır. CODEVAR yalnızca başlatma durumudur. Windows x64
+karşılaştırması için Wine, NASM ve MinGW ile
+`linux/test_shell_win64.sh /mutlak/yol/runtime` çalıştırın. Bu dizinde
+uxb_runtime.dll ve libuxb_runtime.a bulunmalıdır.

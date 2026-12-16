@@ -150,6 +150,27 @@ def check_slot_runtime():
 check_slot_runtime()
 
 def check_shell_runtime():
+    import tempfile
+    import time
+
+    with tempfile.TemporaryDirectory() as cwd:
+        path = Path(cwd)
+        code = I(-1)
+        args = [S, S, S, S, P]
+        check(call('uxb_runtime', 'uxb_shell_start', I, args, b'true',
+                   bytes(path / 'missing'), None, None, c.byref(code)), 0, 'invalid RUNPATH')
+        check(call('uxb_runtime', 'uxb_shell_start', I, args,
+                   b'printf output; printf error >&2; touch done; exit 23',
+                   bytes(path), b'out $HOME', b'err $HOME', c.byref(code)), 1, 'shell start')
+        check(code.value, 0, 'launch status')
+        deadline = time.monotonic() + 4
+        while not (path / 'done').exists():
+            if time.monotonic() > deadline:
+                raise RuntimeError('NOWAIT did not finish')
+            time.sleep(0.02)
+        check((path / 'out $HOME').read_bytes(), b'output', 'NOWAIT OUTPATH')
+        check((path / 'err $HOME').read_bytes(), b'error', 'NOWAIT ERRPATH')
+
     def execute(command, cwd=b'', timeout=2000, capacity=256):
         out, err = c.create_string_buffer(capacity), c.create_string_buffer(capacity)
         code = I()
