@@ -45,6 +45,8 @@ from check_uxdataset import check_dataset
 check_dataset(call)
 from check_uxnn import check_nn
 check_nn(call)
+from check_uxnn2 import check_nn2
+check_nn2(call)
 check(call("uxtensor", "uxtensor_version", I, []), 1, "tensor version")
 check_graph(call)
 check_matrix(call)
