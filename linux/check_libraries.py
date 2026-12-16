@@ -41,6 +41,8 @@ from check_uxstats2 import check_uxstats2
 from check_text_codecs import check_codecs
 from check_uxmatrix import check_matrix
 from check_uxgraph import check_graph
+from check_uxdataset import check_dataset
+check_dataset(call)
 check_graph(call)
 check_matrix(call)
 check_codecs(call)
