@@ -108,6 +108,47 @@ try:
 finally:
     call("uxb_bigfp", "uxb_bigf_free", None, [P], big)
 
+def check_slot_runtime():
+    lib = 'uxb_runtime'
+    callback_type = c.CFUNCTYPE(I, I, I, c.POINTER(I), P)
+
+    @callback_type
+    def callback(slot, value, out, context):
+        out[0] = value + slot + c.cast(context, c.POINTER(I))[0]
+        return 1
+
+    check(call(lib, 'uxb_rt_init', I, []), 1, 'runtime init')
+    try:
+        name = c.create_string_buffer(128)
+        check(call(lib, 'uxb_rt_backend', I, [P, I], name, len(name)), 1, 'backend')
+        check(bool(name.value), True, 'backend name')
+        for invalid in (-1, 256):
+            check(call(lib, 'uxb_slot_bind', I, [I, I, S], invalid, 1, b'tick'), 0, 'range')
+            check(b'0..255' in call(lib, 'uxb_last_error', S, []), True, 'range diagnostic')
+        context = I(7)
+        result = I()
+        for kind, run in enumerate(('uxb_task_trigger', 'uxb_pipe_run',
+                                    'uxb_thread_start', 'uxb_parallel_run'), 1):
+            slot = 255 if kind % 2 else 0
+            check(call(lib, 'uxb_task_register', I, [I, I, S], slot, kind, b'tick'), 1, run)
+            check(call(lib, 'uxb_slot_bind', I, [I, I, S], slot, kind, b'alias'), 1, run)
+            check(call(lib, run, I, [I, I, P], slot, 5, c.byref(result)), 0, 'stale callback')
+            check(call(lib, 'uxb_task_set_callback', I, [I, callback_type, P],
+                       slot, callback, c.byref(context)), 1, 'callback')
+            for prefix in ('uxb_slot_', 'uxb_task_'):
+                check(call(lib, prefix + 'off', I, [I], slot), 1, 'off')
+                check(call(lib, run, I, [I, I, P], slot, 5, c.byref(result)), 0, 'disabled')
+                check(call(lib, prefix + 'on', I, [I], slot), 1, 'on')
+                result.value = -1
+                check(call(lib, run, I, [I, I, P], slot, 5, c.byref(result)), 1, run)
+                check(result.value, 12 + slot, run)
+            check(call(lib, 'uxb_slot_control', I, [I, I], slot, 0), 1, 'control')
+    finally:
+        check(call(lib, 'uxb_rt_shutdown', I, []), 1, 'runtime shutdown')
+
+
+check_slot_runtime()
+
 print(f"{len(libs)} C kitaplığı doğrulandı.")
 if len(sys.argv) == 3:
     Path(sys.argv[2]).write_text(json.dumps(sorted(calls), indent=2) + "\n")

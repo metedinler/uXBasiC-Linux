@@ -57,3 +57,15 @@ for mode in AST MIR; do
     diff -u <(printf '1\n') "$work/duplicate_$mode.txt"
     echo "PASS $mode duplicate_target"
 done
+# A callback failure must not replay the EVENT through the interpreter fallback.
+for mode in AST MIR; do
+    status=0
+    "$root/linux/run_uxb.sh" run "$root/tests/slot_contract/failed_event.uxb" \
+        --interpreter-backend "$mode" >failed.log 2>&1 || status=$?
+    if (( status != 5 && status != 13 )) || ! grep -q 'ASSERT failed' failed.log ||
+       [[ $(grep -cx 'ONCE' failed.log) != 1 ]]; then
+        cat failed.log >&2
+        exit 1
+    fi
+    echo "PASS $mode failed_event_once"
+done

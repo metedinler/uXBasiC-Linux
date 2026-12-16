@@ -25,7 +25,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 
 * Linux koşusunda motor seçimleriyle 635 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
 * mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. MAIN, işaretli tamsayı fonksiyonları, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. Kayan nokta kapsam dışındadır. MIR üzerinden C üretilmez.
-* build_libraries.sh 18 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
+* build_libraries.sh 19 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
 
 ## Ranix 0.9.3
 
@@ -106,3 +106,13 @@ değişkenlerine mutlak yol verilebilir. Varsayılan araçlar `nasm`,
 Dizi sınırları için aynı komutu ikinci argüman olarak `--bounds` ile
 çalıştırın. Sekiz örnek iki x64 yolunda sınanır. Kapsamda parametre
 aktarımı, REDIM, ayrılmamış dizi ve sabit çok boyutlu diziler bulunur.
+
+## Linux görev çalışma zamanı
+
+`linux/build_runtime.sh` yalnızca libuxb_runtime.so üretir ve PIPE ile 256
+yuva testini çalıştırır. `linux/build_libraries.sh` aynı adımı içerir.
+`linux/run_uxb.sh` kitaplığı linux/out/lib altında aramayı sağlar.
+`linux/test_slot_contract.sh` ile kayıt değiştirme, tanı ve tek yürütme
+kontrol edilir. `python3 linux/test_slot_ids.py` tüm numaraları tarar.
+Linux SHELL için yerel kitaplığın zaman aşımı ve çıktı yakalama desteği
+eksik olduğundan derleyici yorumlayıcı yolunu korur.

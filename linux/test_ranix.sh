@@ -10,6 +10,9 @@ mkdir -p fs/{dev,proc,sys,run,tmp,bin,sbin,etc,lib,lib64} iso/boot/grub
 cp "$(command -v busybox)" fs/bin/
 ln -s busybox fs/bin/sh
 cp "$out/uxbasic" fs/bin/
+cp "$out/lib/libuxb_runtime.so" fs/lib/
+"${CXX:-g++}" -std=c++17 "$root/../native/uxb_runtime/tests/slot_rebind.cpp" \
+    -L"$out/lib" -luxb_runtime -o fs/bin/slot_rebind
 cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
 cp "$root/tests/product.uxb" fs/
 for test in slot_toggle slot_toggle_alias slot_toggle_rebind slot_if slot_loop slot_case slot_do slot_else slot_radix slot_radix_replace slot_radix_toggle slot_independent slot_independent_replace; do
@@ -40,6 +43,8 @@ for test in product hello loop for branch integer_ops six_args byref_forward byr
 done
 LD_LIBRARY_PATH=/lib /lib/uxclz_smoke
 echo 'SO PASS'
+LD_LIBRARY_PATH=/lib /bin/slot_rebind
+export LD_LIBRARY_PATH=/lib
 for mode in AST MIR; do
     LD_PRELOAD=/lib/libpathfix.so /bin/uxbasic run /product.uxb --interpreter-backend "$mode" >result
     /bin/busybox cat result

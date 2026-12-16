@@ -28,4 +28,5 @@ cxx=("${CXX:-g++}" -O2 -std=c++17 -I"$src/uxclz/include")
 "${cxx[@]}" -fPIC -shared -Wl,-z,defs -DUXCLZ_BUILD_DLL "$src/uxclz/src/uxclz.cpp" -o "$out/libuxclz.so"
 "${cxx[@]}" "$src/uxclz/tests/uxclz_smoke.cpp" -L"$out" -luxclz -Wl,-rpath,'$ORIGIN' -o "$out/uxclz_smoke"
 "$out/uxclz_smoke"
+"$here/build_runtime.sh" "$out"
 python3 "$here/check_libraries.py" "$out"
