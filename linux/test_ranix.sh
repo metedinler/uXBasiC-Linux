@@ -12,6 +12,10 @@ ln -s busybox fs/bin/sh
 cp "$out/uxbasic" fs/bin/
 cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
 cp "$root/tests/product.uxb" fs/
+for test in slot_toggle slot_toggle_alias slot_toggle_rebind; do
+    cp "$root/../tests/r2_call_context/$test.uxb" fs/
+    cp "$root/../tests/r2_call_context/expected/$test.txt" "fs/$test.expected"
+done
 for test in product hello loop for branch integer_ops six_args byref_forward byref_alias byref_pair recursion_factorial recursion_fibonacci; do
     src="$root/tests/$test.uxb"
     if [[ $test == recursion_* ]]; then src="$root/../tests/wasm_model/$test.uxb"; fi
@@ -41,6 +45,12 @@ for mode in AST MIR; do
     /bin/busybox cat result
     /bin/busybox grep -qx 42 result
     echo "PASS $mode"
+    for test in slot_toggle slot_toggle_alias slot_toggle_rebind; do
+        LD_PRELOAD=/lib/libpathfix.so /bin/uxbasic run "/$test.uxb" --interpreter-backend "$mode" >raw
+        /bin/busybox sed '/^INFO:/d; /^WARN:/d' raw >result
+        /bin/busybox cmp result "/$test.expected"
+        echo "PASS $mode $test"
+    done
 done
 echo UXB_RANIX_OK
 /bin/busybox poweroff -f

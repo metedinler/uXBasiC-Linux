@@ -41,3 +41,5 @@ assert 'SLOT 5' in warning['message_en']
 PY
     echo "PASS $mode UXB_SLOT_REPLACED"
 done
+reject tests/slot_contract/missing_on.uxb 'ON SLOT not registered: GHOST'
+reject tests/slot_contract/range_off.uxb 'OFF SLOT id outside 0..255'
