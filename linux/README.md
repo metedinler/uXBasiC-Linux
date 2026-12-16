@@ -2,7 +2,7 @@
 
 [uXBasic geliyor — Ranix 0.9.3 uyumluluk sonuçları](RANIX_TR.md)
 
-Ortak kaynak sürümü [UxBasic_Full 3d20f1f](https://github.com/metedinler/UxBasic_Full/tree/3d20f1f). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full c19ffa2](https://github.com/metedinler/UxBasic_Full/tree/c19ffa2). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
@@ -89,3 +89,16 @@ argüman sayısındaki tüm adayların BYREF gerektirdiği konumlarda sayısal,
 metinsel ve mantıksal sabitler ile tekli ve ikili ifadeleri reddeder.
 `linux/run_tests.sh tests/byref_contract` bu tanıyı ve bileşik sol değerlerin
 geri yazılmasını AST, MIR ve JS üzerinde sınar.
+
+### Windows EVENT örneklerini Linux üzerinde sınama
+
+`linux/test_event_win64.sh /mutlak/yol/runtime` aynı dizindeki
+`uxb_runtime.dll` ve `libuxb_runtime.a` ile çalışır. Linux derleyicisi
+beş örneği hem AST-x64 hem MIR-x64 ile üretir. NASM ve MinGW-w64
+ile bağlanan her EXE Wine altında çalışır. Çıktı, satır sonundaki
+CR temizlendikten sonra beklenen dosyayla karşılaştırılır.
+
+Araç yolları için `NASM`, `CCWIN`, `WINE` ve derleyici için `UXB`
+değişkenlerine mutlak yol verilebilir. Varsayılan araçlar `nasm`,
+`x86_64-w64-mingw32-gcc` ve `wine` olarak seçilir. Bu testin Windows
+çalışma zamanı girdileri Linux ELF dağıtımına dahil değildir.

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Cross-assemble and execute the two Windows targets from a Linux host.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+suite="$root/tests/r2_call_context"
+runtime=${1:?Supply the folder containing uxb_runtime.dll and libuxb_runtime.a}
+runtime=$(cd "$runtime" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+cp "$runtime/uxb_runtime.dll" "$work/"
+cd "$work"
+for name in payload event_nested event_payload event_off event_pair; do
+    for mode in ast mir; do
+        stem="${mode}_$name"
+        "$root/linux/run_uxb.sh" asm "$suite/$name.uxb" --x64-mode "$mode" --emit-x64-nasm-out "$stem.asm"
+        "${NASM:-nasm}" -f win64 "$stem.asm" -o "$stem.obj"
+        "${CCWIN:-x86_64-w64-mingw32-gcc}" "$stem.obj" -L"$runtime" -luxb_runtime -o "$stem.exe"
+        timeout 30 "${WINE:-wine}" "$work/$stem.exe" | tr -d '\r' > "$stem.out"
+        diff -u "$suite/expected/$name.txt" "$stem.out"
+        echo "PASS $stem"
+    done
+done
