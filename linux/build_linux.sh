@@ -6,6 +6,9 @@ cd "$root"
 out="$root/linux/out"
 target=${1:-"$out/uxbasic"}
 mkdir -p "$out/shim" "$(dirname "$target")"
+# Serialize writes to the shared shim archives, main.c and main.o.
+exec 9>"$out/.build.lock"
+flock 9
 exec 3>&2 2>>"$out/build.log"
 trap 'echo "Derleme başarısız. Günlük $out/build.log" >&3' ERR
 fbc=("${FBC:-fbc}")

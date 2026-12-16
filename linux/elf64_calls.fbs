@@ -1,7 +1,6 @@
 ' Internal System V calls: signed scalar arguments in registers and on the stack.
 Const ELF_REGISTER_ARGS As Integer = 6
-' MIR operands(0..15) reserves position zero for the call target.
-Const ELF_MAX_ARGS As Integer = 15
+Const ELF_MAX_ARGS As Integer = UXB_MIR_MAX_CALL_ARGS
 Type UxbElfRoutine
     startIdx As Integer
     arity As Integer

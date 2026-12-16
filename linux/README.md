@@ -6,7 +6,7 @@ Ortak kaynak sürümü [UxBasic_Full 25efd184](https://github.com/metedinler/UxB
 
 ## Derleme ve sınama
 
-Depo kökünden çalıştırın. FreeBASIC 1.10.1, GCC, G++, binutils, Python 3, ncurses, libquadmath, libffi, MPFR, GMP, PCRE2 ve Zstandard geliştirme dosyaları gerekir. Derleyicinin kendisini oluşturmak için Clang 19 kullanıldı. FBC değişkeni çalıştırılabilir dosyayı, FBC_PREFIX kurulum dizinini, UXB_HOST_CC ise FreeBASIC ara çıktısını derleyecek aracı seçer.
+Depo kökünden çalıştırın. FreeBASIC 1.10.1, flock (util-linux), GCC, G++, binutils, Python 3, ncurses, libquadmath, libffi, MPFR, GMP, PCRE2 ve Zstandard geliştirme dosyaları gerekir. Derleyicinin kendisini oluşturmak için Clang 19 kullanıldı. FBC değişkeni çalıştırılabilir dosyayı, FBC_PREFIX kurulum dizinini, UXB_HOST_CC ise FreeBASIC ara çıktısını derleyecek aracı seçer.
 
 ```sh
 linux/build_linux.sh
@@ -95,9 +95,9 @@ denetler. SUB çağrıları ve işaretli tamsayı BYREF parametreleri destekleni
 Yerel değişkenler ve parametreler aynı adlı global değişkenlere göre önceliklidir.
 Yordamlar global I32, I64 ve BOOL değerlerine RIP göreli adreslerle erişir.
 BYREF parametresi başka bir yordama BYREF olarak aktarılırsa ilk değişkenin
-adresi korunur. Yedinci ile on beşinci argümanlar arasında her değer veya adres
+adresi korunur. Yedinci ile on altıncı argümanlar arasında her değer veya adres
 yığında sekiz bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
-MIR CALL kaydında ilk alan çağrı hedefine ayrılmıştır. GCC ile derlenen C
+MIR CALL kaydında 17 alanın ilki çağrı hedefine ayrılmıştır. GCC ile derlenen C
 yordamlarıyla çağrılar her iki yönde de sınanır. Dizi parametreleri ve
 metin parametreleri bu kapsamın dışındadır.
 

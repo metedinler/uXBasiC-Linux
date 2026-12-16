@@ -80,6 +80,8 @@ stack="$root/../tests/elf_stack"
 check seven $'7\n-42' "$stack/seven.uxb"
 check eight $'204\n30064771147' "$stack/eight.uxb"
 check fifteen 1240 "$stack/fifteen.uxb"
+check sixteen 1496 "$stack/sixteen.uxb"
+check sixteen_ref 36 "$stack/sixteen_ref.uxb"
 check forward $'13\n33' "$stack/forward.uxb"
 check recursive 66 "$stack/recursive.uxb"
 # Independently verify both sides of the ABI against the host C compiler.
