@@ -114,7 +114,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Dim prefix As String = ".Lfn" & ElfNum(fn)
     Dim blockPrefix As String = prefix & "_bb"
     Dim nl As String = Chr(10)
-    Dim slots(1 To span + model.globalVarCount + 6) As UxbElfSlot
+    Dim slots(1 To span + model.globalVarCount + routines(fn).arity) As UxbElfSlot
     Dim labels(1 To span) As UxbElfSlot
     Dim used As Integer, labelCount As Integer
     For i As Integer = firstIdx To endIdx-1
@@ -133,7 +133,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).carrier = routines(fn).argType(j)
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
-        code &= "mov rax, " & ElfArgRegister(j) & nl
+        code &= "mov rax, " & ElfIncomingArg(j) & nl
         If slots(used).indirect = 0 AndAlso slots(used).carrier = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
         code &= "mov " & ElfMem(used) & ", rax" & nl
     Next

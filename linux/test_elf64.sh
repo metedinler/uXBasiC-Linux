@@ -76,16 +76,42 @@ FUNCTION Quotient(n AS I64, d AS I64) AS I64
 END FUNCTION
 PRINT Quotient(1, 0)
 UXB
-cat >seven.uxb <<'UXB'
-FUNCTION Many(a AS I32,b AS I32,c AS I32,d AS I32,e AS I32,f AS I32,g AS I32) AS I32
-    RETURN g
-END FUNCTION
-PRINT Many(1,2,3,4,5,6,7)
-UXB
-"$root/run_uxb.sh" mir seven.uxb >raw
-if "$root/run_uxb.sh" elf64 seven.uxb -o seven; then exit 1; fi
-test ! -e seven
-echo "PASS unsupported_stack_arguments"
+stack="$root/../tests/elf_stack"
+check seven $'7\n-42' "$stack/seven.uxb"
+check eight $'204\n30064771147' "$stack/eight.uxb"
+check fifteen 1240 "$stack/fifteen.uxb"
+check forward $'13\n33' "$stack/forward.uxb"
+check recursive 66 "$stack/recursive.uxb"
+# Independently verify both sides of the ABI against the host C compiler.
+UXB_LINUX_ASM_OUT="$work/eight.s" LD_PRELOAD="$root/out/libpathfix.so" \
+    LD_LIBRARY_PATH="$root/out/lib" "${UXB:-$root/out/uxbasic}" mir "$stack/eight.uxb" >raw
+cat >abi.c <<'C'
+#include <stdint.h>
+typedef int64_t I;
+I c_sum(I a,I b,I c,I d,I e,I f,I g,I h) {
+    return a+2*b+3*c+4*d+5*e+6*f+7*g+8*h;
+}
+extern I elf_sum(I,I,I,I,I,I,I,I);
+#ifndef TEST_CALLER
+int main(void) {
+    return elf_sum(1,2,3,4,5,6,-4294967296LL,8) != c_sum(1,2,3,4,5,6,-4294967296LL,8);
+}
+#endif
+C
+echo '.globl elf_sum' >>eight.s
+echo '.set elf_sum, .Lfn1' >>eight.s
+"${CC:-gcc}" -c eight.s -o eight.o
+objcopy --redefine-sym main=uxb_main eight.o callee.o
+"${CC:-gcc}" abi.c callee.o -o callee
+timeout 8 ./callee
+echo "PASS c_to_elf"
+sed 's/^call \.Lfn1$/call c_sum/' eight.s >caller.s
+grep -q '^call c_sum$' caller.s
+"${CC:-gcc}" -DTEST_CALLER abi.c caller.s -o caller
+timeout 8 ./caller >result
+printf '204\n30064771147\n' >expected
+diff -u expected result
+echo "PASS elf_to_c"
 cat >temporary.uxb <<'UXB'
 SUB Bump(BYREF x AS I64)
     x = x + 1

@@ -85,7 +85,7 @@ standart çıktıyı ve tanıyı ayrı ayrı denetler.
 
 ELF64 üreticisi kanonik MIR içindeki fonksiyon etiketlerini ve parametre
 bildirimlerini okur. Her çağrı kendi yerel değişkenleri ve geçici değerleri
-için 16 bayta hizalı bir yığın alanı kullanır. En fazla altı I32 veya I64
+için 16 bayta hizalı bir yığın alanı kullanır. İlk altı I32 veya I64
 parametresi değer veya adres olarak RDI, RSI, RDX, RCX, R8 ve R9 üzerinden aktarılır.
 I32 veya I64 dönüş değeri RAX üzerinden alınır.
 
@@ -95,7 +95,10 @@ denetler. SUB çağrıları ve işaretli tamsayı BYREF parametreleri destekleni
 Yerel değişkenler ve parametreler aynı adlı global değişkenlere göre önceliklidir.
 Yordamlar global I32, I64 ve BOOL değerlerine RIP göreli adreslerle erişir.
 BYREF parametresi başka bir yordama BYREF olarak aktarılırsa ilk değişkenin
-adresi korunur. Yedinci argüman için yığına aktarım, dizi parametreleri ve
+adresi korunur. Yedinci ile on beşinci argümanlar arasında her değer veya adres
+yığında sekiz bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
+MIR CALL kaydında ilk alan çağrı hedefine ayrılmıştır. GCC ile derlenen C
+yordamlarıyla çağrılar her iki yönde de sınanır. Dizi parametreleri ve
 metin parametreleri bu kapsamın dışındadır.
 
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
