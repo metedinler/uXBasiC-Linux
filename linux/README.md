@@ -143,3 +143,25 @@ RUNPATH dizininde açılır. CODEVAR yalnızca başlatma durumudur. Windows x64
 karşılaştırması için Wine, NASM ve MinGW ile
 `linux/test_shell_win64.sh /mutlak/yol/runtime` çalıştırın. Bu dizinde
 uxb_runtime.dll ve libuxb_runtime.a bulunmalıdır.
+
+### BIGI, BIGF, BIGD ve BALL için Windows x64 doğrulaması
+
+Linux üzerinde MinGW-w64 ile aynı mimariye ait GMP ve MPFR geliştirme paketlerini kullanın.
+Aşağıdaki örnekte MINGW_PREFIX altında include, lib ve bin dizinleri, RUNTIME altında
+uxb_runtime.dll ve libuxb_runtime.a bulunur. Komutları depo kökünden çalıştırın.
+
+```bash
+out=$(mktemp -d)
+x86_64-w64-mingw32-gcc -O2 -shared -DUXB_HAVE_GMP -I"$MINGW_PREFIX/include" \
+  runtime_ext/bigfp/{uxb_bigfp_mpfr,uxb_bigi_gmp,uxb_biginit_bridge_adim44}.c \
+  -L"$MINGW_PREFIX/lib" -lmpfr -lgmp -static-libgcc \
+  -Wl,--out-implib,"$out/libuxb_bigfp.a" -o "$out/uxb_bigfp.dll"
+cp "$MINGW_PREFIX/bin"/lib{mpfr,gmp}-*.dll "$out/"
+cp "$(x86_64-w64-mingw32-gcc -print-file-name=libgcc_s_seh-1.dll)" "$out/"
+cp "$(x86_64-w64-mingw32-gcc -print-file-name=libwinpthread-1.dll)" "$out/"
+linux/test_big_win64.sh "$RUNTIME" "$out"
+```
+
+Bu koşu önce C arayüzünü denetler. Ardından tests/big_dispatch altındaki dört geçerli
+programı AST ve MIR üzerinden üretir, NASM ve MinGW ile derler, Wine altında çalıştırır
+ve çıktıları cases.json ile karşılaştırır. CCWIN, NASM ve WINE ile araç yolları seçilebilir.
