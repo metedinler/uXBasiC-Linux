@@ -2,7 +2,7 @@
 
 [uXBasic geliyor — Ranix 0.9.3 uyumluluk sonuçları](RANIX_TR.md)
 
-Ortak kaynak sürümü [UxBasic_Full c19ffa2](https://github.com/metedinler/UxBasic_Full/tree/c19ffa2). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full 6b9f8a3](https://github.com/metedinler/UxBasic_Full/tree/6b9f8a3). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
@@ -102,3 +102,7 @@ Araç yolları için `NASM`, `CCWIN`, `WINE` ve derleyici için `UXB`
 değişkenlerine mutlak yol verilebilir. Varsayılan araçlar `nasm`,
 `x86_64-w64-mingw32-gcc` ve `wine` olarak seçilir. Bu testin Windows
 çalışma zamanı girdileri Linux ELF dağıtımına dahil değildir.
+
+Dizi sınırları için aynı komutu ikinci argüman olarak `--bounds` ile
+çalıştırın. Sekiz örnek iki x64 yolunda sınanır. Kapsamda parametre
+aktarımı, REDIM, ayrılmamış dizi ve sabit çok boyutlu diziler bulunur.
