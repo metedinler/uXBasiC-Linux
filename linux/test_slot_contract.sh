@@ -17,7 +17,27 @@ reject() {
     done
 }
 reject tests/slot_contract/duplicate_target.uxb 'TRIGGER SLOT requires a unique target and id'
-reject tests/slot_contract/ambiguous_id.uxb 'ambiguous TRIGGER SLOT'
+reject tests/slot_contract/ambiguous_id.uxb 'TRIGGER SLOT not registered: 4'
 reject tests/slot_contract/out_of_range.uxb 'TRIGGER SLOT id outside 0..255'
 reject xtestx/yama4_trigger/trigger_missing_slot_should_fail_yama4.uxb 'TRIGGER SLOT not registered: KAYITSIZ'
 reject xtestx/yama5_runtime_tasktable/tasktable_missing_slot_should_fail_yama5.uxb 'TRIGGER SLOT not registered: 7'
+reject tests/slot_contract/stale_alias.uxb 'TRIGGER SLOT not registered: ONCEKI'
+reject tests/slot_contract/stale_target.uxb 'TRIGGER target replaced: ILK'
+
+# A duplicate is a source-located warning, not an error or program output.
+for mode in AST MIR; do
+    "$root/linux/run_uxb.sh" "$root/tests/r2_call_context/slot_replace.uxb" \
+        --execmem --interpreter-backend "$mode" --all-diagnostics-json-out "$mode.json" >log 2>&1
+    python3 - "$mode.json" <<'PY'
+import json, sys
+from pathlib import Path
+report = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8-sig'))
+assert report['error_count'] == 0
+warning, = [d for d in report['diagnostics'] if d['code'] == 'UXB_SLOT_REPLACED']
+assert warning['severity'] == 'warning'
+assert warning['source']['line'] == 9 and warning['source']['col'] == 12
+assert warning['source']['file'].endswith('slot_replace.uxb')
+assert 'SLOT 5' in warning['message_en']
+PY
+    echo "PASS $mode UXB_SLOT_REPLACED"
+done

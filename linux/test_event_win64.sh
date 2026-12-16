@@ -2,7 +2,7 @@
 # Cross-assemble and execute the two Windows targets from a Linux host.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-cases=(r2_call_context/{payload,event_nested,event_payload,event_off,event_pair,slot_alias,slot_direct,slot_disabled})
+cases=(r2_call_context/{payload,event_nested,event_payload,event_off,event_pair,slot_alias,slot_direct,slot_disabled,slot_replace,slot_replace_off,slot_replace_same,slot_edges})
 if [[ ${2:-} == --bounds ]]; then
     cases=(wasm_model/array_bounds_param array_bounds/{param_bounds,forward_bounds,static_1d,runtime_bound,redim_bounds,unallocated_dynamic,static_multidim})
 fi

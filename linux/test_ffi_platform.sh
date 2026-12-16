@@ -19,3 +19,16 @@ for fixture in adim08/positive/adim08_call_dll adim15/positive/adim15_call_dll_b
         echo "PASS $mode $fixture (Win32 diagnostic)"
     done
 done
+
+# Linux host equivalents use glibc directly. BEL is observable without audio.
+for mode in AST MIR; do
+    for fixture in wait api bell; do
+        "$root/linux/run_uxb.sh" "$root/xtestx/platform/linux/$fixture.bas" \
+            --execmem --interpreter-backend "$mode" >log 2>&1
+        case "$fixture" in
+            api) grep -Fxq POSIX_ROUTE log ;;
+            bell) grep -Fq $'\a' log ;;
+        esac
+        echo "PASS $mode $fixture (libc.so.6)"
+    done
+done
