@@ -1,6 +1,6 @@
 # uXBasic • Linux x86-64 ve Ranix
 
-Ortak kaynak sürümü [UxBasic_Full 6f5424e](https://github.com/metedinler/UxBasic_Full/tree/6f5424e). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full 5f9b17e](https://github.com/metedinler/UxBasic_Full/tree/5f9b17e). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
