@@ -38,6 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests/support"))
 from check_numeric_libraries import check_uxaimath, check_uxstats
 from check_math_buffers import check_math
 from check_uxstats2 import check_uxstats2
+from check_text_codecs import check_codecs
+check_codecs(call)
 check_uxstats2(call)
 check_math(call)
 check_uxaimath(call)
