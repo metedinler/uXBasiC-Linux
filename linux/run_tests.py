@@ -9,7 +9,7 @@ runner = root / "linux/run_uxb.sh"
 log_path = root / "linux/out/tests.log"
 log_path.parent.mkdir(exist_ok=True)
 suites = sys.argv[1:] or ["tests/array_params", "tests/array_bounds", "tests/iterators",
-                           "tests/oop_parity", "tests/memory_model", "tests/s778_regression",
+                           "tests/oop_parity", "tests/memory_model", "tests/s778_regression", "tests/r2_contracts",
                            "tests/kv_kapanis/s760_bigint_ops.uxb",
                            "tests/r2_option_result/istype_option_tmp.uxb",
                            "tests/r2_ptr_ref/ref_owner_copy.uxb",
@@ -69,7 +69,7 @@ with log_path.open("w") as log:
                 try:
                     status, output = check(source, mode)
                     if mode in substrings:
-                        ok = status >= 0 and bool(substrings[mode]) and substrings[mode] in output
+                        ok = status > 0 and bool(substrings[mode]) and substrings[mode] in output
                     else:
                         ok = status == 0 and expected.is_file() and output == read(expected)
                 except (OSError, subprocess.TimeoutExpired) as exc:
