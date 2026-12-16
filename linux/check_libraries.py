@@ -2,6 +2,9 @@
 import ctypes as c
 from pathlib import Path
 import sys
+import json
+
+calls = set()
 
 root = Path(sys.argv[1]).resolve()
 libs = {}
@@ -14,7 +17,9 @@ def call(lib, func, ret, types, *args):
     fn = getattr(libs[lib], func)
     fn.restype = ret
     fn.argtypes = types
-    return fn(*args)
+    result = fn(*args)
+    calls.add((lib, func))
+    return result
 
 
 def check(value, expected, name):
@@ -104,3 +109,5 @@ finally:
     call("uxb_bigfp", "uxb_bigf_free", None, [P], big)
 
 print(f"{len(libs)} C kitaplığı doğrulandı.")
+if len(sys.argv) == 3:
+    Path(sys.argv[2]).write_text(json.dumps(sorted(calls), indent=2) + "\n")

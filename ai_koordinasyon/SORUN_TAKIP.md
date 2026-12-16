@@ -1,5 +1,176 @@
 # uXBasic Sorun Takip Defteri
 
+## Kapsam ve doğrulama sırası
+
+1. KAPSAM-001 açık. İki depoda erişilen arşivlerin tüm tests ve xtestx yolları mevcut. Ana doc ve docs arşivi eksik olduğu için tasarım koleksiyonunun tamlığı doğrulanmadı.
+2. KAPSAM-006 ayrıştırıldı. tools/audit_numeric_ir.py --strict tüm tarihsel kopyaları da denetler. --archive-baseline ile yalnızca 33 doğrulanmış tests dosyasındaki 597 eski karşılaştırma ayrı raporlanır. Dosya kaybı veya içerik değişikliği bu denetimi durdurur. Satır sonları normalleştirilir.
+3. KAPSAM-003 açık. Linux AST üzerinde adim08_call_dll, adim15_call_dll_beep ve 32_winapi_messagebox_decl başarısız. Windows koşusunda davranışı ve Linux hedefinde beklenen tanıyı ayrı doğrula.
+4. KAPSAM-004 ve KAPSAM-005 açık. BYTE takma adı ve iki SLOT eksikliği testi başarıyla derleniyor. Eski olumsuz beklentileri değiştirmeden önce BYTE ve adlandırılmış EVENT sözleşmelerini tasarımla karşılaştır.
+5. KAPSAM-007 açık. python3 tools/coverage_inventory.py inventory.csv ile bildirimleri çıkar. UNMAPPED, o satır için motor kanıtı bağlanmadığını gösterir. Önce dil öğelerini olumlu, sınır ve hatalı girdilerle sınayıp beklenen çıktı ve tanı ile eşleştir. WAT dönüşümünü ve WASM yürütmesini ayrı izle. Sonra 47 kitaplık ve 1131 sarmalayıcı kaydını doğrula. DLL dışa aktarımları bağımlılıkları da içerir. Linux'ta linux/check_libraries.py linux/out/lib calls.json ile 17 kitaplıkta 57 farklı sembol çağrısı kaydedildi. Bu çağrılar uXBasic sarmalayıcı kapsamını kanıtlamaz.
+
+## S-108 ve S-037 — Hamle-3 çağrı zinciri
+
+Eski hamle3_chain_mir_x64 örneği nesneleri oluşturmuyor, parametresiz
+metoda argüman gönderiyor ve nesne referanslarını doğrudan yazdırıyordu.
+Güncel örnek NEW ve METHOD kullanıyor. Beş zincirin sırasıyla 11, 23,
+11, 37, 1123 üretmesi gerekiyor. Son çağrıda iç ve dış alıcılar farklı.
+Kaynak listesi yorumlama adımını, R2 listesi tam çıktı denetimini içeriyor.
+AST-x64 çağrı sonucunun sınıfını alan çözümleme sırasında buluyor,
+adresi hesaplarken çağrıyı bir kez yürütüp NULL denetimi yapıyor.
+Altı motorun beşi eski kodla geçiyordu. Düzeltilen AST-x64 de
+MinGW-w64 ve Wine ile doğrulandı.
+
+### KAPSAM-002 çözüldü — ortak sınıf referansı
+
+tests/oop_parity/class_field_alias_store.uxb artık 19, 23, 23, 23 üretiyor.
+DELETE dönüşümünden sonra sınıf alanları işaretleniyor. Ara alıcı yazmada
+bir kez hesaplanıyor. class_field_nested ile birlikte AST, MIR, JS, WASM
+ve Wine altında AST-x64 ve MIR-x64 yollarında doğrulandı.
+
+## S-101 — AST-x64 dizi sınırları
+
+AST-x64 parametreyi bildirimin adıyla aramadan önce geçerli yordamda
+çözüyor. Çağıranın ilettiği tanımlayıcıdan alt ve üst sınırlar okunuyor.
+MIR ve AST-x64 sabit boyutları src/semantic/array_literal_bounds.fbs
+üzerinden okuyor. Önceki yardımcı adları ve MIR tanıları korundu.
+forward_bounds örneğinde iki yordam üzerinden geçen dizinin uzunluğu
+REDIM sonrasında sırasıyla 4, 7 ve 1 oluyor.
+
+Linux üzerinde linux/test_event_win64.sh <runtime> --bounds ile sekiz
+örnek iki yolda derlenip Wine altında çalıştırıldı. 16/16 çıktı eşleşti.
+Beş olumsuz örnek her iki yolda anlamsal aşamada reddedildi.
+param_bounds, forward_bounds, static_1d, static_multidim ayrıca AST,
+MIR, JS ve WASM ile de geçti. Önceki AST-x64 array_bounds_param
+reddi giderildi. param_bounds ve REDIM örneklerinin motor listeleri
+genişletildi. Beklenen çıktı dosyaları değiştirilmedi.
+
+Bu kapsam bir boyutlu parametreler ve tek bildirimli sabit çok boyutlu
+dizilerin sınır sorgularıdır. Çok boyutlu parametrelerin çalışma anındaki
+boyut sayısı ve sınırları bu testlerle doğrulanmadı.
+## S-003 ve S-396 — x64 olay çağrıları
+
+AST-x64 artık açık SLOT kaydı olmayan parametresiz EVENT gövdesini
+doğrudan çağırıyor. Argüman yoksa sıfır kullanılıyor. İç içe çağrıda
+üst çağrının TASKIN ve TASKOUT değerleri yığında saklanıp geri yükleniyor.
+Bağlı olaylar ve açık parametre bildiren yordamlar mevcut yollarında kaldı.
+SLOT yordamının AST türü sayısal kimlikle seçiliyor.
+
+MIR-x64 üzerinde doğrudan çağrı, kapalı olayları da çalıştırıyordu.
+event_off fazladan SHOULD_NOT_PRINT, event_pair iki kez UNEXPECTED
+yazıyordu. Olay girişinde bağlanan numaranın çalışma anındaki etkinlik
+bayrağına bakılıyor. Kayıtsız adla çağrı kabul ediliyor. S-396 kapsamında
+numarayla çağrı ve dinamik açma kapama ayrıca sınanmalı.
+
+event_nested, dış olayın 42 girdisini önce 91 ile sonra argümansız
+tetiklenen iç olaydan sonra da görmesini sınar. Beklenen sıra 42, 91,
+42, 0, 42. Linux deposundaki linux/test_event_win64.sh beş örneğin
+her birini iki x64 yoluyla NASM, MinGW-w64 ve Wine kullanarak sınar.
+
+Beş olay örneği altı motorda 30/30 geçti. Windows hedefli on EXE
+Linux üzerinde Wine ile çalıştırıldı. 38 örneğin iki x64 yolundaki
+76 denemesinde NASM 67 nesne üretti. Sekiz negatif test ve AST-x64
+array_bounds_param reddedildi. Önceki sürümle ortak başarılı çıktılarda
+yalnız üç bağlı MIR olayının assembly metni değişti.
+## Sayısal kararlar ve x64 karşılaştırması
+
+X64Upper, Step3NodeKind ve yerel ASTNode kopyalarını kapsayan ek tarama
+1a5def6 üzerinde 254 satır buldu. Aynı kalıplar artık sayısal kimlik
+kullanıyor. X64Upper için boşluk temizleme ile büyük harfe dönüştürme,
+UCase için yalnız büyük harfe dönüştürme korundu. Dizinli alan ataması
+FIELD_EXPR seçimini sayısal olarak bileşik atama yordamına taşıyor.
+
+37 kaynak, AST-x64 ve MIR-x64 ile iki sürümde de derlendi. 64 NASM
+çıktısının SHA-256 değerleri eşleşti ve win64 nesne dosyaları üretildi.
+Bu karşılaştırma Windows üzerinde çalıştırma testi değildir.
+10 ret değişmedi. Sekizi olumsuz test. AST-x64 array_bounds_param
+örneğinde çalışma zamanı sınırını, payload örneğinde SLOT kaydı
+olmayan parametresiz EVENT çağrısını desteklemiyor. MIR-x64 iki
+örneği de üretti. S-003 ve S-396 için bu ayrım açık kalıyor.
+
+Denetim kalıp tabanlıdır. Ad alan yardımcı yordamlar, örneğin
+X64IsStmtLikeNode, ayrıca incelenmelidir.
+## AST kimlikleri ve S-218, S-239, S-396 kontrolü
+
+`python3 tools/audit_numeric_ir.py --strict --indirect` artık yerel
+değişkene alınan AST adının aynı yordamda UXBAstExactKindId ile tekrar
+aranmasını da raporluyor. Full c3c19d7 üzerinde 309 satır bulundu.
+Önce semantic_pass içinde 33, sonra kalan modüllerde 276 satır dönüştürüldü.
+Bu tarama doğrudan ast.nodes(...).kind, UCase ve Trim kalıplarını izler.
+X64Upper, Step3NodeKind ve yerel ASTNode kopyaları ayrı incelenmeli.
+Sıfır eşleşme tüm dönüşümlerin bittiği anlamına gelmez.
+
+GENERIC_PARAM, TYPE_PARAM, GENERIC_ARG ve TYPE_ARG eski yazımları yalnız
+arama için -46 ile -49 arasındaki anahtarları kullanıyor. Kayıt ve dışa
+aktarımda kullanılan kimlikler değişmedi. numeric_ir.bas eski yazımları
+küçük harfli ve boşluklu biçimleriyle de denetliyor.
+
+S-218 için BYTE bugün I8 olarak ayrıştırılıyor. İki eski eksik SLOT testi
+adla tanımlı EVENT çağrısını reddetmeyi bekliyor. Semantik geçiş doğrudan
+çağrıya izin veriyor. S-239 ve S-396 aynı numarayı reddetmeyi isterken
+tasktable_slot_overwrite_yama5 son kaydın kullanılmasını bekliyor.
+Bu beklentiler değiştirilmedi. S-396 içindeki SLOT adıyla ve numarayla
+tetikleme, doğrudan EVENT çağrısından ayrı sınanmalı.
+
+## S-003 — Kapalı olay ve bağımsız SLOT kayıtları
+
+MIR, TRIGGER çağrısında kapalı olayın gövdesini çalıştırıyordu.
+Artık kayıtlı etkinlik durumunu denetliyor. JS ve WASM aynı SLOT_DEF
+ve SLOT_BIND işleyicisini kullanıyor. Web çalışma zamanı tanımlama,
+bağlama ve etkinlik sorgusu için sırasıyla 180, 181 ve 182 kodlarını alıyor.
+Bu sonuç ilk bağlamadaki ON ve OFF durumlarını kapsıyor. Dinamik durum
+değişiklikleri ve kapasite yönetimi ayrıca doğrulanmalı.
+
+Önceki kayıttaki dört web hatası giderildi. tests/r2_call_context içinde
+event_off yalnız DONE, event_pair sırasıyla 73, 0 ve DONE üretiyor.
+Dokuz örneğin AST, MIR, JS ve WASM çalıştırmalarının 36'sı da geçti.
+
+## S-443 ve S-003 — Çağrılabilir nesneler ve olay girdisi
+
+MAGIC CALL içeren nesne çağrısı, tür bağlama sırasında aynı alıcıyı
+taşıyan metot çağrısına çevriliyor. PRINT artık çağrının dönüş türünü
+kullanıyor. Dizi erişimi ve aynı adlı işlev önceliğini koruyor.
+Eksik, fazla ve yanlış türdeki argümanlar semantik aşamada reddediliyor.
+MAGIC GET ve SET bu çalışmanın dışında kaldı.
+
+Parametresiz EVENT içinde TASKIN ilk TRIGGER argümanını alıyor.
+Değer verilmezse 0 okunuyor. Aktif SLOT ile arka arkaya tetikleme
+durumunda da önceki değer taşınmıyor. Bu kayıt önceki parametresiz
+EVENT bulgusunu güncelliyor. JS ve WASM tarafında SLOT_DEF eksik.
+
+`tests/r2_call_context` altındaki beş MAGIC CALL örneği AST, MIR,
+JS ve WASM üzerinde 20/20 geçti. İki EVENT örneği AST ve MIR için
+4/4 geçti. Aynı iki örnek JS ve WASM'de dört hata verdi.
+Linux deposunda olumlu ve olumsuz örnekler şu şekilde tekrarlanır.
+
+```sh
+linux/run_tests.sh tests/r2_call_context
+python3 tests/support/run_six_engine_parity.py --compiler linux/run_uxb.sh \
+  --suite tests/r2_call_context --out /tmp/uxb-call-context \
+  --engines AST MIR JS WASM --only call_print call_result call_zero inherit nested payload event_payload
+```
+
+## 16 Aralık — Çağrı sonucunun alanını okuma ve R2 örnekleri
+
+`obj.Self().child.Value()` zincirinde MIR, parametresiz metodu indis
+verilmemiş dizi olarak değerlendiriyordu. AST aynı metodu alan adresini
+yeniden çözerken iki kez çalıştırıyordu. Her iki motor artık
+`tests/oop_contract/receiver_field_once.uxb` için yalnız bir SELF_ONCE
+ve ardından 11 yazıyor. Bu düzeltme parametresiz çağrıların döndürdüğü
+nesne alanlarını kapsıyor. Argümanlı çağrılar ayrıca sınanmalı.
+
+S-003 TASKIN örnekleri olayın ilk parametresini I32 olarak bildiriyor.
+Parametresiz EVENT ile TRIGGER üzerinden değer verilirse AST 42, MIR
+taskin yazabiliyor. Bu eski kullanımın tanısı açık. S-281 ASSET_COPY
+ayracı, SQR, açık ENUM dönüşümü ve geçerli VARPTR depolaması örnekleri
+güncellendi. Negatif testlerin sonucu değiştirilmedi.
+
+Her motor için 16 beklenen çıktı denetimi aşağıdaki komutla tekrarlanabilir.
+Linux deposu kökünde AST yerine MIR de verilmelidir.
+
+```sh
+python3 xtestx/_runners/run_xtestx_expected_tests.py --uxb "$PWD/linux/run_uxb.sh" --tests . --manifest xtestx/_meta/r2_expected.json --backend AST
+```
+
 ## 2026-12-16 — N14 BYREF sabit ve ifade argümanı (KAPANDI, tek imza)
 
 `SUB Bump(BYREF x AS I64)` çağrısında `Bump(4)` daha önce başarıyla dönüyor,

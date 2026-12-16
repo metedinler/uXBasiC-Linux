@@ -11,7 +11,7 @@ trap 'rm -rf -- "$work"' EXIT
 fbc=("${FBC:-fbc}")
 if [[ -n ${FBC_PREFIX:-} ]]; then fbc=("$FBC_PREFIX/bin/fbc" -prefix "$FBC_PREFIX"); fi
 cc=${UXB_HOST_CC:-$(command -v clang || command -v clang-19 || command -v gcc)}
-python3 tools/audit_numeric_ir.py --strict
+python3 tools/audit_numeric_ir.py --strict --archive-baseline
 "${fbc[@]}" -i . -exx tests/compiler_consolidation/numeric_ir.bas -x "$work/numeric"
 "$work/numeric"
 opts=(-O0 -std=gnu11 -fno-strict-aliasing -fwrapv -frounding-math -fno-math-errno -masm=intel)
