@@ -79,14 +79,8 @@ for lib, prefix, args, getter, expected in [
     check(call(lib, prefix + "_" + getter, I, [P], h), expected, lib)
     call(lib, prefix + "_free", None, [P], h)
 
-for width in [80, 128]:
-    lib = f"uxb_fp{width}"
-    prefix = f"uxb_f{width}_"
-    a, b, total, expected = [c.c_longdouble() for _ in range(4)]
-    for dest, val in [(a, b"21.5"), (b, b"20.5"), (expected, b"42")]:
-        call(lib, prefix + "from_str", None, [S, P], val, c.byref(dest))
-    call(lib, prefix + "add", None, [P, P, P], c.byref(a), c.byref(b), c.byref(total))
-    check(call(lib, prefix + "cmp", I, [P, P], c.byref(total), c.byref(expected)), 0, lib)
+from check_extended_fp import check_fp
+check_fp(call)
 
 rx = call("uxregex", "uxregex_compile", H, [S, c.c_uint32], b"^ux[0-9]+$", 0)
 for text, expected in [(b"ux42", 1), (b"ux", 0)]:
