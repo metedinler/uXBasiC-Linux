@@ -3,10 +3,17 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/linux/out"
 compiler=${UXB:-"$out/uxbasic"}
-launch() {
+launch() (
+    # S-543: both interpreters must reach their own recursion guard.
+    # Keep a larger caller limit and respect the OS hard limit (KiB).
+    local soft hard target=131072
+    soft=$(ulimit -Ss)
+    hard=$(ulimit -Hs)
+    if [[ $hard != unlimited ]] && (( hard < target )); then target=$hard; fi
+    if [[ $soft != unlimited ]] && (( soft < target )); then ulimit -Ss "$target"; fi
     LD_LIBRARY_PATH="$out/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
     LD_PRELOAD="$out/libpathfix.so${LD_PRELOAD:+:$LD_PRELOAD}" "$compiler" "$@"
-}
+)
 if [[ ${1:-} != elf64 ]]; then
     unset UXB_LINUX_ASM_OUT
     launch "$@"
