@@ -4,7 +4,6 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 runtime=$(realpath "${1:?directory with uxb_runtime.dll and libuxb_runtime.a}")
 big=$(realpath "${2:?directory with uxb_bigfp.dll, libuxb_bigfp.a and dependency DLLs}")
-suite="$root/tests/big_dispatch"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
@@ -13,7 +12,9 @@ cp "$runtime/uxb_runtime.dll" .
 "${CCWIN:-x86_64-w64-mingw32-gcc}" -I"$root/runtime_ext/bigfp" \
     "$root/runtime_ext/bigfp/tests/api.c" -L"$big" -luxb_bigfp -o api.exe
 timeout 30 "${WINE:-wine}" "$work/api.exe"
-for name in bigi bigf bigd ball; do
+for fixture in big_dispatch/{bigi,bigf,bigd,ball} big_precision/{bigf128,bigf384,bigd28,ball128,mixed}; do
+    suite="$root/tests/${fixture%/*}"
+    name=${fixture##*/}
     python3 -c 'import sys,json; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' \
         "$suite/cases.json" "$name" > expected.txt
     for mode in ast mir; do

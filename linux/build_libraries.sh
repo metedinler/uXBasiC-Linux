@@ -22,6 +22,9 @@ build uxb_bigfp bigfp/uxb_bigfp_mpfr -DUXB_HAVE_GMP "$src/bigfp/uxb_bigi_gmp.c" 
 "${CC:-gcc}" -std=c11 -Wall -Werror -UNDEBUG -I"$src/bigfp" "$src/bigfp/tests/api.c" \
     -L"$out" -luxb_bigfp -Wl,-rpath,'$ORIGIN' -o "$out/bigfp_api"
 "$out/bigfp_api"
+"${CC:-gcc}" -std=c11 -Wall -Werror -UNDEBUG -pthread -I"$src/bigfp" "$src/bigfp/tests/native_threads.c" \
+    -L"$out" -luxb_bigfp -Wl,-rpath,'$ORIGIN' -o "$out/bigfp_threads"
+"$out/bigfp_threads"
 python3 "$src/bigfp/tests/intervals.py" "$out/libuxb_bigfp.so"
 build uxgraph uxgraph/uxgraph_igraph
 build uxmatrix uxmatrix/uxmatrix_openblas
