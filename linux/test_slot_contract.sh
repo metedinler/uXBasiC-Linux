@@ -16,7 +16,8 @@ reject() {
         echo "PASS $mode $1"
     done
 }
-reject tests/slot_contract/duplicate_target.uxb 'TRIGGER SLOT requires a unique target and id'
+reject tests/slot_contract/ambiguous_event.uxb 'ambiguous TRIGGER SLOT'
+reject tests/slot_contract/ambiguous_event_control.uxb 'ambiguous OFF SLOT'
 reject tests/slot_contract/ambiguous_id.uxb 'TRIGGER SLOT not registered: 4'
 reject tests/slot_contract/out_of_range.uxb 'TRIGGER SLOT id outside 0..255'
 reject xtestx/yama4_trigger/trigger_missing_slot_should_fail_yama4.uxb 'TRIGGER SLOT not registered: KAYITSIZ'
@@ -49,3 +50,10 @@ reject tests/slot_contract/fractional_capacity.uxb 'SLOT capacity must be a nonn
 reject tests/slot_contract/fractional_id.uxb 'SLOT id must be a nonnegative integer literal'
 reject tests/slot_contract/fractional_trigger.uxb 'TRIGGER SLOT id must be a nonnegative integer literal'
 reject tests/slot_contract/radix_id_overflow.uxb 'SLOT id outside 0..255'
+for mode in AST MIR; do
+    "$root/linux/run_uxb.sh" "$root/tests/slot_contract/duplicate_target.uxb" \
+        --execmem --interpreter-backend "$mode" --console-mode CAPTURE \
+        --program-output-out "$work/duplicate_$mode.txt"
+    diff -u <(printf '1\n') "$work/duplicate_$mode.txt"
+    echo "PASS $mode duplicate_target"
+done

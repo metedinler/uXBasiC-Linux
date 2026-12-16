@@ -12,7 +12,7 @@ ln -s busybox fs/bin/sh
 cp "$out/uxbasic" fs/bin/
 cp "$out/libpathfix.so" "$out/lib/"{libuxclz.so,uxclz_smoke} fs/lib/
 cp "$root/tests/product.uxb" fs/
-for test in slot_toggle slot_toggle_alias slot_toggle_rebind slot_if slot_loop slot_case slot_do slot_else slot_radix slot_radix_replace slot_radix_toggle; do
+for test in slot_toggle slot_toggle_alias slot_toggle_rebind slot_if slot_loop slot_case slot_do slot_else slot_radix slot_radix_replace slot_radix_toggle slot_independent slot_independent_replace; do
     cp "$root/../tests/r2_call_context/$test.uxb" fs/
     cp "$root/../tests/r2_call_context/expected/$test.txt" "fs/$test.expected"
 done
@@ -45,7 +45,7 @@ for mode in AST MIR; do
     /bin/busybox cat result
     /bin/busybox grep -qx 42 result
     echo "PASS $mode"
-    for test in slot_toggle slot_toggle_alias slot_toggle_rebind slot_if slot_loop slot_case slot_do slot_else slot_radix slot_radix_replace slot_radix_toggle; do
+    for test in slot_toggle slot_toggle_alias slot_toggle_rebind slot_if slot_loop slot_case slot_do slot_else slot_radix slot_radix_replace slot_radix_toggle slot_independent slot_independent_replace; do
         LD_PRELOAD=/lib/libpathfix.so /bin/uxbasic run "/$test.uxb" --interpreter-backend "$mode" >raw
         /bin/busybox sed '/^INFO:/d; /^WARN:/d' raw >result
         /bin/busybox cmp result "/$test.expected"
