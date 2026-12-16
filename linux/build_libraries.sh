@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GCC, G++, libquadmath, libpcre2-dev, libzstd-dev, libffi-dev, libmpfr-dev, libgmp-dev, Python 3
+# GCC, G++, libquadmath, libpcre2-dev, libzstd-dev, libffi-dev, libmpfr-dev, libgmp-dev, libglib2.0-dev, pkg-config, Python 3
 set -Eeuo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../runtime_ext"
@@ -26,6 +26,12 @@ build uxb_bigfp bigfp/uxb_bigfp_mpfr -DUXB_HAVE_GMP "$src/bigfp/uxb_bigi_gmp.c" 
     -L"$out" -luxb_bigfp -Wl,-rpath,'$ORIGIN' -o "$out/bigfp_threads"
 "$out/bigfp_threads"
 python3 "$src/bigfp/tests/intervals.py" "$out/libuxb_bigfp.so"
+glib_flags=$(pkg-config --cflags --libs glib-2.0)
+read -r -a glib_args <<< "$glib_flags"
+build uxcollections uxcollections/uxcollections_glib -include "$src/uxcollections/uxcollections.h" "${glib_args[@]}" -ldl -Wl,-rpath,'$ORIGIN'
+"${CC:-gcc}" -std=c11 -Wall -Werror "$here/../tests/uxcollections/uxcollections_dll_probe.c" \
+    -L"$out" -luxcollections -lm -Wl,-rpath,'$ORIGIN' -o "$out/uxcollections_probe"
+"$out/uxcollections_probe"
 build uxgraph uxgraph/uxgraph_igraph
 build uxmatrix uxmatrix/uxmatrix_openblas
 build uxb_fp80 fp80/uxb_fp80_ld -lquadmath

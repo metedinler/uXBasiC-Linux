@@ -6,7 +6,7 @@ Ortak kaynak sürümü [UxBasic_Full 25efd184](https://github.com/metedinler/UxB
 
 ## Derleme ve sınama
 
-Depo kökünden çalıştırın. FreeBASIC 1.10.1, flock (util-linux), GCC, G++, binutils, Python 3, ncurses, libquadmath, libffi, MPFR, GMP, PCRE2 ve Zstandard geliştirme dosyaları gerekir. Derleyicinin kendisini oluşturmak için Clang 19 kullanıldı. FBC değişkeni çalıştırılabilir dosyayı, FBC_PREFIX kurulum dizinini, UXB_HOST_CC ise FreeBASIC ara çıktısını derleyecek aracı seçer.
+Depo kökünden çalıştırın. FreeBASIC 1.10.1, flock (util-linux), GCC, G++, binutils, Python 3, ncurses, libquadmath, libffi, MPFR, GMP, GLib 2 (libglib2.0-dev ve pkg-config), PCRE2 ve Zstandard geliştirme dosyaları gerekir. Derleyicinin kendisini oluşturmak için Clang 19 kullanıldı. FBC değişkeni çalıştırılabilir dosyayı, FBC_PREFIX kurulum dizinini, UXB_HOST_CC ise FreeBASIC ara çıktısını derleyecek aracı seçer.
 
 ```sh
 linux/build_linux.sh

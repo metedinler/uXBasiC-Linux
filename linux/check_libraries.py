@@ -42,6 +42,7 @@ from check_text_codecs import check_codecs
 from check_uxmatrix import check_matrix
 from check_uxgraph import check_graph
 from check_uxdataset import check_dataset
+from check_uxcollections import check_collections
 check_dataset(call)
 from check_uxnn import check_nn
 check_nn(call)
@@ -205,6 +206,9 @@ def check_shell_runtime():
 
 
 check_shell_runtime()
+
+
+check_collections(call)
 
 print(f"{len(libs)} C kitaplığı doğrulandı.")
 if len(sys.argv) == 3:
