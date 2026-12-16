@@ -1,0 +1,40 @@
+' Slot zero means the operand is not a variable (for example a literal).
+Private Function ElfDirect(slots() As UxbElfSlot, ByVal idx As Integer) As String
+    If slots(idx).globalId Then Return "QWORD PTR [rip+.Lglobal" & ElfNum(slots(idx).globalId) & "]"
+    Return ElfMem(idx)
+End Function
+
+Private Function ElfResolve(slots() As UxbElfSlot, ByVal idx As Integer, ByVal reg As String) As String
+    If idx = 0 OrElse slots(idx).indirect = 0 Then Return ""
+    Return "mov " & reg & ", " & ElfMem(idx) & Chr(10)
+End Function
+
+Private Function ElfOperand(slots() As UxbElfSlot, ByVal idx As Integer, ByVal reg As String) As String
+    If slots(idx).indirect Then Return "QWORD PTR [" & reg & "]"
+    Return ElfDirect(slots(), idx)
+End Function
+
+Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef ro As String) As Integer
+    For g As Integer = 0 To model.globalVarCount-1
+        Dim key As String = UCase(Trim(model.globalVars(g)))
+        Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
+        If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then Return 0
+        If carrier <> UXB_TID_I32 AndAlso carrier <> UXB_TID_I64 AndAlso carrier <> UXB_TID_BOOL Then Continue For
+        If fn = 0 Then
+            ro &= ".local .Lglobal" & ElfNum(g+1) & Chr(10) & ".comm .Lglobal" & ElfNum(g+1) & ",8,8" & Chr(10)
+        Else
+            If ElfFind(slots(), used, key) Then Continue For
+            Dim shadowed As Integer = 0
+            For j As Integer = 0 To model.functions(fn).localVarCount-1
+                If UCase(Trim(model.functions(fn).localVars(j))) = key Then shadowed = 1: Exit For
+            Next
+            If shadowed Then Continue For
+        End If
+        used += 1
+        slots(used).key = key
+        slots(used).carrier = carrier
+        slots(used).addressable = 1
+        slots(used).globalId = g+1
+    Next
+    Return 1
+End Function

@@ -9,7 +9,7 @@ runner = root / "linux/run_uxb.sh"
 log_path = root / "linux/out/tests.log"
 log_path.parent.mkdir(exist_ok=True)
 suites = sys.argv[1:] or ["tests/array_params", "tests/array_bounds", "tests/iterators",
-                           "tests/oop_parity", "tests/memory_model", "tests/s778_regression", "tests/r2_contracts",
+                           "tests/oop_parity", "tests/memory_model", "tests/s778_regression", "tests/r2_contracts", "tests/byref_contract",
                            "tests/kv_kapanis/s760_bigint_ops.uxb",
                            "tests/r2_option_result/istype_option_tmp.uxb",
                            "tests/r2_ptr_ref/ref_owner_copy.uxb",

@@ -1,6 +1,6 @@
 # uXBasic • Linux x86-64 ve Ranix
 
-Ortak kaynak sürümü [UxBasic_Full 50273e3](https://github.com/metedinler/UxBasic_Full/tree/50273e3). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
+Ortak kaynak sürümü [UxBasic_Full 6f5424e](https://github.com/metedinler/UxBasic_Full/tree/6f5424e). Linux giriş noktaları src/main.bas ve src/main_program_entry.fbs içinde. Windows hedefi ayrı tutulur.
 
 ## Derleme ve sınama
 
@@ -21,7 +21,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 
 ## Kapsam
 
-* Linux koşusunda motor seçimleriyle 620 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
+* Linux koşusunda motor seçimleriyle 635 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
 * mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. MAIN, işaretli tamsayı fonksiyonları, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. Kayan nokta kapsam dışındadır. MIR üzerinden C üretilmez.
 * build_libraries.sh 18 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
 
@@ -33,7 +33,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 linux/test_ranix.sh /path/to/build/ranix.elf
 ```
 
-Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Dokuz Linux ELF çıktısı konukta karşılaştırılır. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
+Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. On iki Linux ELF çıktısı konukta karşılaştırılır. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
 
 ## Aralık ek testleri
 
@@ -66,10 +66,24 @@ standart çıktıyı ve tanıyı ayrı ayrı denetler.
 ELF64 üreticisi kanonik MIR içindeki fonksiyon etiketlerini ve parametre
 bildirimlerini okur. Her çağrı kendi yerel değişkenleri ve geçici değerleri
 için 16 bayta hizalı bir yığın alanı kullanır. En fazla altı I32 veya I64
-parametresi değer olarak RDI, RSI, RDX, RCX, R8 ve R9 üzerinden aktarılır.
+parametresi değer veya adres olarak RDI, RSI, RDX, RCX, R8 ve R9 üzerinden aktarılır.
 I32 veya I64 dönüş değeri RAX üzerinden alınır.
 
 `linux/test_elf64.sh` faktöriyel, Fibonacci, aynı adlı yerel ve global
 değişkenler, altı argüman ve çağrılan fonksiyonda sıfıra bölme örneklerini
-denetler. Yedinci argüman için yığına aktarım, BYREF, SUB, fonksiyondan
-global değişkene erişim ve dizi parametreleri bu kapsamın dışındadır.
+denetler. SUB çağrıları ve işaretli tamsayı BYREF parametreleri desteklenir.
+Yerel değişkenler ve parametreler aynı adlı global değişkenlere göre önceliklidir.
+Yordamlar global I32, I64 ve BOOL değerlerine RIP göreli adreslerle erişir.
+BYREF parametresi başka bir yordama BYREF olarak aktarılırsa ilk değişkenin
+adresi korunur. Yedinci argüman için yığına aktarım, dizi parametreleri ve
+metin parametreleri bu kapsamın dışındadır.
+
+`byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
+`byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı
+adresi paylaşmasını denetler. ELF üreticisi BYREF için aynı türde bir
+değişken bekler. Sayı sabitleri ve hesaplanmış geçici değerler bu hedefte
+reddedilir. Ortak semantik denetim aynı ad ve
+argüman sayısındaki tüm adayların BYREF gerektirdiği konumlarda sayısal,
+metinsel ve mantıksal sabitler ile tekli ve ikili ifadeleri reddeder.
+`linux/run_tests.sh tests/byref_contract` bu tanıyı ve bileşik sol değerlerin
+geri yazılmasını AST, MIR ve JS üzerinde sınar.

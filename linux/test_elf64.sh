@@ -31,7 +31,10 @@ check output OUTPUT_ROOT_SMOKE "$root/../tests/output_policy/output_root_smoke.u
 check diagnostic LIVE_JSON_SMOKE "$root/../tests/diagnostics/live_json_write_smoke.uxb"
 check integer_ops $'-3\n-2\n16\n-9\n20\n0\n5\n-5\n0\n5\n-1'
 check six_args 91
-for name in if_else_parity do_while_double select_case recursion_factorial recursion_fibonacci local_shadows_global; do
+check byref_forward $'19\n100\n109'
+check byref_pair $'11\n2'
+check byref_alias 10
+for name in if_else_parity do_while_double select_case recursion_factorial recursion_fibonacci local_shadows_global global_scalar_func sub_counter recursive_global neg_byref_refused; do
     suite="$root/../tests/wasm_model"
     check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
 done
@@ -83,3 +86,14 @@ UXB
 if "$root/run_uxb.sh" elf64 seven.uxb -o seven; then exit 1; fi
 test ! -e seven
 echo "PASS unsupported_stack_arguments"
+cat >temporary.uxb <<'UXB'
+SUB Bump(BYREF x AS I64)
+    x = x + 1
+END SUB
+Bump(4)
+UXB
+if UXB_LINUX_ASM_OUT="$work/temporary.s" LD_PRELOAD="$root/out/libpathfix.so" \
+    LD_LIBRARY_PATH="$root/out/lib" "${UXB:-$root/out/uxbasic}" mir temporary.uxb >raw 2>&1; then exit 1; fi
+grep -Fq 'UXB_BYREF_VARIABLE_REQUIRED' raw
+test ! -e temporary.s
+echo "PASS unsupported_byref_temporary"

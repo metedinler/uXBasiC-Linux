@@ -1418,7 +1418,7 @@ If needMirModule <> 0 Then
     Dim linuxAsmPath As String = Environ("UXB_LINUX_ASM_OUT")
     If linuxAsmPath <> "" Then
         Dim linuxAsmError As String
-        If UXBEmitElf64(canonicalBridge, linuxAsmPath, linuxAsmError) = 0 Then
+        If UXBEmitElf64(mirModule, canonicalBridge, linuxAsmPath, linuxAsmError) = 0 Then
             UxbError linuxAsmError
             End 18
         End If

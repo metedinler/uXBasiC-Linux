@@ -1,0 +1,7 @@
+SUB Adjust(BYREF x AS I32, BYREF y AS I32)
+    x = x + 1
+    y = y + x
+END SUB
+DIM n AS I32 = 4
+Adjust(n,n)
+PRINT n

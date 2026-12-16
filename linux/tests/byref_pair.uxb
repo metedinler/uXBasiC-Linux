@@ -1,0 +1,10 @@
+SUB SwapOffset(BYREF a AS I32, BYREF b AS I32, n AS I32)
+    DIM t AS I32 = a
+    a = b + n
+    b = t - n
+END SUB
+DIM x AS I32 = 4
+DIM y AS I32 = 9
+SwapOffset(x, y, 2)
+PRINT x
+PRINT y

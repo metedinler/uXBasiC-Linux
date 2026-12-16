@@ -1,0 +1,17 @@
+SUB AddTo(BYREF dest AS I32, delta AS I32)
+    dest = dest + delta
+END SUB
+SUB Twice(BYREF value AS I32)
+    AddTo(value, 4)
+    AddTo(value, 5)
+END SUB
+FUNCTION LocalTest() AS I32
+    DIM score AS I32 = 10
+    Twice(score)
+    RETURN score
+END FUNCTION
+DIM score AS I32 = 100
+PRINT LocalTest()
+PRINT score
+Twice(score)
+PRINT score
