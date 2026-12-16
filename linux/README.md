@@ -95,9 +95,11 @@ denetler. SUB çağrıları ve işaretli tamsayı BYREF parametreleri destekleni
 Yerel değişkenler ve parametreler aynı adlı global değişkenlere göre önceliklidir.
 Yordamlar global I32, I64 ve BOOL değerlerine RIP göreli adreslerle erişir.
 BYREF parametresi başka bir yordama BYREF olarak aktarılırsa ilk değişkenin
-adresi korunur. Yedinci ile on altıncı argümanlar arasında her değer veya adres
+adresi korunur. Yedinci ve sonraki her değer veya adres
 yığında sekiz bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
-MIR CALL kaydında 17 alanın ilki çağrı hedefine ayrılmıştır. GCC ile derlenen C
+MIR CALL kaydının ilk alanı çağrı hedefidir. İlk sekiz alan kayıt içinde, kalanlar
+yalnızca gerektiğinde ayrılan dizide saklanır. tests/long_calls altında
+17, 24, 33, 64 ve 100 argümanlı FUNCTION ve SUB çağrıları sınanır. GCC ile derlenen C
 yordamlarıyla çağrılar her iki yönde de sınanır. Dizi parametreleri ve
 metin parametreleri bu kapsamın dışındadır.
 

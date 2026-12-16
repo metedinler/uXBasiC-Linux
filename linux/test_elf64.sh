@@ -82,6 +82,12 @@ check eight $'204\n30064771147' "$stack/eight.uxb"
 check fifteen 1240 "$stack/fifteen.uxb"
 check sixteen 1496 "$stack/sixteen.uxb"
 check sixteen_ref 36 "$stack/sixteen_ref.uxb"
+for n in 17 24 33 64 100; do
+    expected_sum=$((n * (n + 1) * (2 * n + 1) / 6))
+    for action in sum update; do
+        check "$action$n" "$expected_sum" "$root/../tests/long_calls/$action$n.uxb"
+    done
+done
 check forward $'13\n33' "$stack/forward.uxb"
 check recursive 66 "$stack/recursive.uxb"
 # Independently verify both sides of the ABI against the host C compiler.
