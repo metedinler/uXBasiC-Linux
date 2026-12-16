@@ -39,6 +39,8 @@ from check_numeric_libraries import check_uxaimath, check_uxstats
 from check_math_buffers import check_math
 from check_uxstats2 import check_uxstats2
 from check_text_codecs import check_codecs
+from check_uxmatrix import check_matrix
+check_matrix(call)
 check_codecs(call)
 check_uxstats2(call)
 check_math(call)
