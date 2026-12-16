@@ -149,6 +149,25 @@ def check_slot_runtime():
 
 check_slot_runtime()
 
+def check_shell_runtime():
+    def execute(command, cwd=b'', timeout=2000, capacity=256):
+        out, err = c.create_string_buffer(capacity), c.create_string_buffer(capacity)
+        code = I()
+        rc = call('uxb_runtime', 'uxb_shell_run', I, [S, S, I, P, I, P, I, P],
+                  command, cwd, timeout, out, capacity, err, capacity, c.byref(code))
+        return rc, code.value, out.value, err.value
+
+    check(execute(b'printf one; printf two >&2; exit 23'), (1, 23, b'one', b'two'), 'shell')
+    check(execute(b'exit 124'), (1, 124, b'', b''), 'shell exit 124')
+    check(execute(b'printf start; sleep 3', timeout=200), (0, 124, b'start', b''), 'timeout')
+    check(execute(b'printf skip', cwd=b'/dev/null/no-directory')[0], 0, 'bad RUNPATH')
+    check(execute(b'printf abcdef', capacity=4), (1, 0, b'abc', b''), 'small capture')
+    check(execute(b"head -c 70000 /dev/zero | tr '\\0' x", capacity=70001),
+          (1, 0, b'x' * 70000, b''), 'large capture')
+
+
+check_shell_runtime()
+
 print(f"{len(libs)} C kitaplığı doğrulandı.")
 if len(sys.argv) == 3:
     Path(sys.argv[2]).write_text(json.dumps(sorted(calls), indent=2) + "\n")

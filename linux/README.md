@@ -114,5 +114,8 @@ yuva testini çalıştırır. `linux/build_libraries.sh` aynı adımı içerir.
 `linux/run_uxb.sh` kitaplığı linux/out/lib altında aramayı sağlar.
 `linux/test_slot_contract.sh` ile kayıt değiştirme, tanı ve tek yürütme
 kontrol edilir. `python3 linux/test_slot_ids.py` tüm numaraları tarar.
-Linux SHELL için yerel kitaplığın zaman aşımı ve çıktı yakalama desteği
-eksik olduğundan derleyici yorumlayıcı yolunu korur.
+Eşzamanlı SHELL için libuxb_runtime.so ve /bin/sh kullanılır. Kitaplığı
+derleyiciyle birlikte güncelleyin. TIMEOUT milisaniyedir ve süre dolunca
+CODEVAR 124 alır. Yorumlayıcıda her kanal en çok 65535 bayt metin döndürür.
+Doğrulama için depo kökünde
+`python3 tests/shell_linux/check.py linux/run_uxb.sh` çalıştırın.
