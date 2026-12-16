@@ -5,6 +5,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cases=(r2_call_context/{payload,event_nested,event_payload,event_off,event_pair,slot_alias,slot_direct,slot_disabled,slot_replace,slot_replace_off,slot_replace_same,slot_edges,slot_toggle,slot_toggle_alias,slot_toggle_rebind,slot_if,slot_loop,slot_case,slot_do,slot_else,slot_radix,slot_radix_replace,slot_radix_toggle,slot_independent,slot_independent_replace})
 if [[ ${2:-} == --bounds ]]; then
     cases=(wasm_model/array_bounds_param array_bounds/{param_bounds,forward_bounds,static_1d,runtime_bound,redim_bounds,unallocated_dynamic,static_multidim})
+elif [[ ${2:-} == --collections ]]; then
+    cases=()
+    for file in "$root"/tests/collection_roundtrip/*.uxb; do
+        cases+=("collection_roundtrip/$(basename "$file" .uxb)")
+    done
 fi
 runtime=${1:?Supply the folder containing uxb_runtime.dll and libuxb_runtime.a}
 runtime=$(cd "$runtime" && pwd)
