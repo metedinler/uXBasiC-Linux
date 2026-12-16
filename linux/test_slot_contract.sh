@@ -43,3 +43,5 @@ PY
 done
 reject tests/slot_contract/missing_on.uxb 'ON SLOT not registered: GHOST'
 reject tests/slot_contract/range_off.uxb 'OFF SLOT id outside 0..255'
+reject tests/slot_contract/sibling_branch.uxb 'TRIGGER SLOT not registered: 7'
+reject tests/slot_contract/escaped_binding.uxb 'TRIGGER SLOT not registered: BRANCHONLY'
