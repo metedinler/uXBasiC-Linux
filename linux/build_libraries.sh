@@ -19,6 +19,9 @@ done
 build uxtensor uxtensor/uxtensor -DUXTENSOR_NO_OPENBLAS
 build uxffi uxffi/uxffi -D_GNU_SOURCE -lffi -ldl -pthread
 build uxb_bigfp bigfp/uxb_bigfp_mpfr -DUXB_HAVE_GMP "$src/bigfp/uxb_bigi_gmp.c" "$src/bigfp/uxb_biginit_bridge_adim44.c" -lmpfr -lgmp
+"${CC:-gcc}" -std=c11 -Wall -Werror -UNDEBUG -I"$src/bigfp" "$src/bigfp/tests/api.c" \
+    -L"$out" -luxb_bigfp -Wl,-rpath,'$ORIGIN' -o "$out/bigfp_api"
+"$out/bigfp_api"
 build uxgraph uxgraph/uxgraph_igraph
 build uxmatrix uxmatrix/uxmatrix_openblas
 build uxb_fp80 fp80/uxb_fp80_ld -lquadmath
