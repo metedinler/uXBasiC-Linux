@@ -162,6 +162,6 @@ cp "$(x86_64-w64-mingw32-gcc -print-file-name=libwinpthread-1.dll)" "$out/"
 linux/test_big_win64.sh "$RUNTIME" "$out"
 ```
 
-Bu koşu önce C arayüzünü denetler. Ardından tests/big_dispatch ve tests/big_precision altındaki dokuz geçerli
+Bu koşu önce C arayüzünü denetler. Ardından tests/big_dispatch, tests/big_precision ve tests/big_lifetime altındaki 13 geçerli
 programı AST ve MIR üzerinden üretir, NASM ve MinGW ile derler, Wine altında çalıştırır
 ve çıktıları cases.json ile karşılaştırır. CCWIN, NASM ve WINE ile araç yolları seçilebilir.
