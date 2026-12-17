@@ -65,9 +65,11 @@ Private Function ElfLiteral(ByRef valueText As String, ByVal carrier As Integer,
         ro &= ".byte 0" & nl
         code &= "lea rax, [rip+" & tag & "]" & nl
     Else
-        Dim n As LongInt = ValLng(valueText)
-        If LTrim(Str(n)) <> valueText Then Return 0
-        code &= "mov rax, " & valueText & nl
+        Dim negative As Integer, magnitude As ULongInt
+        If UXBIntegerMagnitude(valueText, negative, magnitude) = 0 Then Return 0
+        If negative AndAlso magnitude > &h8000000000000000ULL Then Return 0
+        If negative Then magnitude = 0ULL - magnitude
+        code &= "mov rax, 0x" & Hex(magnitude, 16) & nl
     End If
     Return 1
 End Function
@@ -267,8 +269,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
-                If slots(rhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_F64 OrElse slots(rhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_U64 Then Return 0
+                If slots(rhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_F64 OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
                 Dim fmt As String = IIf(slots(rhs).carrier = UXB_TID_STRING, ".Ltxt", ".Lnum")
+                If slots(rhs).carrier = UXB_TID_U64 Then fmt = ".Lunsigned"
                 code &= "lea rdi, [rip+" & fmt & "]" & nl & "mov rsi, " & ElfOperand(slots(), rhs, "r11") & nl
                 code &= "xor eax, eax" & nl & "call printf@PLT" & nl
                 Continue For
@@ -367,6 +370,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     If ElfIndexRoutines(model, m, routines()) = 0 Then Return 0
     Dim nl As String = Chr(10), ro As String = ".section .rodata" & nl
     ro &= ".Lnum: .asciz " & Chr(34) & "%lld" & Chr(34) & nl & ".Ltxt: .asciz " & Chr(34) & "%s" & Chr(34) & nl
+    ro &= ".Lunsigned: .asciz " & Chr(34) & "%llu" & Chr(34) & nl
     Dim body As String, usesDivision As Integer, usesModulo As Integer
     For fn As Integer = 0 To m.functionCount-1
         If routines(fn).reachable = 0 Then Continue For

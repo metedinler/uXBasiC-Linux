@@ -71,11 +71,12 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+check literal_integer_ranges "$(printf "%s\n" -128 127 255 -32768 32767 65535 -2147483648 4294967295 -9223372036854775808 9223372036854775807 18446744073709551615 -127 254 -1)" "$root/../tests/compiler_consolidation/literal_integer_ranges.uxb"
 check len_array 3 "$root/../tests/r2_len_array/len_array.uxb"
 check len_array_multidim 6 "$root/../tests/r2_len_array/len_array_multidim.uxb"
 check len_array_param 5 "$root/../tests/r2_len_array/len_array_param.uxb"
 check len_array_redim 5 "$root/../tests/r2_len_array/len_array_redim.uxb"
-for name in shift dynamic local_resize integers scope; do
+for name in shift dynamic local_resize integers scope unsigned64; do
     suite="$root/../tests/elf_arrays"
     expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "$name" "$expected" "$suite/$name.uxb"
