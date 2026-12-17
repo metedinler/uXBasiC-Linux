@@ -288,7 +288,10 @@ bölende hata metni ile çıkış kodunu denetler.
 
 ### ELF64 üzerinde sınıf alanları
 
-Tek sınıfta hizalı STRING alanları, doğrudan yöntem çağrıları, NEW ile
+Tek sınıfta hizalı STRING, I8/U8, I16/U16, I32/U32, I64/U64, F32 ve F64
+alanları desteklenir. Aynı 8 bayt içinde bulunan sayısal alanlar kendi
+genişliklerinde okunur ve yazılır. THIS ve ME aynı nesneye erişir.
+F32 ve F64 yöntem sonuçları XMM0 üzerinden döner. Doğrudan yöntem çağrıları, NEW ile
 kurucu ve DELETE ile yıkıcı desteklenir. Nesne kimliği süreç içinde
 yeniden kullanılmaz. DELETE sırasında yıkıcı alanlara erişebilir. Aynı
 nesneyi ikinci kez silmek yıkıcıyı tekrar çalıştırmaz. Alan okuma ve

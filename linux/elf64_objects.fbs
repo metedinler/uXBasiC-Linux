@@ -8,7 +8,7 @@ Private Function ElfClassType(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, 
     Return 0
 End Function
 
-Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByRef used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String, ByRef why As String) As Integer
+Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByRef used As Integer, ByRef ins As MIRIRInstruction, ByRef destType As Integer, ByRef code As String, ByRef why As String) As Integer
     Dim invoke As MIRIRInstruction
     Dim nl As String = Chr(10), firstArg As Integer
     invoke.ReserveOperands(ins.operandCount)
@@ -42,7 +42,16 @@ Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult,
         code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl & "call uxb_object_check" & nl
         invoke.operands(0) = ins.operands(0)
         invoke.operands(1) = ins.operands(1)
-        invoke.resultTypeId = ins.resultTypeId
+        ' An implicitly typed METHOD call carries a runtime placeholder.
+        ' Recover the concrete ABI from the indexed routine, never from its name.
+        If destType = UXB_TID_RUNTIME Then
+            For j As Integer = 1 To m.functionCount-1
+                If routines(j).key <> UCase(ins.operands(0)) Then Continue For
+                destType = routines(j).carrier
+                Exit For
+            Next
+        End If
+        invoke.resultTypeId = destType
         invoke.resultName = ins.resultName
         firstArg = 4
     End If
@@ -52,4 +61,87 @@ Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult,
         invoke.operandCount += 1
     Next
     Return ElfUserCall(m, routines(), slots(), used, invoke, code, why)
+End Function
+
+Private Function ElfObjectField(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal receiver As Integer, ByRef code As String) As Integer
+    Dim loadField As Integer = UXBMIRCanonicalId(ins) = UXB_OPID_MIR_FIELD_LOAD
+    If ins.operandCount <> IIf(loadField, 3, 4) Then Return 0
+    If receiver = 0 AndAlso UCase(ins.operands(0)) = "ME" Then receiver = ElfFind(slots(), used, "THIS")
+    If receiver = 0 OrElse slots(receiver).carrier <> UXB_TID_PTR Then Return 0
+    Dim lastArg As Integer = ins.operandCount - 1
+    Dim fieldOffset As Integer = ValInt(ins.operands(lastArg))
+    If fieldOffset < 8 OrElse ElfNum(fieldOffset) <> ins.operands(lastArg) Then Return 0
+    Dim tid As Integer = ins.resultTypeId, stride As Integer = ElfElementWidth(tid)
+    If stride = 0 Then Return 0
+    Dim nl As String = Chr(10)
+    code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl
+    code &= "mov esi, " & ElfNum(fieldOffset) & nl
+    If tid = UXB_TID_STRING Then
+        code &= "call uxb_object_field" & nl
+    Else
+        code &= "mov edx, " & ElfNum(stride) & nl & "call uxb_object_number" & nl
+    End If
+    If loadField Then
+        Select Case stride
+        Case 1: code &= "movzx eax, BYTE PTR [rax]" & nl
+        Case 2: code &= "movzx eax, WORD PTR [rax]" & nl
+        Case 4
+            If tid = UXB_TID_F32 Then
+                code &= "cvtss2sd xmm9, DWORD PTR [rax]" & nl & "movq rax, xmm9" & nl
+            Else
+                code &= "mov eax, DWORD PTR [rax]" & nl
+            End If
+        Case 8: code &= "mov rax, [rax]" & nl
+        End Select
+        Return 1
+    End If
+    Dim src As Integer = ElfFind(slots(), used, ins.operands(2))
+    If src = 0 Then Return 0
+    Dim srcType As Integer = slots(src).carrier
+    code &= "mov rdi, rax" & nl & ElfResolve(slots(), src, "r10")
+    If tid = UXB_TID_STRING Then
+        If srcType <> UXB_TID_STRING Then Return 0
+        code &= "mov rsi, " & ElfOperand(slots(), src, "r10") & nl & "xor edx, edx" & nl & "call uxb_text_store" & nl
+    ElseIf ElfIsFloat(tid) Then
+        If ElfIsFloat(srcType) Then
+            code &= ElfLoadFloat(slots(), src, "r10", "xmm9")
+        ElseIf ElfSigned(srcType) Then
+            code &= "cvtsi2sd xmm9, " & ElfOperand(slots(), src, "r10") & nl
+        Else
+            Return 0
+        End If
+        If tid = UXB_TID_F32 Then
+            code &= "cvtsd2ss xmm9, xmm9" & nl & "movss [rdi], xmm9" & nl
+        Else
+            code &= "movsd [rdi], xmm9" & nl
+        End If
+    Else
+        If ElfArrayWidth(srcType) = 0 OrElse ElfIsFloat(srcType) Then Return 0
+        code &= "mov rax, " & ElfOperand(slots(), src, "r10") & nl
+        Select Case stride
+        Case 1: code &= "mov [rdi], al" & nl
+        Case 2: code &= "mov [rdi], ax" & nl
+        Case 4: code &= "mov [rdi], eax" & nl
+        Case 8: code &= "mov [rdi], rax" & nl
+        End Select
+    End If
+    Return 1
+End Function
+
+' A flattened TYPE starts with a zero marker followed by named scalar stores.
+' Omit only the marker pair. The aggregate remains unavailable as a scalar.
+Private Function ElfFlatRecordInit(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer) As Integer
+    If pc + 2 >= stopAt Then Return 0
+    Dim valueNode As MIRIRInstruction Ptr = @m.instructions(pc)
+    If valueNode->operandCount <> 1 OrElse valueNode->operands(0) <> "0" Then Return 0
+    Dim holder As MIRIRInstruction Ptr = @m.instructions(pc+1)
+    If UXBMIRCanonicalId(*holder) <> UXB_OPID_MIR_STORE_LOCAL OrElse holder->operandCount <> 1 Then Return 0
+    If holder->resultName = "" OrElse holder->operands(0) <> valueNode->resultName Then Return 0
+    If holder->resultTypeSpelling <> valueNode->resultTypeSpelling Then Return 0
+    Dim fieldPrefix As String = UCase(holder->resultName) & "."
+    Dim firstStore As Integer = pc+2
+    If UXBMIRCanonicalId(m.instructions(firstStore)) = UXB_OPID_MIR_LOAD_CONST Then firstStore += 1
+    If firstStore >= stopAt Then Return 0
+    If UXBMIRCanonicalId(m.instructions(firstStore)) <> UXB_OPID_MIR_STORE_LOCAL Then Return 0
+    Return UCase(Left(m.instructions(firstStore).resultName, Len(fieldPrefix))) = fieldPrefix
 End Function

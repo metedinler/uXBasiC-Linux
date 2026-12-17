@@ -155,14 +155,19 @@ Text *uxb_text_integer(uint64_t value, int is_unsigned) {
 }
 
 /* Opaque handles prevent a stale alias from addressing a reused allocation.
-   The current field emitter admits only aligned STRING slots after the header. */
+   Multiple narrow numeric fields can share one aligned word. */
+enum FieldKind { UNUSED_FIELD, NUMBER_FIELD, TEXT_FIELD };
+typedef struct {
+    enum FieldKind kind;
+    union { Text *text; unsigned char bytes[8]; };
+} FieldWord;
 typedef struct Object {
     struct Object *next;
     uint64_t handle;
     void (*destroy)(uint64_t);
     int deleting;
-    size_t count;
-    Text *fields[];
+    size_t size;
+    FieldWord fields[];
 } Object;
 
 static Object *objects;
@@ -182,12 +187,12 @@ static Object **lookup_object(uint64_t handle) {
 
 uint64_t uxb_object_new(uint32_t bytes, void (*destroy)(uint64_t)) {
     if (bytes < 8 || next_handle == UINT64_MAX) fail("invalid object layout");
-    size_t count = (bytes - 8) / 8;
-    Object *obj = calloc(1, sizeof *obj + count * sizeof(Text *));
+    size_t count = (bytes - 1) / 8;
+    Object *obj = calloc(1, sizeof *obj + count * sizeof(FieldWord));
     if (!obj) fail("object allocation failed");
     obj->handle = ++next_handle;
     obj->destroy = destroy;
-    obj->count = count;
+    obj->size = bytes;
     obj->next = objects;
     objects = obj;
     return obj->handle;
@@ -197,11 +202,24 @@ void uxb_object_check(uint64_t handle) {
     lookup_object(handle);
 }
 
-Text **uxb_object_field(uint64_t handle, uint32_t offset) {
+static FieldWord *object_word(uint64_t handle, uint32_t offset, uint32_t width,
+                              enum FieldKind kind) {
     Object *obj = *lookup_object(handle);
-    if (offset < 8 || offset % 8 || offset / 8 > obj->count)
+    if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+        offset < 8 || offset % width || offset > obj->size - width)
         fail("invalid object field offset");
-    return &obj->fields[offset / 8 - 1];
+    FieldWord *word = &obj->fields[offset / 8 - 1];
+    if (word->kind && word->kind != kind) fail("conflicting object field types");
+    word->kind = kind;
+    return word;
+}
+
+Text **uxb_object_field(uint64_t handle, uint32_t offset) {
+    return &object_word(handle, offset, 8, TEXT_FIELD)->text;
+}
+
+void *uxb_object_number(uint64_t handle, uint32_t offset, uint32_t width) {
+    return object_word(handle, offset, width, NUMBER_FIELD)->bytes + offset % 8;
 }
 
 void uxb_object_delete(uint64_t handle) {
@@ -212,6 +230,7 @@ void uxb_object_delete(uint64_t handle) {
     if (obj->destroy) obj->destroy(handle);
     // User code may have allocated or deleted other objects during the call.
     *lookup_object(handle) = obj->next;
-    for (size_t i = 0; i < obj->count; ++i) free(obj->fields[i]);
+    for (size_t i = 0; i < (obj->size - 1) / 8; ++i)
+        if (obj->fields[i].kind == TEXT_FIELD) free(obj->fields[i].text);
     free(obj);
 }

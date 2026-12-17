@@ -32,6 +32,12 @@ for name in operations zero_values literal_bytes ownership fields; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "native_$name" "$expected" "$suite/$name.uxb"
 done
+suite="$root/../tests/oop_parity"
+check ctor_this_me 7 "$suite/ctor_this_me.uxb"
+check f64_ctor_param $'1.5\n2.5\n7\n0.25' "$suite/f64_ctor_param.uxb"
+check f64_field_arith $'12\n14\n9\n1' "$suite/f64_field_arith.uxb"
+check delete_alias_double $'7\n9' "$suite/delete_alias_double.uxb"
+check field_compound_ops $'7\n7\n21\n20\n5\n3\n20\n21\n22' "$suite/field_compound_ops.uxb"
 check product 42
 check hello $'Merhaba\n3'
 check loop $'0\n1\n2'
