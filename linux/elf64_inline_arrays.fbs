@@ -108,11 +108,13 @@ Private Function ElfCopyInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResu
     Dim key As String = UCase(st->resultName)
     For j As Integer = pc+3 To stopAt-1
         With m.instructions(j)
-            If UCase(.resultName) = key Then Return 0
+            If UCase(.resultName) = key Then
+                If UXBMIRCanonicalId(m.instructions(j-1)) <> UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF OrElse UXBMIRCanonicalId(m.instructions(j)) <> UXB_OPID_MIR_STORE_LOCAL Then Return 0
+            End If
             For k As Integer = 0 To .operandCount-1
                 If UCase(.operands(k)) <> key Then Continue For
                 Dim consumer As Integer = UXBMIRCanonicalId(m.instructions(j))
-                If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE) Then Return 0
+                If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE AndAlso consumer <> UXB_OPID_MIR_STORE_LOCAL) Then Return 0
             Next
         End With
     Next

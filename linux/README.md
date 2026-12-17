@@ -35,7 +35,7 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 linux/test_ranix.sh /path/to/build/ranix.elf
 ```
 
-Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Konukta 12 temel ELF örneği ve 12 REF örneği çalıştırılır. REF örneklerinde ELF, AST ve MIR aynı beklenen çıktıyla karşılaştırılır. QEMU için varsayılan 180 saniye sınırı UXB_RANIX_TIMEOUT ile değiştirilebilir. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
+Betik geçici bir initramfs oluşturur. Derleyici, örnekler ve gereken Linux dinamik kitaplıkları bu imaja kopyalanır. QEMU ağsız TCG ile açılır. Konukta 12 temel ELF örneği ve 14 REF örneği çalıştırılır. REF örneklerinde ELF, AST ve MIR aynı beklenen çıktıyla karşılaştırılır. QEMU için varsayılan 180 saniye sınırı UXB_RANIX_TIMEOUT ile değiştirilebilir. UXCLZ çağrısı ve product.uxb için AST ile MIR çalıştırılır. Başarı işareti linux/out/ranix.log içinde UXB_RANIX_OK satırıdır. Bu test konukta kaynak koddan derlemeyi veya diğer kütüphaneleri kapsamaz.
 
 ## Aralık ek testleri
 
@@ -358,7 +358,7 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. 63 programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 65 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 inline_ref_branch, inline_ref_loop ve inline_ref_shift koşullu bağlamayı,
 döngüde sahip değişimini ve yeni dizinin alt sınırını denetler.
@@ -366,6 +366,8 @@ inline_ref_text bir STRING hücresini okur ve yeni sahibine yazar.
 inline_ref_multi ve inline_ref_cubeloop farklı eksenlerin sınırlarını,
 inline_ref_copyone ve inline_ref_copymulti ise yeniden bağlama sonrası
 kopyanın ilk diziyi göstermeye devam ettiğini denetler.
+inline_ref_chain ve inline_ref_deepchain ara bağların değişmesinden sonra
+son kopyanın doğru kayıt üzerinden okuma ve yazmasını denetler.
 Altı sınır ihlali örneğinin her biri indis hatası vermelidir.
 Windows x64 için `linux/test_event_win64.sh RUNTIME --iterator-bounds`
 aynı altı örnekte hem çıkış kodunu hem de hata metnini denetler.
@@ -373,7 +375,7 @@ RUNTIME yerine Windows çalışma zamanı kitaplık dizinini yazın.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı 63 örneği ve sınır dışı alan erişimini
+ELF64 aynı 65 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve sayısal alanlı TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
@@ -447,3 +449,13 @@ inline_grid tek kayıt üzerinde, record_grid_each ise FOR EACH ile
 alınan kopyada iki boyutlu hücreleri okur ve yazar. Boş bir sonraki
 kayıt, önceki turda değiştirilen hücreyi devralmamalıdır.
 inline_grid_bounds geçersiz bir sütun indisini denetler.
+
+### Yerel REF ömrü
+
+Depo kökünde `linux/test_ref_lifetime.sh` komutu yerel kayıt
+dizisinin yordamdan kaçmasına ilişkin dört olumsuz programı sınar.
+Her program için AST, MIR, Windows AST ve MIR, ELF64, JS ve WASM
+yollarının ortak semantik hata ile durması beklenir. Örneğin derleme
+aracının bulunamaması bu testi geçirmez. Geçerli yerel erişim ve
+global diziye güvenli yeniden bağlama örnekleri `linux/run_tests.sh`
+kapsamındadır.
