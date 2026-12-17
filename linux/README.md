@@ -224,6 +224,10 @@ okur. DIM a(), değişken sınırlar ve REDIM desteklenir. REDIM PRESERVE
 eski ve yeni indis aralıklarının kesişimini korur. Yeni elemanlar sıfırdır.
 Geçersiz aralık veya sınır dışı erişim stderr çıktısı ve çıkış kodu 1 üretir.
 
+Sabit sınırlı çok boyutlu sayısal dizilerde her indis kendi boyutunda
+denetlenir. Bitişik satır bellekte geçerli olsa bile satır sonunu aşan
+bir indis hata verir. Örnekler tests/elf_arrays/README.md içindedir.
+
 linux/run_uxb.sh dizi kullanan ELF64 programlarına elf64_array_runtime.c
 dosyasını bağlar. Ayrı bir paylaşımlı kütüphane gerekmez. Elemanlar
 calloc ile ayrılır. Sahip yordam dönüşte kendi dizilerini serbest bırakır.

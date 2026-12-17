@@ -76,10 +76,13 @@ check len_array 3 "$root/../tests/r2_len_array/len_array.uxb"
 check len_array_multidim 6 "$root/../tests/r2_len_array/len_array_multidim.uxb"
 check len_array_param 5 "$root/../tests/r2_len_array/len_array_param.uxb"
 check len_array_redim 5 "$root/../tests/r2_len_array/len_array_redim.uxb"
-for name in shift dynamic local_resize integers scope unsigned64; do
+for name in edge_guard axes cube shift dynamic local_resize integers scope unsigned64; do
     suite="$root/../tests/elf_arrays"
     expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "$name" "$expected" "$suite/$name.uxb"
+done
+for name in axis_read axis_write axis_cancel; do
+    check_error "$name" 'array index out of bounds' '' <"$suite/negative/$name.uxb"
 done
 check_error invalid_resize 'REDIM: invalid array bounds' '' <<'UXB'
 DIM a(3) AS I32
