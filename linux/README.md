@@ -358,12 +358,12 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. On dokuz programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 22 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı on dokuz örneği ve sınır dışı alan erişimini
+ELF64 aynı 22 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve düz sayısal TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
@@ -384,3 +384,10 @@ Dinamik TYPE dizilerinin Windows x64 çıktısı için derleyiciyle birlikte
 içeren bir kaydın son alanını okur. Win64 AST yolu düz, sayısal ve aynı
 türle bağlanan kayıtları destekler. Yönetilen alanlar ve iç içe kayıt
 tanımları bu denetimin dışında kalır.
+
+Yineleyici ömrünü izlemek için yalnızca test DLL'ini
+`-DUXB_TRACE_ITERATOR_LIFETIME` ile derleyin ve
+`linux/test_event_win64.sh /mutlak/yol/runtime --iterator-lifetime`
+çalıştırın. Betik RETURN, EXIT FOR, THROW ve iç içe döngüleri iki
+Windows yolunda da sınar. Her açılış ve kapanışta etkin tanıtıcı sayısını
+kontrol eder. Normal DLL izleme satırı yazmaz.
