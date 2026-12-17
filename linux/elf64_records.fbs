@@ -19,16 +19,25 @@ Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     If UCase(ins.operands(3+putValue)) <> gTypeLayouts(ti).typeName Then Return 0
     Dim nl As String = Chr(10)
     Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
-    If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
+    If UXBRecordLeaves(ti, leaves(), leafCount, "", 0, 0, 1) = 0 Then Return 0
     For fi As Integer = 0 To leafCount - 1
         With leaves(fi)
             If UCase(ins.operands(2)) <> UCase(.fieldName) Then Continue For
             Dim tid As Integer = .carrier
-            If ins.resultTypeId <> tid OrElse ins.operands(4+putValue) <> ElfNum(.offsetBytes) OrElse ins.operands(5+putValue) <> ElfNum(.sizeBytes) Then Return 0
+            If ElfTextCarrier(ins.resultTypeId) <> tid OrElse ins.operands(4+putValue) <> ElfNum(.offsetBytes) OrElse ins.operands(5+putValue) <> ElfNum(.sizeBytes) Then Return 0
             code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
             code &= "mov rcx, " & ElfOperand(slots(), subIdx, "r11") & nl & "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
             code &= "imul rcx, " & ElfNum(gTypeLayouts(ti).sizeBytes) & nl & "mov rdx, [rdx+16]" & nl & "add rdx, rcx" & nl
-            If putValue = 0 Then
+            If tid = UXB_TID_STRING Then
+                If putValue = 0 Then
+                    code &= "mov rax, [rdx+" & ElfNum(.offsetBytes) & "]" & nl
+                Else
+                    Dim textSrc As Integer = ElfFind(slots(), used, ins.operands(3))
+                    If textSrc = 0 OrElse slots(textSrc).carrier <> UXB_TID_STRING Then Return 0
+                    code &= ElfLoadBits(slots(), textSrc, "r10", "rax")
+                    code &= "lea rdi, [rdx+" & ElfNum(.offsetBytes) & "]" & nl & "mov rsi, rax" & nl & "xor edx, edx" & nl & "call uxb_text_store" & nl
+                End If
+            ElseIf putValue = 0 Then
                 code &= ElfRecordRead(tid, .offsetBytes)
             Else
                 Dim src As Integer = ElfFind(slots(), used, ins.operands(3))

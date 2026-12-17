@@ -24,7 +24,7 @@
             initCode &= "mov " & ElfMem(frameWords-1) & ", 0" & nl
             cleanup &= itAddr & "call uxb_each_close" & nl
             code &= itAddr & "mov rsi, " & ElfDirect(slots(), lhs) & nl & "mov rdx, " & ElfNum(stride) & nl
-            code &= "mov r8d, " & IIf(eachLayout = -UXB_TID_STRING, "1", "0") & nl
+            code &= ElfTextOffsets(eachLayout, "r8")
             code &= "mov ecx, " & ElfNum(snap) & nl & "call uxb_each_open" & nl
             destType = UXB_TID_PTR
         Case UXB_OPID_MIR_ITER_NEXT, UXB_OPID_MIR_ITER_CLOSE

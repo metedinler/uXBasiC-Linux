@@ -14,21 +14,35 @@ static void fail(const char *message) {
     exit(1);
 }
 
-static void release_cells(UxbArray *array, int64_t lo, int64_t end) {
+// Packed TYPE fields may not be pointer-aligned. Always use memcpy.
+static const size_t text_cell[] = {0, SIZE_MAX};
+
+static void release_cells(UxbArray *array, int64_t lo, int64_t end,
+                          size_t stride, const size_t *offsets) {
+    if (!offsets) return;
     for (int64_t i = 0; i < array->count; ++i) {
         int64_t index = array->lower + i;
-        if (index < lo || index >= end)
-            free((void *)(uintptr_t)array->data[i]);
+        if (index >= lo && index < end) continue;
+        char *cell = (char *)array->data + i * stride;
+        for (const size_t *p = offsets; *p != SIZE_MAX; ++p) {
+            void *value;
+            memcpy(&value, cell + *p, sizeof value);
+            free(value);
+        }
     }
 }
 
-void uxb_release_text_array(UxbArray *array) {
-    release_cells(array, 0, 0);
+void uxb_release_record(UxbArray *array, size_t stride, const size_t *offsets) {
+    release_cells(array, 0, 0, stride, offsets);
     free(array->data);
     *array = (UxbArray){0};
 }
 
-static void resize_array(UxbArray *array, int64_t lo, int64_t hi, int mode, int text, size_t stride) {
+void uxb_release_text_array(UxbArray *array) {
+    uxb_release_record(array, sizeof(int64_t), text_cell);
+}
+
+static void resize_array(UxbArray *array, int64_t lo, int64_t hi, int mode, const size_t *offsets, size_t stride) {
     // mode 2 represents DIM a(), the only permitted empty declaration.
     if (!array || lo < INT32_MIN || lo > INT32_MAX ||
         hi < INT32_MIN || hi > INT32_MAX ||
@@ -48,7 +62,7 @@ static void resize_array(UxbArray *array, int64_t lo, int64_t hi, int mode, int 
                    (size_t)(end - start) * stride);
     }
     // The overlapping cells now belong to the new block.
-    if (text) release_cells(array, lo, mode == 1 ? hi + 1 : lo);
+    release_cells(array, lo, mode == 1 ? hi + 1 : lo, stride, offsets);
     free(array->data);
     *array = (UxbArray){lo, count, data};
 }
@@ -58,12 +72,12 @@ void uxb_resize_integer(UxbArray *array, int64_t lo, int64_t hi, int mode) {
 }
 
 void uxb_resize_text(UxbArray *array, int64_t lo, int64_t hi, int mode) {
-    resize_array(array, lo, hi, mode, 1, sizeof(int64_t));
+    resize_array(array, lo, hi, mode, text_cell, sizeof(int64_t));
 }
 
-void uxb_resize_record(UxbArray *array, int64_t lo, int64_t hi, int mode, size_t stride) {
+void uxb_resize_record(UxbArray *array, int64_t lo, int64_t hi, int mode, size_t stride, const size_t *offsets) {
     if (!stride) fail("invalid record size");
-    resize_array(array, lo, hi, mode, 0, stride);
+    resize_array(array, lo, hi, mode, offsets, stride);
 }
 
 #ifdef UXB_ELF_EACH
@@ -75,24 +89,24 @@ typedef struct {
     char *copy;
     int64_t count, position;
     size_t stride;
-    int64_t text;
+    const size_t *offsets;
 } UxbEach;
 _Static_assert(sizeof(UxbEach) == 48, "ELF64 EACH frame size");
 
 void uxb_each_close(UxbEach *it) {
-    if (it->copy && it->text) {
-        int64_t *cells = (int64_t *)it->copy;
-        for (int64_t i = 0; i < it->count; ++i) free((void *)(uintptr_t)cells[i]);
+    if (it->copy) {
+        UxbArray owned = {0, it->count, (int64_t *)it->copy};
+        release_cells(&owned, 0, 0, it->stride, it->offsets);
     }
     free(it->copy);
     *it = (UxbEach){0};
 }
 
-UxbEach *uxb_each_open(UxbEach *it, UxbArray *array, size_t stride, int snapshot, int text) {
+UxbEach *uxb_each_open(UxbEach *it, UxbArray *array, size_t stride, int snapshot, const size_t *offsets) {
     uxb_each_close(it);
     if (!array || !stride || (uint64_t)array->count > SIZE_MAX / stride)
         fail("invalid EACH array");
-    it->text = text;
+    it->offsets = offsets;
     it->stride = stride;
     it->count = array->count;
     if (!snapshot) it->owner = array;
@@ -100,11 +114,18 @@ UxbEach *uxb_each_open(UxbEach *it, UxbArray *array, size_t stride, int snapshot
         size_t bytes = it->count * stride;
         it->copy = malloc(bytes);
         if (!it->copy) fail("EACH: allocation failed");
-        if (text) {
-            int64_t *cells = (int64_t *)it->copy;
-            for (int64_t i = 0; i < it->count; ++i)
-                cells[i] = (intptr_t)uxb_each_text_copy((void *)(uintptr_t)array->data[i]);
-        } else memcpy(it->copy, array->data, bytes);
+        memcpy(it->copy, array->data, bytes);
+        if (offsets) {
+            for (int64_t i = 0; i < it->count; ++i) {
+                for (const size_t *p = offsets; *p != SIZE_MAX; ++p) {
+                    char *slot = it->copy + i * stride + *p;
+                    void *value;
+                    memcpy(&value, slot, sizeof value);
+                    value = uxb_each_text_copy(value);
+                    memcpy(slot, &value, sizeof value);
+                }
+            }
+        }
     }
     return it;
 }

@@ -26,7 +26,7 @@ def read(path):
 def run(cmd, cwd):
     p = subprocess.run(cmd, cwd=cwd, timeout=60, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, errors="replace")
-    lines = [s for s in p.stdout.splitlines() if s.strip() and not s.startswith(("INFO:", "WARN:"))]
+    lines = [s for s in p.stdout.splitlines() if not s.startswith(("INFO:", "WARN:"))]
     return p.returncode, "\n".join(lines).strip()
 
 

@@ -17,6 +17,8 @@ for name in (suite / 'expected' / 'array_parity.list').read_text().split():
     (work / source.name).write_bytes(source.read_bytes())
     expected = (suite / 'expected' / (name + '.txt')).read_text(encoding='utf-8-sig')
     cases[name] = dict(engines=['AST', 'MIR', 'JS', 'WASM'], output=expected.rstrip('\r\n'))
+    if "\n\n" in expected:
+        cases[name]["raw_stdout"] = expected
 (work / 'cases.json').write_text(json.dumps(cases))
 PY
 python3 tests/turkce_ad/run_tests.py --uxb linux/run_uxb.sh --test-root "$work" \

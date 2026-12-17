@@ -358,17 +358,17 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. 29 programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 33 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı 29 örneği ve sınır dışı alan erişimini
+ELF64 aynı 33 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve sayısal alanlı TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
-döngünün konumu ve kopyası ayrıdır. İç içe sayısal alanlar desteklenir. Yönetilen alanlı TYPE
-dizileri bu yolun kapsamı dışındadır. ELF64 programını elle bağlarken
+döngünün konumu ve kopyası ayrıdır. İç içe sayısal alanlar ve STRING alanları desteklenir. Kayıt içindeki
+diziler bu yolun kapsamı dışındadır. ELF64 programını elle bağlarken
 `linux/run_uxb.sh` içindeki UXB_ELF_EACH seçeneği ve C dosyaları gerekir.
 
 Üç test betiği de `tests/iterators/expected/array_parity.list` listesini
@@ -392,9 +392,22 @@ Yineleyici ömrünü izlemek için yalnızca test DLL'ini
 Windows yolunda da sınar. Her açılış ve kapanışta etkin tanıtıcı sayısını
 kontrol eder. Normal DLL izleme satırı yazmaz.
 
-`--iterator-lifetime` seçeneğiyle izlemeli Win64 çalışma zamanı yedi
+`--iterator-lifetime` seçeneğiyle izlemeli Win64 çalışma zamanı on bir
 örneği iki kod üreticisinde çalıştırır. dynamic_each_call_throw ve
 dynamic_each_finally_throw örneklerinde dış döngü ikinci elemana
 geçmeli ve her iç döngünün kaynağı bırakılmalıdır. dynamic_each_relay
 örneğinde yakalayıcı çağıran yordamda bulunur. Her süreç sonunda
 `remaining 0` beklenir.
+
+Kayıt dizilerindeki STRING alanları için derleyiciyle aynı sürümdeki
+çalışma zamanını kullanın. Win64 DLL'i, ARRAY tanımındaki hücre boyutunu
+izleyen isteğe bağlı metin konumlarını okur. Örneğin
+`ARRAY:ROW:24:8,16` iki metin alanını belirtir. Önceki DLL bu tanımı
+tanımaz. ELF64 için eski ara assembly dosyalarını yeniden üretin.
+`elf64_array_runtime.c` ile üreticinin kullandığı özel çağrı imzaları
+birlikte değişti. Eski bağımsız ELF dosyaları kendi çalışma zamanı
+kodlarını içerir.
+
+`managed_record_each` boş satırı da karşılaştırır.
+`static_managed_record` ve `dynamic_managed_record` metin kopyalarını,
+`managed_record_exit` ise EXIT FOR ve THROW sonrasında bağlanan değeri sınar.

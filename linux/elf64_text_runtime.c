@@ -38,11 +38,13 @@ Text *uxb_text_join(const Text *a, const Text *b) {
 Text *uxb_text_copy(const Text *src) { return uxb_text_join(src, NULL); }
 void *uxb_each_text_copy(const void *source) { return uxb_text_copy(source); }
 
-void uxb_text_store(Text **slot, Text *src, int transfer) {
+void uxb_text_store(void *slot, Text *src, int transfer) {
     /* Copy before release for s = s and aliased BYREF parameters. */
     Text *next = transfer ? src : uxb_text_copy(src);
-    free(*slot);
-    *slot = next;
+    Text *old;
+    memcpy(&old, slot, sizeof old);
+    free(old);
+    memcpy(slot, &next, sizeof next);
 }
 
 int uxb_text_compare(const Text *a, const Text *b) {

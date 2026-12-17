@@ -20,7 +20,7 @@ Private Function ElfResizeArray(ByRef ins As MIRIRInstruction, slots() As UxbElf
     If ElfBoundValue(ins.operands(2), "rdx", slots(), used, code) = 0 Then Return 0
     If slots(idx).recordId > 0 Then
         code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10) & "mov ecx, " & ElfNum(mode) & Chr(10)
-        code &= "mov r8, " & ElfNum(gTypeLayouts(slots(idx).recordId-1).sizeBytes) & Chr(10) & "call uxb_resize_record" & Chr(10)
+        code &= "mov r8, " & ElfNum(gTypeLayouts(slots(idx).recordId-1).sizeBytes) & Chr(10) & ElfTextOffsets(slots(idx).recordId, "r9") & "call uxb_resize_record" & Chr(10)
         Return 1
     End If
     code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10)
@@ -63,7 +63,10 @@ Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRIns
     For offset As Integer = 0 To 16 Step 8
         initCode &= "mov QWORD PTR [rax+" & ElfNum(offset) & "], 0" & nl
     Next
-    If elem = UXB_TID_STRING Then
+    If recordId > 0 Then
+        cleanup &= "lea rdi, [rbp-" & ElfNum(words*8) & "]" & nl & "mov rsi, " & ElfNum(stride) & nl
+        cleanup &= ElfTextOffsets(recordId, "rdx") & "call uxb_release_record" & nl
+    ElseIf elem = UXB_TID_STRING Then
         cleanup &= "lea rdi, [rbp-" & ElfNum(words*8) & "]" & nl & "call uxb_release_text_array" & nl
     Else
         cleanup &= "mov rdi, " & ElfMem(words-2) & nl & "call free@PLT" & nl

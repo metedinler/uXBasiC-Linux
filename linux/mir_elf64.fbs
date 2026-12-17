@@ -400,11 +400,19 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If UCase(ins->resultTypeSpelling) <> gTypeLayouts(ti).typeName Then Return 0
                 code &= "mov rdx, " & ElfDirect(slots(), lhs) & nl
                 Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
-                If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
+                If UXBRecordLeaves(ti, leaves(), leafCount, "", 0, 0, 1) = 0 Then Return 0
                 For fi As Integer = 0 To leafCount - 1
                     With leaves(fi)
                         Dim fld As Integer = ElfFind(slots(), used, ins->resultName & "." & .fieldName)
                         If fld = 0 OrElse slots(fld).carrier <> .carrier Then Return 0
+                        If .carrier = UXB_TID_STRING Then
+                            code &= "mov rdx, " & ElfDirect(slots(), lhs) & nl
+                            code &= "mov rsi, [rdx+" & ElfNum(.offsetBytes) & "]" & nl
+                            code &= ElfResolve(slots(), fld, "r10") & "lea rdi, " & ElfOperand(slots(), fld, "r10") & nl
+                            code &= "xor edx, edx" & nl & "call uxb_text_store" & nl
+                            code &= "mov rdx, " & ElfDirect(slots(), lhs) & nl
+                            Continue For
+                        End If
                         code &= ElfRecordRead(slots(fld).carrier, .offsetBytes)
                         code &= ElfResolve(slots(), fld, "r10") & ElfStoreBits(slots(), fld)
                     End With

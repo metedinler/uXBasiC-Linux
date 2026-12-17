@@ -45,7 +45,7 @@ End Function
 Private Function ElfRecordLayout(ByRef spelling As String) As Integer
     Dim ti As Integer = FindTypeLayoutIndex(spelling)
     Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
-    If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
+    If UXBRecordLeaves(ti, leaves(), leafCount, "", 0, 0, 1) = 0 Then Return 0
     Return ti + 1
 End Function
 
@@ -96,4 +96,21 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         slots(used).globalId = g+1
     Next
     Return 1
+End Function
+
+' Read-only byte offsets terminated by -1. A null table means no owners.
+Private Function ElfTextOffsets(ByVal layoutId As Integer, ByVal reg As String) As String
+    Dim nl As String = Chr(10), entries As String
+    If layoutId = -UXB_TID_STRING Then
+        entries = ".quad 0" & nl
+    ElseIf layoutId > 0 Then
+        Dim leaves() As UXBNumericLeaf, n As Integer = 0
+        If UXBRecordLeaves(layoutId-1, leaves(), n, "", 0, 0, 1) Then
+            For j As Integer = 0 To n-1
+                If leaves(j).carrier = UXB_TID_STRING Then entries &= ".quad " & ElfNum(leaves(j).offsetBytes) & nl
+            Next
+        End If
+    End If
+    If entries = "" Then Return "xor " & reg & ", " & reg & nl
+    Return ".pushsection .rodata" & nl & ".balign 8" & nl & "9:" & nl & entries & ".quad -1" & nl & ".popsection" & nl & "lea " & reg & ", [rip+9b]" & nl
 End Function
