@@ -25,6 +25,8 @@ check() {
     done
     echo "PASS $1"
 }
+check loop_modes_entry $'5\n5\n5\n6\n7' "$root/../tests/loop_modes/entry.uxb"
+check short_circuit $'0\n0\n1\n2\n3\n4' "$root/../tests/loop_modes/short_circuit.uxb"
 suite="$root/../tests/elf_text"
 for src in "$suite"/*.uxb; do
     name=$(basename "$src" .uxb)
