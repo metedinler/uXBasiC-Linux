@@ -14,6 +14,8 @@ suites = sys.argv[1:] or ["tests/array_params", "tests/array_bounds", "tests/ite
                            "tests/r2_option_result/istype_option_tmp.uxb",
                            "tests/r2_ptr_ref/ref_owner_copy.uxb",
                            "tests/r2_ptr_ref/ref_fresh.uxb",
+                           "tests/r2_ptr_ref/ref_two_bad.uxb",
+                           "tests/r2_ptr_ref/ref_other_live.uxb",
                            "tests/r2_ptr_ref/ref_stale_write.uxb",
                            "tests/r2_ptr_ref/ref_erase_bad.uxb",
                            "tests/r2_ptr_ref/ref_redim_bad.uxb",

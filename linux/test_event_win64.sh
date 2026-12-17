@@ -12,7 +12,7 @@ elif [[ ${2:-} == --iterator-bounds ]]; then
     cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds,inline_ref_multi_bounds})
 elif [[ ${2:-} == --ref-generation ]]; then
     modes=(mir)
-    cases=(r2_ptr_ref/ref_{fresh,owner_copy,managed_string_alias_copy,redim_bad,stale_write,erase_bad})
+    cases=(r2_ptr_ref/ref_{two_bad,other_live,fresh,owner_copy,managed_string_alias_copy,redim_bad,stale_write,erase_bad})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")
@@ -43,8 +43,8 @@ for fixture in "${cases[@]}"; do
             rc=0
             timeout 30 "${WINE:-wine}" "$work/$stem.exe" >"$stem.out" 2>&1 || rc=$?
             test "$rc" = 1
-            if [[ ${2:-} == --ref-generation && $name != ref_erase_bad ]]; then
-                grep -qi "stale REF" "$stem.out"
+            if [[ ${2:-} == --ref-generation ]]; then
+                grep -qi "invalid or expired REF generation" "$stem.out"
             else
                 grep -qi "index out of bounds" "$stem.out"
             fi

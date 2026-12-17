@@ -463,7 +463,7 @@ kapsamındadır.
 ### Adlandırılmış dizi başvuruları
 
 Depo kökünden `linux/test_ref_generation.sh` çalıştırın. AST, MIR, JS,
-WASM ve ELF64 için aynı altı örneği kullanır. Node, WABT ve yerel C
+WASM ve ELF64 için aynı sekiz örneği kullanır. Node, WABT ve yerel C
 araç zinciri gerekir. Windows MIR çıktısını Wine ile sınamak için
 `linux/test_event_win64.sh "$runtime" --ref-generation` çalıştırın.
 `runtime` dizininde uxb_runtime.dll ve libuxb_runtime.a bulunmalıdır.
