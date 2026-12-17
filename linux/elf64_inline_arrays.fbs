@@ -46,3 +46,33 @@ Private Function ElfInlineAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     If writing Then op.operands(2) = ins.operands(3)
     Return ElfArrayAccess(op, slots(), used, arr, idx, code)
 End Function
+
+' Direct field references have already been lowered to checked accesses on
+' the owner. Elide only a non-escaping declaration whose handle is unused.
+Private Function ElfDirectInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer, slots() As UxbElfSlot, ByVal used As Integer) As Integer
+    Dim initial As Integer = IIf(UXBMIRCanonicalId(m.instructions(pc)) = UXB_OPID_MIR_LOAD_CONST, 1, 0)
+    Dim refPc As Integer = pc + 2 * initial
+    If refPc+1 >= stopAt Then Return 0
+    Dim init As MIRIRInstruction Ptr = @m.instructions(pc+1)
+    Dim refNode As MIRIRInstruction Ptr = @m.instructions(refPc)
+    Dim bindingNode As MIRIRInstruction Ptr = @m.instructions(refPc+1)
+    If UXBMIRCanonicalId(*refNode) <> UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF OrElse refNode->operandCount <> 7 Then Return 0
+    If initial AndAlso (UXBMIRCanonicalId(*init) <> UXB_OPID_MIR_STORE_LOCAL OrElse init->operandCount <> 1) Then Return 0
+    If UXBMIRCanonicalId(*bindingNode) <> UXB_OPID_MIR_STORE_LOCAL OrElse bindingNode->operandCount <> 1 Then Return 0
+    If (initial AndAlso init->operands(0) <> m.instructions(pc).resultName) OrElse bindingNode->operands(0) <> refNode->resultName Then Return 0
+    Dim key As String = UCase(bindingNode->resultName)
+    If key = "" OrElse (initial AndAlso key <> UCase(init->resultName)) Then Return 0
+    Dim source As Integer = ElfFind(slots(), used, refNode->operands(0) & "." & refNode->operands(1))
+    If source = 0 OrElse slots(source).carrier <> UXB_TID_ARRAY Then Return 0
+    For j As Integer = refPc+2 To stopAt-1
+        With m.instructions(j)
+            If UCase(.resultName) = key Then
+                If UXBMIRCanonicalId(m.instructions(j-1)) <> UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF OrElse UXBMIRCanonicalId(m.instructions(j)) <> UXB_OPID_MIR_STORE_LOCAL Then Return 0
+            End If
+            For k As Integer = 0 To .operandCount-1
+                If UCase(.operands(k)) = key OrElse .operands(k) = refNode->resultName OrElse (initial AndAlso .operands(k) = init->operands(0)) Then Return 0
+            Next
+        End With
+    Next
+    Return 1
+End Function
