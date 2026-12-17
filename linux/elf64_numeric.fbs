@@ -53,14 +53,14 @@ Private Function ElfFloatCompare(ByVal opId As Integer, ByRef code As String) As
     Case UXB_OPID_MIR_NE: cc = "ne"
     Case Else: Return 0
     End Select
-    code &= "movq xmm0, rax" & nl & "movq xmm1, rcx" & nl & "ucomisd xmm0, xmm1" & nl
+    code &= "ucomisd xmm0, xmm1" & nl
     code &= "set" & cc & " al" & nl
     If opId = UXB_OPID_MIR_NE Then
         code &= "setp cl" & nl & "or al, cl" & nl
     Else
         code &= "setnp cl" & nl & "and al, cl" & nl
     End If
-    code &= "movzx eax, al" & nl
+    code &= "movzx eax, al" & nl & "neg rax" & nl
     Return 1
 End Function
 

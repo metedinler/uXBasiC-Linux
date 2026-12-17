@@ -464,6 +464,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If destType <> UXB_TID_I32 Then Return 0
                 code &= "mov rdx, " & ElfDirect(slots(), rhs) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
                 code &= "mov rax, [rdx+8]" & nl
+            ElseIf argc = 2 AndAlso rhs > 0 AndAlso (builtinId = UXB_OPID_CINT OrElse builtinId = UXB_OPID_CLNG) AndAlso ElfIsFloat(slots(rhs).carrier) = 0 Then
+                ' BOOL already contains BASIC true (-1) or false (0). Preserve integral
+                ' low bits without a lossy round trip through double.
+                If slots(rhs).carrier <> UXB_TID_BOOL AndAlso ElfArrayWidth(slots(rhs).carrier) = 0 Then Return 0
+                If destType <> UXB_TID_I32 AndAlso destType <> UXB_TID_I64 Then Return 0
+                code &= ElfLoadBits(slots(), rhs, "r11", "rax")
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso (builtinId = UXB_OPID_CSNG OrElse builtinId = UXB_OPID_CDBL) Then
                 If ElfIsFloat(destType) = 0 Then Return 0
                 code &= ElfLoadBits(slots(), rhs, "r11", "rax")
@@ -556,6 +562,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc <> 2 OrElse lhs = 0 OrElse rhs = 0 Then Return 0
             If slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_ARRAY Then Return 0
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & ElfLoadBits(slots(), rhs, "r11", "rcx")
+            If opId = UXB_OPID_MIR_POW AndAlso destType = UXB_TID_INFERRED_NUMERIC Then
+                ' Compound **= emits an inferred intermediate before the destination cast.
+                If ElfArrayWidth(slots(lhs).carrier) = 0 OrElse ElfArrayWidth(slots(rhs).carrier) = 0 Then Return 0
+                destType = IIf(ElfIsFloat(slots(lhs).carrier) OrElse ElfIsFloat(slots(rhs).carrier), UXB_TID_F64, UXB_TID_I64)
+            End If
             If opId = UXB_OPID_MIR_POW OrElse opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
             If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
@@ -578,7 +589,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             ElseIf ElfIsFloat(destType) Then
                 If ElfFloatArithmetic(opId, slots(lhs).carrier, slots(rhs).carrier, destType, code) = 0 Then Return 0
             ElseIf ElfIsFloat(slots(lhs).carrier) OrElse ElfIsFloat(slots(rhs).carrier) Then
-                If slots(lhs).carrier <> slots(rhs).carrier OrElse destType <> UXB_TID_BOOL Then Return 0
+                If destType <> UXB_TID_BOOL Then Return 0
+                If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
+                If ElfAsDouble(slots(rhs).carrier, "rcx", "xmm1", code) = 0 Then Return 0
                 If ElfFloatCompare(opId, code) = 0 Then Return 0
             ElseIf ElfBinary(opId, code) = 0 Then
                 Return 0
