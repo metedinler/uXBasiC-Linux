@@ -49,7 +49,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         With routines(count)
             .startIdx = i
             .arity = m.functions(count).paramCount
-            .carrier = UXBMIRTypeId(m.functions(count).returnType)
+            .carrier = ElfReferenceCarrier(model, UXBMIRTypeId(m.functions(count).returnType), m.functions(count).returnType)
             .key = UCase(Trim(m.functions(count).name))
             If count = 0 AndAlso (i <> 0 OrElse .key <> "MAIN" OrElse .arity <> 0) Then Return 0
             If .key = "" OrElse .key <> UCase(Trim(entry->resultName)) Then Return 0
@@ -130,7 +130,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         Dim i As Integer = routines(count).startIdx
         Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
         With routines(count)
-            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 AndAlso .carrier <> UXB_TID_F32 AndAlso .carrier <> UXB_TID_STRING Then Return 0
+            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso .carrier <> UXB_TID_PTR AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 AndAlso .carrier <> UXB_TID_F32 AndAlso .carrier <> UXB_TID_STRING Then Return 0
             If .arity > 0 Then
                 ReDim .location(1 To .arity)
                 ReDim .elementId(1 To .arity)
@@ -147,7 +147,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                 If .argType(j) = UXB_TID_ARRAY Then
                     Dim arrayType As String = Trim(model.functions(count).paramVarTypes(j-1))
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
-                    .elementId(j) = UXBMIRTypeId(Left(arrayType, Len(arrayType)-2))
+                    .elementId(j) = ElfArrayElement(model, Left(arrayType, Len(arrayType)-2))
                     If ElfElementWidth(.elementId(j)) = 0 Then Return 0
                 ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
                     Return 0
@@ -180,13 +180,14 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
     Return 1
 End Function
 
-Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String, ByRef why As String) As Integer
+Private Function ElfUserCall(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String, ByRef why As String) As Integer
     Dim key As String = UCase(Trim(ins.operands(0)))
     For j As Integer = 1 To m.functionCount-1
         If routines(j).key <> key Then Continue For
         If ins.operandCount <> routines(j).arity+1 Then Return 0
-        If ins.resultTypeId <> routines(j).carrier Then
-            If ins.resultName <> "" OrElse routines(j).carrier <> UXB_TID_VOID Then Return 0
+        If ElfReferenceCarrier(model, ins.resultTypeId, ins.resultTypeSpelling) <> routines(j).carrier Then
+            If ins.resultName <> "" Then Return 0
+            If routines(j).carrier <> UXB_TID_VOID AndAlso ins.resultTypeId <> UXB_TID_RUNTIME Then Return 0
         End If
         ' Round the entire outgoing area up, keeping padding above the last argument.
         Dim stackBytes As Integer = 0
@@ -240,6 +241,9 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
             End If
         Next
         code &= "call .Lfn" & ElfNum(j) & Chr(10)
+        If ins.resultName = "" AndAlso ins.resultTypeId = UXB_TID_RUNTIME AndAlso routines(j).carrier = UXB_TID_STRING Then
+            code &= "mov rdi, rax" & Chr(10) & "call free@PLT" & Chr(10)
+        End If
         If stackBytes Then code &= "add rsp, " & ElfNum(stackBytes) & Chr(10)
         Return 1
     Next

@@ -29,6 +29,7 @@ Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticT
     Dim invoke As MIRIRInstruction
     Dim nl As String = Chr(10), firstArg As Integer
     invoke.ReserveOperands(ins.operandCount)
+    invoke.operandCount = 2
     If UXBMIRCanonicalId(ins) = UXB_OPID_MIR_OBJECT_NEW Then
         If ins.operandCount < 2 OrElse ins.resultName = "" OrElse ElfFind(slots(), used, ins.resultName) Then Return 0
         Dim bytes As Integer = ValInt(ins.operands(1))
@@ -55,11 +56,24 @@ Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticT
         Select Case UCase(receiverName)
         Case "SUPER", "ME": receiverName = "THIS"
         End Select
-        Dim receiver As Integer = ElfFind(slots(), used, receiverName)
-        If receiver = 0 OrElse slots(receiver).carrier <> UXB_TID_PTR Then Return 0
-        code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl & "call uxb_object_check" & nl
         invoke.operands(0) = ins.operands(0)
-        invoke.operands(1) = receiverName
+        If receiverName = "" Then
+            If UXBMIRCanonicalId(ins) <> UXB_OPID_MIR_METHOD_CALL Then Return 0
+            ' Static methods have no hidden THIS parameter.
+            invoke.operandCount = 1
+        Else
+            Dim receiver As Integer = ElfFind(slots(), used, receiverName)
+            If receiver = 0 OrElse slots(receiver).carrier <> UXB_TID_PTR Then Return 0
+            ' Emit the diagnostic name as bytes so identifiers cannot change assembly syntax.
+            Dim methodName As String = UCase(ins.operands(2))
+            code &= ".pushsection .rodata" & nl & "5:" & nl
+            For charIdx As Integer = 0 To Len(methodName)-1
+                code &= ".byte " & ElfNum(methodName[charIdx]) & nl
+            Next
+            code &= ".byte 0" & nl & ".popsection" & nl & "lea rsi, [rip+5b]" & nl
+            code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl & "call uxb_object_method" & nl
+            invoke.operands(1) = receiverName
+        End If
         ' An implicitly typed METHOD call carries a runtime placeholder.
         ' Recover the concrete ABI from the indexed routine, never from its name.
         If destType = UXB_TID_RUNTIME Then
@@ -73,14 +87,13 @@ Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticT
         If destType <> UXB_TID_VOID Then invoke.resultName = ins.resultName
         firstArg = 4
     End If
-    invoke.operandCount = 2
     For j As Integer = firstArg To ins.operandCount-1
         invoke.operands(invoke.operandCount) = ins.operands(j)
         invoke.operandCount += 1
     Next
-    If UXBMIRCanonicalId(ins) <> UXB_OPID_MIR_VIRTUAL_CALL Then Return ElfUserCall(m, routines(), slots(), used, invoke, code, why)
+    If UXBMIRCanonicalId(ins) <> UXB_OPID_MIR_VIRTUAL_CALL Then Return ElfUserCall(model, m, routines(), slots(), used, invoke, code, why)
 
-    ' uxb_object_check returns the live receiver class in eax. Select before
+    ' uxb_object_method returns the live receiver class in eax. Select before
     ' loading arguments so register and stack arguments use the normal ABI.
     Dim slotId As Integer = ElfVirtualSlot(ins)
     Dim owner As Integer = ElfVirtualOwner(model, ins, slotId)
@@ -94,7 +107,7 @@ Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticT
         If destType = UXB_TID_VOID Then invoke.resultName = ""
         invoke.operands(0) = routines(target).key
         code &= "cmp eax, " & ElfNum(model.vtableEntryClassIndex(e)) & nl & "jne 1f" & nl
-        If ElfUserCall(m, routines(), slots(), used, invoke, code, why) = 0 Then Return 0
+        If ElfUserCall(model, m, routines(), slots(), used, invoke, code, why) = 0 Then Return 0
         code &= "jmp 2f" & nl & "1:" & nl
         matched = 1
     Next
@@ -102,7 +115,7 @@ Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticT
     Return matched
 End Function
 
-Private Function ElfObjectField(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal receiver As Integer, ByRef code As String) As Integer
+Private Function ElfObjectField(ByRef model As MIRModule, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal receiver As Integer, ByRef code As String) As Integer
     Dim loadField As Integer = UXBMIRCanonicalId(ins) = UXB_OPID_MIR_FIELD_LOAD
     If ins.operandCount <> IIf(loadField, 3, 4) Then Return 0
     If receiver = 0 AndAlso UCase(ins.operands(0)) = "ME" Then receiver = ElfFind(slots(), used, "THIS")
@@ -110,12 +123,18 @@ Private Function ElfObjectField(ByRef ins As MIRIRInstruction, slots() As UxbElf
     Dim lastArg As Integer = ins.operandCount - 1
     Dim fieldOffset As Integer = ValInt(ins.operands(lastArg))
     If fieldOffset < 8 OrElse ElfNum(fieldOffset) <> ins.operands(lastArg) Then Return 0
-    Dim tid As Integer = ins.resultTypeId, stride As Integer = ElfElementWidth(tid)
+    Dim tid As Integer = ElfReferenceCarrier(model, ins.resultTypeId, ins.resultTypeSpelling)
+    Dim stride As Integer = ElfElementWidth(tid)
+    Dim isReference As Integer = tid = UXB_TID_PTR AndAlso ins.resultTypeId = UXB_TID_NAMED
+    If tid = UXB_TID_NAMED Then Return 0
+    If isReference Then stride = 8
     If stride = 0 Then Return 0
     Dim nl As String = Chr(10)
     code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl
     code &= "mov esi, " & ElfNum(fieldOffset) & nl
-    If tid = UXB_TID_STRING Then
+    If isReference Then
+        code &= "call uxb_object_reference" & nl
+    ElseIf tid = UXB_TID_STRING Then
         code &= "call uxb_object_field" & nl
     Else
         code &= "mov edx, " & ElfNum(stride) & nl & "call uxb_object_number" & nl
@@ -138,7 +157,10 @@ Private Function ElfObjectField(ByRef ins As MIRIRInstruction, slots() As UxbElf
     If src = 0 Then Return 0
     Dim srcType As Integer = slots(src).carrier
     code &= "mov rdi, rax" & nl & ElfResolve(slots(), src, "r10")
-    If tid = UXB_TID_STRING Then
+    If isReference Then
+        If srcType <> UXB_TID_PTR Then Return 0
+        code &= "mov rax, " & ElfOperand(slots(), src, "r10") & nl & "mov [rdi], rax" & nl
+    ElseIf tid = UXB_TID_STRING Then
         If srcType <> UXB_TID_STRING Then Return 0
         code &= "mov rsi, " & ElfOperand(slots(), src, "r10") & nl & "xor edx, edx" & nl & "call uxb_text_store" & nl
     ElseIf ElfIsFloat(tid) Then

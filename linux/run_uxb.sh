@@ -20,10 +20,11 @@ if [[ ${1:-} != elf64 ]]; then
     exit
 fi
 mkdir -p "$out"
-exec 3>&2 2>>"$out/elf64.log"
-trap 'echo "ELF64 derlemesi başarısız. Günlük $out/elf64.log" >&3' ERR
+elfLog=${UXB_ELF64_LOG:-"$out/elf64.log"}
+exec 3>&2 2>>"$elfLog"
+trap 'echo "ELF64 derlemesi başarısız. Günlük $elfLog" >&3' ERR
 if [[ $# != 4 || $3 != -o || ! -f $2 || -z $4 || $2 -ef $4 || -d $4 ]]; then
-    echo "Kullanım: linux/run_uxb.sh elf64 program.uxb -o program" | tee -a "$out/elf64.log" >&3
+    echo "Kullanım: linux/run_uxb.sh elf64 program.uxb -o program" | tee -a "$elfLog" >&3
     exit 2
 fi
 src=$(realpath "$2")
@@ -34,7 +35,7 @@ trap 'rm -rf -- "$tmp"' EXIT
     cd "$tmp"
     UXB_LINUX_ASM_OUT="$tmp/main.s" launch mir "$src"
     test -s "$tmp/main.s"
-) >>"$out/elf64.log" 2>&1
+) >>"$elfLog" 2>&1
 libs=()
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
     libs=(-L"$out/lib" -luxcollections -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")

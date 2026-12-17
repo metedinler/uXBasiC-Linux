@@ -15,7 +15,11 @@ check() {
     timeout 8 "./$1" >result
     diff -u expected result
     for mode in AST MIR; do
-        "$root/run_uxb.sh" run "$src" --interpreter-backend "$mode" >raw
+        # Bound the number of diagnostic files held by this private test run.
+        local artifacts
+        artifacts=$(mktemp -d "$work/diagnostics.XXXXXXXX")
+        "$root/run_uxb.sh" run "$src" --interpreter-backend "$mode" --out-root "$artifacts" >raw
+        rm -rf -- "$artifacts"
         sed '/^INFO:/d; /^WARN:/d; s/\r$//' raw >result
         diff -u expected result
     done
@@ -33,17 +37,14 @@ for name in operations zero_values literal_bytes ownership fields; do
     check "native_$name" "$expected" "$suite/$name.uxb"
 done
 suite="$root/../tests/oop_parity"
-check ctor_this_me 7 "$suite/ctor_this_me.uxb"
-check f64_ctor_param $'1.5\n2.5\n7\n0.25' "$suite/f64_ctor_param.uxb"
-check f64_field_arith $'12\n14\n9\n1' "$suite/f64_field_arith.uxb"
-check delete_alias_double $'7\n9' "$suite/delete_alias_double.uxb"
-check field_compound_ops $'7\n7\n21\n20\n5\n3\n20\n21\n22' "$suite/field_compound_ops.uxb"
-for name in virtual_dispatch_new virtual_dispatch_assign virtual_sub_without_return \
-    virtual_sub_with_destructor constructor_inheritance_chain ctor_chain_derived_without_ctor \
-    ctor_this_virtual_direct field_inherit delete_real_type virtual_rebind \
-    inherited_method inherited_via_this this_direct_me_virtual param_receiver_virtual \
-    interface_dispatch interface_arg_ok interface_arg_derived virtual_stack interface_method_return_type; do
-    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+# Cases with .contains.txt expectations are diagnostic tests, not output fixtures.
+for src in "$suite"/*.uxb; do
+    name=$(basename "$src" .uxb)
+    if [[ ! -f "$suite/expected/$name.txt" ]]; then
+        test -f "$suite/expected/$name.contains.txt"
+        continue
+    fi
+    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$src"
 done
 check product 42
 check hello $'Merhaba\n3'
@@ -95,7 +96,9 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
-check_error null_virtual "invalid object reference" "" <"$root/../tests/oop_parity/neg_null_receiver_virtual.uxb"
+check_error neg_delete_field_alias_read "field access on a null object reference" "5" <"$root/../tests/oop_parity/neg_delete_field_alias_read.uxb"
+check_error neg_null_receiver_chain "method call on a null object reference: VALUE" "" <"$root/../tests/oop_parity/neg_null_receiver_chain.uxb"
+check_error null_virtual "method call on a null object reference: SPEAK" "" <"$root/../tests/oop_parity/neg_null_receiver_virtual.uxb"
 suite="$root/../tests/elf_text/negative"
 for name in chr_negative chr_over asc_empty mid_negative; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["error"])' "$suite/cases.json" "$name")

@@ -74,7 +74,7 @@ if ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 timeout 15 ./stale 
     exit 1
 fi
 test ! -s actual
-printf 'invalid object reference\n' >expected
+printf 'field access on a null object reference\n' >expected
 diff -u expected error
 for mode in AST MIR; do
     if "$uxb" run stale.uxb --interpreter-backend "$mode" >actual 2>&1; then

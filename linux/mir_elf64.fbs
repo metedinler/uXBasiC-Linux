@@ -5,6 +5,7 @@
 ' Non-escaping local slots live in one aligned main frame.
 Type UxbElfSlot
     elementId As Integer
+    nullLiteral As Integer
     staticText As Integer
     literalText As String
     key As String
@@ -137,8 +138,8 @@ Private Sub ElfEmitError(ByVal f As Integer, ByVal tag As String, ByVal msg As S
     Print #f, "call exit@PLT"
 End Sub
 
-#include once "elf64_storage.fbs"
 #include once "elf64_dispatch.fbs"
+#include once "elf64_storage.fbs"
 #include once "elf64_calls.fbs"
 #include once "elf64_numeric.fbs"
 #include once "elf64_objects.fbs"
@@ -252,7 +253,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             ' A local array has a type marker before its bounded declaration.
             If argc = 0 AndAlso destType = UXB_TID_ARRAY Then Continue For
             If argc = 5 OrElse argc = 6 Then
-                If ElfDeclareArray(*ins, slots(), used, frameWords, initCode, cleanup, code) = 0 Then Return 0
+                If ElfDeclareArray(model, *ins, slots(), used, frameWords, initCode, cleanup, code) = 0 Then Return 0
                 Continue For
             End If
             If argc <> 0 Then Return 0
@@ -310,7 +311,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             code &= "mov rdi, " & ElfOperand(slots(), lhs, "r10") & nl & "call uxb_object_delete" & nl
             Continue For
         Case UXB_OPID_MIR_FIELD_LOAD, UXB_OPID_MIR_FIELD_STORE
-            If ElfObjectField(*ins, slots(), used, lhs, code) = 0 Then Return 0
+            If ElfObjectField(model, *ins, slots(), used, lhs, code) = 0 Then Return 0
             If opId = UXB_OPID_MIR_FIELD_STORE Then Continue For
         Case UXB_OPID_MIR_CALL
             Dim service As Integer = UXBMIRSlotService(ins->operands(0))
@@ -335,7 +336,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                     code &= "call uxb_print_float" & nl
                     Continue For
                 End If
-                If slots(rhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
+                If slots(rhs).carrier = UXB_TID_ARRAY OrElse (slots(rhs).carrier = UXB_TID_PTR AndAlso slots(rhs).nullLiteral = 0) Then Return 0
                 If slots(rhs).carrier = UXB_TID_STRING AndAlso (slots(rhs).staticText = 0 OrElse InStr(slots(rhs).literalText, Chr(0)) > 0) Then
                     code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & "call uxb_text_print" & nl
                     Continue For
@@ -346,6 +347,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If slots(rhs).carrier = UXB_TID_STRING Then code &= "add rsi, 8" & nl
                 code &= "xor eax, eax" & nl & "call printf@PLT" & nl
                 Continue For
+            ElseIf builtinId = UXB_OPID_STR AndAlso argc = 2 AndAlso rhs > 0 AndAlso slots(rhs).carrier = UXB_TID_STRING AndAlso destType = UXB_TID_STRING Then
+                ' MAGIC TOSTRING already produced text. The outer STR owns a copy.
+                code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & "call uxb_text_copy" & nl
             ElseIf argc >= 2 AndAlso ElfIsTextService(builtinId, rhs, slots()) Then
                 If ElfTextService(builtinId, *ins, slots(), used, rhs, i, ro, code) = 0 Then Return 0
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso slots(rhs).carrier = UXB_TID_ARRAY AndAlso builtinId = UXB_OPID_LEN Then
@@ -364,7 +368,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If ElfCollectionCall(slots(), used, *ins, code) = 0 Then Return 0
                 If destType = UXB_TID_VOID Then Continue For
             Else
-                If ElfUserCall(m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
+                If ElfUserCall(model, m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
                 If destType = UXB_TID_STRING AndAlso ins->resultName = "" Then code &= "mov rdi, rax" & nl & "call free@PLT" & nl
                 If destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
                 If destType = UXB_TID_F32 Then code &= "cvtss2sd xmm0, xmm0" & nl
@@ -401,7 +405,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & ElfLoadBits(slots(), rhs, "r11", "rcx")
             If opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
-            If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
+            If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
+                If slots(lhs).carrier <> UXB_TID_PTR OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0
+                If destType <> UXB_TID_BOOL OrElse (opId <> UXB_OPID_MIR_EQ AndAlso opId <> UXB_OPID_MIR_NE) Then Return 0
+            End If
             If slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then
                 If slots(lhs).carrier <> UXB_TID_STRING OrElse slots(rhs).carrier <> UXB_TID_STRING Then Return 0
                 code &= "mov rdi, rax" & nl & "mov rsi, rcx" & nl
@@ -455,6 +462,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If
+        If destType = UXB_TID_PTR Then slots(slot).nullLiteral = (opId = UXB_OPID_MIR_LOAD_CONST AndAlso ins->operands(0) = "0")
         If opId = UXB_OPID_MIR_LOAD_CONST AndAlso destType = UXB_TID_STRING Then
             Dim quoted As String = ins->operands(0)
             slots(slot).literalText = Mid(quoted, 2, Len(quoted)-2)

@@ -48,9 +48,14 @@ Private Function ElfArrayWidth(ByVal id As Integer) As Integer
     Return 0
 End Function
 
-' String slots contain owning pointers, never arithmetic operands.
+' Keep borrowed object handles distinct from owning STRING values and raw PTR.
+Private Function ElfArrayElement(ByRef model As MIRModule, ByVal spelling As String) As Integer
+    Dim tid As Integer = UXBMIRTypeId(spelling)
+    If tid = UXB_TID_NAMED AndAlso ElfReferenceCarrier(model, tid, spelling) <> UXB_TID_PTR Then Return UXB_TID_INVALID
+    Return tid
+End Function
 Private Function ElfElementWidth(ByVal id As Integer) As Integer
-    If id = UXB_TID_STRING Then Return 8
+    If id = UXB_TID_STRING OrElse id = UXB_TID_NAMED Then Return 8
     Return ElfArrayWidth(id)
 End Function
 
@@ -58,8 +63,9 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
     For g As Integer = 0 To model.globalVarCount-1
         Dim key As String = UCase(Trim(model.globalVars(g)))
         Dim elementId As Integer = 0
-        Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
+        Dim carrier As Integer = ElfReferenceCarrier(model, UXBMIRTypeId(model.globalVarTypes(g)), model.globalVarTypes(g))
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
+            carrier = ElfArrayElement(model, model.globalVarTypes(g))
             If ElfElementWidth(carrier) = 0 Then Return 0
             elementId = carrier
             carrier = UXB_TID_ARRAY

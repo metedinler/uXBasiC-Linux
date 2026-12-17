@@ -307,3 +307,29 @@ yeniden üretin.
 
 `linux/tests/check_text.sh` bellek denetimli kopya ve silme
 örneklerini ve silinmiş nesneye erişim hatasını sınar.
+
+### Nesne başvuruları ve testler
+
+Sınıf veya arayüz türündeki alanlar ve tek boyutlu dizi elemanları
+nesnenin kimliğini tutar. Başvuruyu kopyalamak veya değiştirmek nesneyi
+silmez. DELETE seçili alanı ya da elemanı boşaltır. Aynı nesneye kalan
+başvurudan alan okumak hata verir. Yeniden DELETE yıkıcıyı tekrarlamaz.
+Yıkıcı başka bir nesneyi silebilir. Bir yıkıcı çalışırken kendi nesnesini
+yeniden silmeye çalışırsa ikinci silme etkisizdir.
+
+`linux/test_elf64.sh`, `tests/oop_parity` içinde tam çıktı beklentisi
+bulunan örnekleri AST, MIR ve ELF64 ile çalıştırır. Testi dosya adındaki
+`neg_` önekine göre sınıflandırmaz. Örneğin `neg_delete_array_element`
+boş bir elemanı siler ve çıktı üretmeden başarıyla sonlanır. Ayrı tanı
+beklentilerinden seçilen örneklerde çıkış kodu ve hata metni de sınanır.
+
+Olumsuz örneklerin tamamı için depo kökünden
+`python3 linux/tests/check_oop_errors.py` çalıştırın. Her örneğin derleme
+günlüğü ayrı bir geçici dizinde tutulur. Test, derleme veya yürütme
+sırasında çıkış kodu 1 ve beklenen hata metnini arar. Tanı seçiminde
+önce ELF64, sonra x64 ve MIR kayıtları kullanılır. Derleme günlüğü için
+`UXB_ELF64_LOG` ayarlanmazsa varsayılan dosya `linux/out/elf64.log` olur.
+
+Nesne alanlarının tür etiketleri ve yöntem hataları için kullanılan
+çalışma zamanı değişti. ELF64 kaynaklarını ve çalışma zamanını aynı
+sürümden kullanın.

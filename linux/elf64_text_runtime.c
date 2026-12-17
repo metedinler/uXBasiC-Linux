@@ -156,10 +156,10 @@ Text *uxb_text_integer(uint64_t value, int is_unsigned) {
 
 /* Opaque handles prevent a stale alias from addressing a reused allocation.
    Multiple narrow numeric fields can share one aligned word. */
-enum FieldKind { UNUSED_FIELD, NUMBER_FIELD, TEXT_FIELD };
+enum FieldKind { UNUSED_FIELD, NUMBER_FIELD, TEXT_FIELD, REFERENCE_FIELD };
 typedef struct {
     enum FieldKind kind;
-    union { Text *text; unsigned char bytes[8]; };
+    union { uint64_t reference; Text *text; unsigned char bytes[8]; };
 } FieldWord;
 typedef struct Object {
     struct Object *next;
@@ -204,13 +204,23 @@ uint32_t uxb_object_check(uint64_t handle) {
     return (*lookup_object(handle))->class_id;
 }
 
+uint32_t uxb_object_method(uint64_t handle, const char *method) {
+    Object *obj = *find_object(handle);
+    if (!obj) {
+        fprintf(stderr, "method call on a null object reference: %s\n", method);
+        exit(1);
+    }
+    return obj->class_id;
+}
+
 void uxb_object_bad_target(void) {
     fail("invalid virtual method target");
 }
 
 static FieldWord *object_word(uint64_t handle, uint32_t offset, uint32_t width,
                               enum FieldKind kind) {
-    Object *obj = *lookup_object(handle);
+    Object *obj = *find_object(handle);
+    if (!obj) fail("field access on a null object reference");
     if ((width != 1 && width != 2 && width != 4 && width != 8) ||
         offset < 8 || offset % width || offset > obj->size - width)
         fail("invalid object field offset");
@@ -222,6 +232,12 @@ static FieldWord *object_word(uint64_t handle, uint32_t offset, uint32_t width,
 
 Text **uxb_object_field(uint64_t handle, uint32_t offset) {
     return &object_word(handle, offset, 8, TEXT_FIELD)->text;
+}
+
+/* A field holds a handle, not an owning pointer. Only DELETE runs a
+   destructor, and clearing this field must not clear aliases. */
+uint64_t *uxb_object_reference(uint64_t handle, uint32_t offset) {
+    return &object_word(handle, offset, 8, REFERENCE_FIELD)->reference;
 }
 
 void *uxb_object_number(uint64_t handle, uint32_t offset, uint32_t width) {
