@@ -90,7 +90,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         Dim i As Integer = routines(count).startIdx
         Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
         With routines(count)
-            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 Then Return 0
+            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 Then Return 0
             If .arity > 0 Then
                 ReDim .elementId(1 To .arity)
                 ReDim .argType(1 To .arity)
@@ -106,7 +106,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
                     .elementId(j) = UXBMIRTypeId(Left(arrayType, Len(arrayType)-2))
                     If ElfArrayWidth(.elementId(j)) = 0 Then Return 0
-                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
+                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL OrElse .argType(j) = UXB_TID_F32 Then
                     Return 0
                 End If
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
@@ -159,7 +159,7 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
                 End If
                 Continue For
             End If
-            If slots(slot).carrier = UXB_TID_F64 Then Return 0
+            If slots(slot).carrier = UXB_TID_F64 OrElse slots(slot).carrier = UXB_TID_F32 Then Return 0
             Dim reg As String = ElfArgRegister(argPosition)
             If argPosition > ELF_REGISTER_ARGS Then reg = "r11"
             If routines(j).indirect(argPosition) Then

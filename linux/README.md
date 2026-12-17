@@ -213,7 +213,7 @@ karşılaştırılır.
 
 Üretici MAIN ve EVENT girişlerinden doğrudan çağrılan yordamları izler.
 Kullanılmayan bir bildirimde dizi parametresi bulunması artık bu programın
-derlenmesini engellemez. Tek boyutlu I8, U8, I16, U16, I32, U32, I64 ve U64 dizileri aynı türdeki dizi parametrelerine adresle
+derlenmesini engellemez. Tek boyutlu I8, U8, I16, U16, I32, U32, I64, U64, F32 ve F64 dizileri aynı türdeki dizi parametrelerine adresle
 aktarılır. LEN eleman sayısını döndürür. LBOUND ve UBOUND geçerli sınırları
 okur. DIM a(), değişken sınırlar ve REDIM desteklenir. REDIM PRESERVE
 eski ve yeni indis aralıklarının kesişimini korur. Yeni elemanlar sıfırdır.
@@ -227,8 +227,16 @@ olmalıdır. REDIM sırasında eski ve yeni veriye birlikte yer gerekir.
 
 CLNG ve FIX için MIR yordamları tek F64 parametreyi XMM0 ile alır. CLNG en
 yakına yuvarlar ve eşit uzaklıkta çift tamsayıyı seçer. FIX sıfıra doğru
-keser. Yakalanmayan hata kodu stderr üzerinden bildirilir. Bu kapsam genel
-F64 aritmetiğini veya doğrudan F64 yazdırmayı içermez.
+keser. Yakalanmayan hata kodu stderr üzerinden bildirilir.
+
+F32 ve F64 için toplama, çıkarma, çarpma, bölme, işaret değiştirme, CSNG,
+CDBL ve doğrudan PRINT desteklenir. F32 sonuçları tek duyarlığa yuvarlanır.
+F64 yordam dönüşü XMM0 ile aktarılır. PRINT, F32 için 7 ve F64 için 16
+anlamlı basamak kullanır. linux/run_uxb.sh gerektiğinde elf64_float_runtime.c
+dosyasını bağlar. STR dönüşümü, F32 skaler yordam parametreleri ve birden
+fazla skaler kayan nokta parametresi henüz desteklenmez.
+
+`python3 linux/tests/check_float.py` dört işlem için 420 sonucu karşılaştırır.
 
 `elf64_ffi.fbs` sadece tanımlı 28 uxcollections C imzasını kabul eder.
 Kütüphane adı, sembol, CDECL, dönüş ve parametre türleri denetlenir.

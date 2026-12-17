@@ -88,7 +88,7 @@ REDIM a(2 TO n) AS I32
 PRINT 1
 UXB
 suite="$root/../tests/array_params"
-for name in read_write_sum lower_bound forward_nested local_array_arg shadow_global stack_argument; do
+for name in element_types float_param_contexts read_write_sum lower_bound forward_nested local_array_arg shadow_global stack_argument; do
     check "$name" "$(tr -d "\r" <"$suite/expected/$name.txt")" "$suite/$name.uxb"
 done
 check seventh "$(printf "21\n0")" "$root/../tests/elf_arrays/seventh.uxb"
@@ -107,6 +107,8 @@ echo "PASS invalid_ffi"
 suite="$root/../tests/elf_numeric"
 expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["unsigned_ops"]["output"])' "$suite/cases.json")
 check unsigned_ops "$expected" "$suite/unsigned_ops.uxb"
+expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["floats"]["output"])' "$suite/cases.json")
+check floats "$expected" "$suite/floats.uxb"
 check_error unsigned_divzero 'division by zero' '' <<'UXB'
 DIM a AS U64 = 18446744073709551615
 DIM b AS U64 = 0
@@ -134,7 +136,9 @@ a = a SHL 63
 PRINT a MOD b
 PRINT a \ b
 UXB
-printf 'PRINT 3.5\n' > unsupported.uxb
+printf 'PRINT 3.5\n' > float_literal.uxb
+check float_literal 3.5 "$work/float_literal.uxb"
+printf 'PRINT STR(3.5)\n' > unsupported.uxb
 if "$root/run_uxb.sh" elf64 unsupported.uxb -o unsupported; then exit 1; fi
 test ! -e unsupported
 echo "PASS unsupported"

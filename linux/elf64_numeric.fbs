@@ -41,3 +41,34 @@ Private Function ElfFloatCompare(ByVal opId As Integer, ByRef code As String) As
     code &= "movzx eax, al" & nl
     Return 1
 End Function
+
+' Floating slots use double bits. Round F32 at each result boundary.
+Private Function ElfIsFloat(ByVal id As Integer) As Integer
+    Return id = UXB_TID_F64 OrElse id = UXB_TID_F32
+End Function
+
+Private Function ElfAsDouble(ByVal id As Integer, ByVal reg As String, ByVal xmm As String, ByRef code As String) As Integer
+    If ElfIsFloat(id) Then
+        code &= "movq " & xmm & ", " & reg & Chr(10)
+    ElseIf ElfArrayWidth(id) AndAlso id <> UXB_TID_U64 Then
+        code &= "cvtsi2sd " & xmm & ", " & reg & Chr(10)
+    Else
+        Return 0
+    End If
+    Return 1
+End Function
+
+Private Function ElfFloatArithmetic(ByVal opId As Integer, ByVal a As Integer, ByVal b As Integer, ByVal dest As Integer, ByRef code As String) As Integer
+    If ElfIsFloat(dest) = 0 Then Return 0
+    If ElfAsDouble(a, "rax", "xmm0", code) = 0 OrElse ElfAsDouble(b, "rcx", "xmm1", code) = 0 Then Return 0
+    Dim mnemonic As String
+    Select Case As Const opId
+    Case UXB_OPID_MIR_FADD: mnemonic = "addsd"
+    Case UXB_OPID_MIR_FSUB: mnemonic = "subsd"
+    Case UXB_OPID_MIR_FMUL: mnemonic = "mulsd"
+    Case UXB_OPID_MIR_FDIV: mnemonic = "divsd"
+    Case Else: Return 0
+    End Select
+    code &= mnemonic & " xmm0, xmm1" & Chr(10) & "movq rax, xmm0" & Chr(10)
+    Return 1
+End Function
