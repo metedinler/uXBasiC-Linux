@@ -20,6 +20,25 @@ for src in "$suite"/*.uxb; do
     diff -u expected actual
     echo "PASS sanitized $name"
 done
+cat >binary.uxb <<'UXB'
+DIM msg AS STRING = "A" + CHR(0) + "B"
+PRINT msg
+UXB
+printf 'A\0B\n' >expected
+CC="$work/sanitize" "$uxb" elf64 binary.uxb -o binary
+timeout 15 ./binary >actual
+cmp expected actual
+echo "PASS PRINT 41 00 42 0a"
+CC="$work/sanitize" "$uxb" elf64 "$root/tests/native_nul/print_bytes.uxb" -o print_bytes
+python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["print_bytes"]["output"])' "$root/tests/native_nul/cases.json" >expected
+timeout 15 ./print_bytes >actual
+cmp expected actual
+echo "PASS native_nul/print_bytes"
+CC="$work/sanitize" "$uxb" elf64 "$root/linux/tests/text_stress.uxb" -o stress
+printf '2049\n2050\n90\n0\n' >expected
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 timeout 20 ./stress >actual
+cmp expected actual
+echo "PASS 2048 BYREF calls with embedded NUL bytes"
 cat >dll_only.uxb <<'UXB'
 PRINT CALL(DLL, "ucrtbase.dll", "strlen", U64, "STRPTR", "uXBasic")
 UXB

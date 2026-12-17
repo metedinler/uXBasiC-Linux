@@ -111,10 +111,18 @@ parametresi çağrı başında kopyalanır. BYREF parametresi çağıranın meti
 yuvasına erişir. Dönüş değeri bağımsız bir kopyadır. Yerel kopyalar ve
 geçici değerler yordam çıkışında serbest bırakılır.
 linux/run_uxb.sh gerektiğinde elf64_text_runtime.c dosyasını bağlar.
-Bu sürümde STRING verisi sıfır baytıyla sonlanır. İçinde sıfır baytı
-olan metinler ve STRING dizileri bu ELF64 kapsamının dışındadır.
+Skaler metinler sekiz baytlık uzunluk alanından sonra gelen baytlardan
+oluşur. Gömülü sıfırlar uzunluğu değiştirmez. Bu iç gösterim C char*
+ile doğrudan uyumlu değildir. Eski assembly çıktısını yeni çalışma
+zamanıyla bağlamadan önce kaynaktan yeniden üretin.
+CHR 0–255 aralığından tek bayt oluşturur. ASC ilk baytı okur ve boş
+metni reddeder. LEFT, RIGHT ve MID bayt sayar. MID başlangıcı 1'dir.
+STRING ve SPACE en çok 65535 bayt üretir. UCASE ve LCASE ASCII harflerini
+dönüştürür. TRIM, LTRIM ve RTRIM yalnız 32 kodlu boşlukları kırpar.
+STRING dizileri bu ELF64 kapsamının dışındadır.
 linux/tests/check_text.sh GCC AddressSanitizer ve UndefinedBehaviorSanitizer
-ile sekiz örneği çalıştırır ve web hedeflerinin yerel çağrı tanılarını sınar.
+ile skaler örnekleri çalıştırır, PRINT çıktısını bayt bayt karşılaştırır
+ve web hedeflerinin yerel çağrı tanılarını sınar.
 
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
 `byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı

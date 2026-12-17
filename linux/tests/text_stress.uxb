@@ -1,0 +1,14 @@
+FUNCTION AppendZero(BYREF t AS STRING) AS STRING
+    t = t + CHR(0)
+    RETURN t + "Z"
+END FUNCTION
+DIM i AS I32
+DIM s AS STRING = "S"
+DIM last AS STRING
+FOR i = 1 TO 2048
+    last = AppendZero(s)
+NEXT
+PRINT LEN(s)
+PRINT LEN(last)
+PRINT ASC(RIGHT(last,1))
+PRINT ASC(MID(last,1000,1))

@@ -27,6 +27,11 @@ for src in "$suite"/*.uxb; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "$name" "$expected" "$src"
 done
+suite="$root/../tests/native_nul"
+for name in operations zero_values literal_bytes; do
+    expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
+    check "native_$name" "$expected" "$suite/$name.uxb"
+done
 check product 42
 check hello $'Merhaba\n3'
 check loop $'0\n1\n2'
@@ -77,6 +82,12 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+suite="$root/../tests/elf_text/negative"
+for name in chr_negative chr_over asc_empty mid_negative; do
+    expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["error"])' "$suite/cases.json" "$name")
+    if [[ $name == mid_negative ]]; then expected="uncaught THROW/ASSERT $expected"; fi
+    check_error "$name" "$expected" "" <"$suite/$name.uxb"
+done
 check literal_integer_ranges "$(printf "%s\n" -128 127 255 -32768 32767 65535 -2147483648 4294967295 -9223372036854775808 9223372036854775807 18446744073709551615 -127 254 -1)" "$root/../tests/compiler_consolidation/literal_integer_ranges.uxb"
 check len_array 3 "$root/../tests/r2_len_array/len_array.uxb"
 check len_array_multidim 6 "$root/../tests/r2_len_array/len_array_multidim.uxb"
