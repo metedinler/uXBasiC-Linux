@@ -87,6 +87,19 @@ DIM n AS I32 = 1
 REDIM a(2 TO n) AS I32
 PRINT 1
 UXB
+suite="$root/../tests/byref_elements"
+for name in once single forward_array local_array index_snapshot resize_snapshot; do
+    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+done
+check_error stale_index 'array index out of bounds' '' <<'UXB'
+DIM a(3) AS I32
+SUB Shrink(BYREF x AS I32)
+    REDIM PRESERVE a(0 TO 1) AS I32
+    x = 9
+END SUB
+Shrink(a(2))
+PRINT 1
+UXB
 suite="$root/../tests/array_params"
 for name in element_types float_param_contexts read_write_sum lower_bound forward_nested local_array_arg shadow_global stack_argument; do
     check "$name" "$(tr -d "\r" <"$suite/expected/$name.txt")" "$suite/$name.uxb"

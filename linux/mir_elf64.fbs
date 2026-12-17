@@ -384,7 +384,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             slot = used
             slots(slot).key = UCase(Trim(ins->resultName))
             slots(slot).carrier = destType
-            If opId = UXB_OPID_MIR_LOCAL_DECL Then slots(slot).addressable = 1
+            If opId = UXB_OPID_MIR_LOCAL_DECL OrElse opId = UXB_OPID_MIR_ARRAY_LOAD Then slots(slot).addressable = 1
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If

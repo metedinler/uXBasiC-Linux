@@ -108,7 +108,11 @@ aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir. Metin sahipli
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
 `byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı
 adresi paylaşmasını denetler. ELF üreticisi BYREF için aynı türde bir
-değişken bekler. Sayı sabitleri ve hesaplanmış geçici değerler bu hedefte
+değişken veya desteklenen tek boyutlu sayısal dizinin bir elemanını bekler.
+Dizi elemanının değeri çağrıdan önce kopyalanır. Yordam döndüğünde
+kaydedilen indis güncel dizi sınırlarıyla denetlenir ve sonuç o elemana
+yazılır. Dizi küçüldüyse ve indis artık geçersizse program hata verir.
+Sayı sabitleri ve hesaplanmış geçici değerler bu hedefte
 reddedilir. Ortak semantik denetim aynı ad ve
 argüman sayısındaki tüm adayların BYREF gerektirdiği konumlarda sayısal,
 metinsel ve mantıksal sabitler ile tekli ve ikili ifadeleri reddeder.
