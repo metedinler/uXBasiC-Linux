@@ -85,6 +85,17 @@ Private Function ElfBinary(ByVal opId As Integer, ByRef code As String) As Integ
     Case UXB_OPID_MIR_XOR, UXB_OPID_MIR_BXOR: code &= "xor rax, rcx" & nl
     Case UXB_OPID_MIR_SHL: code &= "shl rax, cl" & nl
     Case UXB_OPID_MIR_SHR: code &= "sar rax, cl" & nl
+    Case UXB_OPID_MIR_USHR: code &= "shr rax, cl" & nl
+    Case UXB_OPID_MIR_ULT: cc = "b"
+    Case UXB_OPID_MIR_ULE: cc = "be"
+    Case UXB_OPID_MIR_UGT: cc = "a"
+    Case UXB_OPID_MIR_UGE: cc = "ae"
+    Case UXB_OPID_MIR_UIDIV, UXB_OPID_MIR_UMOD
+        ' The dividend is the unsigned 64-bit value in RAX, zero-extended to RDX:RAX.
+        code &= "test rcx, rcx" & nl
+        code &= IIf(opId = UXB_OPID_MIR_UIDIV, "jz .Ldivzero", "jz .Lmodzero") & nl
+        code &= "xor edx, edx" & nl & "div rcx" & nl
+        If opId = UXB_OPID_MIR_UMOD Then code &= "mov rax, rdx" & nl
     Case UXB_OPID_MIR_IDIV, UXB_OPID_MIR_MOD
         ' x86 idiv traps on zero and INT64_MIN / -1. The latter has remainder zero.
         code &= "test rcx, rcx" & nl
@@ -311,9 +322,8 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_ARRAY Then Return 0
             If slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then Return 0
             code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl & "mov rcx, " & ElfOperand(slots(), rhs, "r11") & nl
-            If opId = UXB_OPID_MIR_IDIV Then usesDivision = 1
-            If opId = UXB_OPID_MIR_MOD Then usesModulo = 1
-            If slots(lhs).carrier = UXB_TID_U64 OrElse slots(rhs).carrier = UXB_TID_U64 Then Return 0
+            If opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
+            If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
             If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
             If slots(lhs).carrier = UXB_TID_F64 OrElse slots(rhs).carrier = UXB_TID_F64 Then
                 If slots(lhs).carrier <> slots(rhs).carrier OrElse destType <> UXB_TID_BOOL Then Return 0

@@ -104,6 +104,19 @@ UXB
 if "$root/run_uxb.sh" elf64 invalid_ffi.uxb -o invalid_ffi; then exit 1; fi
 test ! -e invalid_ffi
 echo "PASS invalid_ffi"
+suite="$root/../tests/elf_numeric"
+expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["unsigned_ops"]["output"])' "$suite/cases.json")
+check unsigned_ops "$expected" "$suite/unsigned_ops.uxb"
+check_error unsigned_divzero 'division by zero' '' <<'UXB'
+DIM a AS U64 = 18446744073709551615
+DIM b AS U64 = 0
+PRINT a \ b
+UXB
+check_error unsigned_modzero 'modulo by zero' '' <<'UXB'
+DIM a AS U64 = 18446744073709551615
+DIM b AS U64 = 0
+PRINT a MOD b
+UXB
 check_error divzero 'division by zero' '' <<'UXB'
 DIM n AS I64 = 7
 DIM d AS I64 = 0

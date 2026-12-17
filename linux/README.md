@@ -236,3 +236,10 @@ Kütüphane adı, sembol, CDECL, dönüş ve parametre türleri denetlenir.
 işlemlerini doğrular. Çalıştırılabilir dosya taşındığında yanında `lib`
 dizininde `libuxcollections.so` bulunmalıdır. Sistemde GLib 2 gerekir.
 Derleyici ortamındaki linux/out/lib de arama yoluna eklenir.
+
+### İşaretsiz 64 bit işlemler
+
+`python3 linux/tests/check_u64.py` bir uXBasic programı üretir, ELF64 olarak
+derler ve 688 sonucu Python ile karşılaştırır. Buna ek olarak
+`linux/test_elf64.sh` işaretsiz sağa kaydırmayı, bit işlemlerini ve sıfır
+bölende hata metni ile çıkış kodunu denetler.
