@@ -358,12 +358,12 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. 49 programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 51 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı 49 örneği ve sınır dışı alan erişimini
+ELF64 aynı 51 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve sayısal alanlı TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
@@ -432,3 +432,8 @@ record_array_grid ve record_array_cube çok boyutlu sayısal alanlara
 rows(i).cells(j,k) biçiminde erişir. record_grid_bounds bir eksendeki
 hatalı indisin geçerli bir düz konuma denk gelmesini sınar. Son eksenin
 alt sınırı 3 olduğunda cells(0,2) önceki satırın sonuna erişemez.
+
+inline_grid tek kayıt üzerinde, record_grid_each ise FOR EACH ile
+alınan kopyada iki boyutlu hücreleri okur ve yazar. Boş bir sonraki
+kayıt, önceki turda değiştirilen hücreyi devralmamalıdır.
+inline_grid_bounds geçersiz bir sütun indisini denetler.

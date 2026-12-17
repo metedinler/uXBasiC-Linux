@@ -19,7 +19,7 @@ for name in (suite / 'expected' / 'array_parity.list').read_text().split():
     cases[name] = dict(engines=['AST', 'MIR', 'JS', 'WASM'], output=expected.rstrip('\r\n'))
     if "\n\n" in expected:
         cases[name]["raw_stdout"] = expected
-for name in ("record_array_bounds", "record_grid_bounds"):
+for name in ("record_array_bounds", "record_grid_bounds", "inline_grid_bounds"):
     source = suite / (name + ".uxb")
     (work / source.name).write_bytes(source.read_bytes())
     cases[name] = dict(engines=["AST", "MIR", "JS", "WASM"], error="index out of bounds")

@@ -7,7 +7,7 @@ Private Function ElfInlineDecl(ByRef model As MIRModule, ByRef holder As MIRIRIn
     For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
         With gTypeLayoutFields(fi)
             If .isArray = 0 Then Continue For
-            If .dimCount <> 1 OrElse .firstDim < 0 OrElse .firstDim >= gTypeLayoutDimCount Then Return -1
+            If .dimCount < 1 OrElse .firstDim < 0 OrElse .firstDim >= gTypeLayoutDimCount Then Return -1
             Dim elem As Integer = ElfArrayElement(model, .elemTypeName)
             If ElfArrayWidth(elem) = 0 AndAlso elem <> UXB_TID_STRING Then Return -1
             Dim decl As MIRIRInstruction
@@ -15,6 +15,12 @@ Private Function ElfInlineDecl(ByRef model As MIRModule, ByRef holder As MIRIRIn
             decl.operands(0) = holder.resultName & "." & .fieldName
             decl.operands(1) = ElfNum(gTypeLayoutDims(.firstDim).lowerBound)
             decl.operands(2) = ElfNum(gTypeLayoutDims(.firstDim).upperBound)
+            If .dimCount > 1 Then
+                Dim cells As Integer
+                If UXBFieldBaseIndices(fi, cells) = "" Then Return -1
+                decl.operands(1) = "0"
+                decl.operands(2) = ElfNum(cells-1)
+            End If
             decl.operands(3) = ElfNum(.elemSizeBytes)
             decl.operands(4) = .elemTypeName
             If used >= UBound(slots) Then Return -1
