@@ -22,20 +22,21 @@ def main(root):
         subprocess.run([str(probe)], check=True)
         imports = symbols(probe, '--undefined-only', 'U')
         linked[lib] = {name for name in imports if name.startswith(prefixes)}
+    runtime = json.loads((root / 'runtime_calls.json').read_text())
+    traced = {symbol for case in runtime.values() for symbol in case['calls']}
     report = {}
     failed = []
     for lib in sorted({lib for lib, _ in calls} | linked.keys()):
         direct = {name for module, name in calls if module == lib}
-        checked = direct | linked.get(lib, set())
+        exercised = traced if lib == 'uxb_runtime' else set()
+        checked = direct | linked.get(lib, set()) | exercised
         exported = symbols(root / f'lib{lib}.so', '--defined-only', 'T')
         missing = sorted(exported - checked)
-        # The full runtime has additional application-specific integration suites.
-        partial = lib == 'uxb_runtime'
-        if not exported or checked - exported or (missing and not partial):
+        if not exported or checked - exported or missing:
             failed.append(lib)
         report[lib] = dict(exported=len(exported), covered=sorted(checked & exported),
                            ctypes_calls=sorted(direct), native_imports=sorted(linked.get(lib, set())),
-                           not_in_this_probe=missing, unknown=sorted(checked - exported))
+                           runtime_calls=sorted(exercised), not_in_this_probe=missing, unknown=sorted(checked - exported))
         print(f'{lib} {len(checked & exported)}/{len(exported)}')
     (root / 'export_coverage.json').write_text(json.dumps(report, indent=2) + '\n')
     if failed:

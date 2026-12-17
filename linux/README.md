@@ -159,7 +159,8 @@ aktarımı, REDIM, ayrılmamış dizi ve sabit çok boyutlu diziler bulunur.
 
 ## Linux görev çalışma zamanı
 
-`linux/build_runtime.sh` yalnızca libuxb_runtime.so üretir ve PIPE ile 256
+`linux/build_runtime.sh` libuxb_runtime.so üretir. 11 ayrı süreçte ABI ve
+çıktı denetimi yapıp runtime_calls.json yazar. Ayrıca PIPE ile 256
 yuva testini çalıştırır. `linux/build_libraries.sh` aynı adımı içerir.
 `linux/run_uxb.sh` kitaplığı linux/out/lib altında aramayı sağlar.
 `linux/test_slot_contract.sh` ile kayıt değiştirme, tanı ve tek yürütme
@@ -295,8 +296,9 @@ yolundadır. uxcollections ayrıca sistemde GLib 2 gerektirir.
 uxclz ve BIGFP testlerindeki dinamik bağlantıları gösterir.
 `native_imports` işlev bazında çağrı sayacı değildir. Karşılaştırma
 `nm -D` çıktısındaki güçlü T sembollerini kapsar, C++ adlarını dışarıda
-bırakır. Ayrı uygulama testleri olan uxb_runtime için eksikler raporlanır.
-Diğer denetlenen kitaplıklarda eksik ya da bilinmeyen sembol hata verir.
+bırakır. uxb_runtime için ayrıca runtime_calls.json içindeki C++ çağrı
+kayıtları kullanılır.
+Tüm denetlenen kitaplıklarda eksik ya da bilinmeyen sembol hata verir.
 
 ### İşaretsiz 64 bit işlemler
 
@@ -352,3 +354,11 @@ sırasında çıkış kodu 1 ve beklenen hata metnini arar. Tanı seçiminde
 Nesne alanlarının tür etiketleri ve yöntem hataları için kullanılan
 çalışma zamanı değişti. ELF64 kaynaklarını ve çalışma zamanını aynı
 sürümden kullanın.
+
+### Dizi yineleyicileri
+
+Node.js ve wat2wasm PATH üzerinde iken depo kökünden
+`linux/test_iterator_web.sh` çalıştırın. Dokuz programın AST, MIR,
+JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
+type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
+döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.

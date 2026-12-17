@@ -15,4 +15,8 @@ for name in runtime_smoke slot_rebind; do
         -Wl,-rpath,'$ORIGIN' -o "$work/$name"
     LD_LIBRARY_PATH="$work${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$work/$name"
 done
+"${compiler[@]}" -UNDEBUG "$src/tests/runtime_values.cpp" -L"$work" -luxb_runtime \
+    -Wl,-rpath,'$ORIGIN' -o "$work/runtime_values"
+python3 "$here/check_runtime_values.py" "$work/runtime_values"
+mv -f "$work/runtime_calls.json" "$out/runtime_calls.json"
 mv -f "$work/libuxb_runtime.so" "$out/libuxb_runtime.so"
