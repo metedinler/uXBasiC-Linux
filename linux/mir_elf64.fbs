@@ -88,6 +88,15 @@ Private Function ElfBinary(ByVal opId As Integer, ByRef code As String) As Integ
     Select Case opId
     Case UXB_OPID_MIR_ADD: code &= "add rax, rcx" & nl
     Case UXB_OPID_MIR_SUB: code &= "sub rax, rcx" & nl
+    Case UXB_OPID_MIR_POW
+        ' Same integer contract as __uxb_ipow64. Local labels may repeat per expression.
+        code &= "mov rdx, rax" & nl & "mov eax, 1" & nl
+        code &= "test rcx, rcx" & nl & "jz 94f" & nl & "jns 92f" & nl
+        code &= "test rdx, rdx" & nl & "jz .Ldivzero" & nl
+        code &= "cmp rdx, 1" & nl & "je 94f" & nl
+        code &= "cmp rdx, -1" & nl & "je 92f" & nl & "xor eax, eax" & nl & "jmp 94f" & nl
+        code &= "92: test cl, 1" & nl & "jz 93f" & nl & "imul rax, rdx" & nl
+        code &= "93: imul rdx, rdx" & nl & "shr rcx, 1" & nl & "jnz 92b" & nl & "94:" & nl
     Case UXB_OPID_MIR_MUL: code &= "imul rax, rcx" & nl
     Case UXB_OPID_MIR_AND, UXB_OPID_MIR_BAND: code &= "and rax, rcx" & nl
     Case UXB_OPID_MIR_OR, UXB_OPID_MIR_BOR: code &= "or rax, rcx" & nl
@@ -419,8 +428,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= ElfLoadBits(slots(), rhs, "r11", "rax")
                 If ElfAsDouble(slots(rhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 code &= "movq rax, xmm0" & nl
-            ElseIf argc = 2 AndAlso rhs > 0 AndAlso ElfIsFloat(slots(rhs).carrier) AndAlso builtinId <> 0 Then
-                code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
+            ElseIf argc = 2 AndAlso rhs > 0 AndAlso builtinId <> 0 AndAlso ElfArrayWidth(slots(rhs).carrier) <> 0 Then
+                code &= ElfLoadBits(slots(), rhs, "r11", "rax")
+                If ElfAsDouble(slots(rhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 If ElfFloatService(builtinId, code) = 0 Then Return 0
             ElseIf ins->operands(0) = "DLL" Then
                 If ElfNativeCall(slots(), used, *ins, code) = 0 Then Return 0
@@ -505,7 +515,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc <> 2 OrElse lhs = 0 OrElse rhs = 0 Then Return 0
             If slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_ARRAY Then Return 0
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & ElfLoadBits(slots(), rhs, "r11", "rcx")
-            If opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
+            If opId = UXB_OPID_MIR_POW OrElse opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
             If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
                 If slots(lhs).carrier <> UXB_TID_PTR OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0

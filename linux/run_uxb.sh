@@ -37,6 +37,9 @@ trap 'rm -rf -- "$tmp"' EXIT
     test -s "$tmp/main.s"
 ) >>"$elfLog" 2>&1
 libs=()
+if grep -qx "call __uxb_rt_val_f64" "$tmp/main.s"; then
+    libs+=(-luxb_runtime)
+fi
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
     libs+=(-luxcollections)
 fi
@@ -58,5 +61,5 @@ if grep -qx "call uxb_each_open" "$tmp/main.s"; then libs+=(-DUXB_ELF_EACH); fi
 if grep -Eqx "call uxb_(resize_(integer|text|record)|each_open)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_array_runtime.c")
 fi
-"${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -o "$tmp/program"
+"${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -lm -o "$tmp/program"
 mv -fT -- "$tmp/program" "$dest"

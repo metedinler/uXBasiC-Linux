@@ -13245,3 +13245,49 @@ Açık kapsam eski AST-x64 üreticisi ve ödünç alınmış üç alanlı
 tanımlayıcılardır. Bu parametrelerde yalnızca adres denetlenir.
 Fonksiyonlar arasında paylaşılan REF değerleri ve farklı sahiplere
 koşullu yeniden bağlama ayrıca sınanmalıdır.
+
+#### 17 Aralık 2026 — R2 işlev ve işleç eşliği (KISMİ)
+
+Kullanıcı kararıyla KAPSAM-174 ertelendi. Karekökün tek kaynak adı SQR.
+SQRT(49) TIP-P6 ile reddedilir. Tür raporunda 119 kayıt var. SQR,
+INSTANCEOF ve VALU64N korunuyor. İç MIR_SQRT ve çalışma zamanı sqrt
+adları dilde ikinci bir yazım oluşturmaz. R2 matrisinin tarihsel 382.
+satırını kaldırılmış adın negatif testi olarak izliyoruz.
+
+[Denetimi çalıştırma](../tests/r2_numeric_surface/README.md) ·
+[490 satırlık sonuç dizini](../docs/analiz/R2_20261217.tsv)
+
+13 olumlu program ve 131 hatalı girdi kullanıldı. LEFT, RIGHT, TRIM
+argüman sayıları yerel bildirimler çözüldükten sonra denetleniyor.
+Windows AST-x64 rapor dizini iki farklı yol ayracıyla oluşturulabiliyor.
+WASM tamsayı üs alma işlemi bağlı olmayan host çağrısı yerine tamsayı
+yardımcısını kullanıyor. x64 programları NASM ve MinGW ile üretildi,
+Wine altında çalıştı. JS ve gerçek WASM çıktıları Node ile çalıştı.
+
+R2'de 85 öğenin seçili örnekleri geçti. SQRT reddi ayrı sayıldı.
+404 satırın bu pakette iki yönlü kanıtı yok. Bu sayılar tüm tip,
+profil, yan etki ve sınır durumlarının kapsandığı anlamına gelmez.
+
+#### 17 Aralık 2026 — Kılavuz Ek D ve eski yazımlar (AÇIK)
+
+analiz.zip içindeki UXB_DIL_YUZEYI_KULLANIM_KLAVUZU_20261209.md
+17 Aralık sürümü incelendi. tests/r2_data_read_restore/data_read_restore.uxb
+için beklenen iki satır 10 ve 20. Linux derleyicisinde AST, MIR, MIR-x64,
+JS ve WASM geçti. AST-x64 DATA_STMT düğümünü reddetti. ELF64 yordam
+imzası veya MIR hatası verdi. Beş başarılı koşu bu açığı kapatmıyor.
+
+Ek D.8 ile karşılaştırıldığında PRINT 1 NXOR 0, EQV, EQA ve işleç IFF
+yedi yolda da kabul ediliyor. DIM x AS BIGINT altı yolda kabul ediliyor,
+ELF64 üretimi 18 ile duruyor. Bunlar eski adları reddetme tanısının
+yerine geçmez. IFF işlevi ile IFF işleci ayrı sınanmalı.
+Ek D.1–D.4 kapsamındaki demetler, koleksiyon metotları, akış ve görev
+yapıları, sözleşmeler ve DISPOSE için tam eşlik kanıtı henüz yok.
+
+#### Linux ELF64 ve regresyon sonuçları
+
+Sayı ve metin paketi Linux derleyicisinde 1.008/1.008 geçti. 91 program
+çalıştırması ve 917 beklenen tanı denetlendi. linux/run_tests.sh 922/922,
+linux/test_elf64.sh 348 PASS verdi. ELF64 artık HEX, OCT, BIN, CINT,
+ISFINITE, SQR, SGN, ABS, seçili matematik çağrıları ve ** için kod
+üretiyor. NAN ve INF ayrıştırıcının iç VAL çağrısından ortak çalışma
+zamanına gidiyor. Bu örnekler için linux/build_runtime.sh gereklidir.

@@ -26,6 +26,22 @@ static Text *allocate(size_t count) {
     return s;
 }
 
+/* Signed inputs arrive sign-extended. Preserve the full two's complement. */
+Text *uxb_text_radix(uint64_t value, unsigned bits) {
+    static const char digits[] = "0123456789ABCDEF";
+    unsigned char buf[64];
+    size_t start = sizeof buf;
+    if (bits != 1 && bits != 3 && bits != 4) fail("invalid radix");
+    const unsigned mask = (1u << bits) - 1;
+    do {
+        buf[--start] = digits[value & mask];
+        value >>= bits;
+    } while (value);
+    Text *out = allocate(sizeof buf - start);
+    memcpy(out->bytes, buf + start, out->length);
+    return out;
+}
+
 Text *uxb_text_join(const Text *a, const Text *b) {
     size_t left = uxb_text_length(a), right = uxb_text_length(b);
     if (left > SIZE_MAX - right) fail("string length overflow");

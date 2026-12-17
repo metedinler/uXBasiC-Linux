@@ -3,15 +3,39 @@ Private Function ElfFloatService(ByVal service As Integer, ByRef code As String)
     Dim nl As String = Chr(10)
     Select Case service
     Case UXB_OP_LEGACY_ISNAN
-        code &= "ucomisd xmm0, xmm0" & nl & "setp al" & nl & "movzx eax, al" & nl
+        code &= "ucomisd xmm0, xmm0" & nl & "setp al" & nl & "movzx eax, al" & nl & "neg rax" & nl
     Case UXB_OP_LEGACY_ISINF
         code &= "movq rax, xmm0" & nl & "shl rax, 1" & nl
         code &= "mov rcx, 0xffe0000000000000" & nl & "cmp rax, rcx" & nl
-        code &= "sete al" & nl & "movzx eax, al" & nl
-    Case UXB_OPID_CLNG
+        code &= "sete al" & nl & "movzx eax, al" & nl & "neg rax" & nl
+    Case UXB_OP_LEGACY_ISFINITE
+        ' Ignore sign, compare exponent and fraction against positive infinity.
+        code &= "movq rax, xmm0" & nl & "btr rax, 63" & nl
+        code &= "mov rcx, 0x7ff0000000000000" & nl & "cmp rax, rcx" & nl & "sbb rax, rax" & nl
+    Case UXB_OPID_CINT, UXB_OPID_CLNG
         code &= "cvtsd2si rax, xmm0" & nl
     Case UXB_OPID_FIX
         code &= "cvttsd2si rax, xmm0" & nl
+    Case UXB_OPID_INT
+        code &= "call floor@PLT" & nl & "cvttsd2si rax, xmm0" & nl
+    Case UXB_OPID_SGN
+        code &= "xorpd xmm1, xmm1" & nl & "ucomisd xmm0, xmm1" & nl
+        code &= "seta al" & nl & "ucomisd xmm1, xmm0" & nl & "seta cl" & nl & "sub al, cl" & nl & "movsx rax, al" & nl
+    Case UXB_OPID_ABS
+        code &= "movq rax, xmm0" & nl & "btr rax, 63" & nl
+    Case UXB_OPID_SQR
+        code &= "sqrtsd xmm0, xmm0" & nl & "movq rax, xmm0" & nl
+    Case UXB_OPID_ATN, UXB_OPID_COS, UXB_OPID_EXP, UXB_OPID_LOG, UXB_OPID_SIN, UXB_OPID_TAN
+        Dim symbol As String
+        Select Case service
+        Case UXB_OPID_ATN: symbol = "atan"
+        Case UXB_OPID_COS: symbol = "cos"
+        Case UXB_OPID_EXP: symbol = "exp"
+        Case UXB_OPID_LOG: symbol = "log"
+        Case UXB_OPID_SIN: symbol = "sin"
+        Case UXB_OPID_TAN: symbol = "tan"
+        End Select
+        code &= "call " & symbol & "@PLT" & nl & "movq rax, xmm0" & nl
     Case Else
         Return 0
     End Select
@@ -61,6 +85,9 @@ Private Function ElfFloatArithmetic(ByVal opId As Integer, ByVal a As Integer, B
     If ElfAsDouble(a, "rax", "xmm0", code) = 0 OrElse ElfAsDouble(b, "rcx", "xmm1", code) = 0 Then Return 0
     Dim mnemonic As String
     Select Case As Const opId
+    Case UXB_OPID_MIR_POW
+        code &= "call pow@PLT" & Chr(10) & "movq rax, xmm0" & Chr(10)
+        Return 1
     Case UXB_OPID_MIR_FADD: mnemonic = "addsd"
     Case UXB_OPID_MIR_FSUB: mnemonic = "subsd"
     Case UXB_OPID_MIR_FMUL: mnemonic = "mulsd"

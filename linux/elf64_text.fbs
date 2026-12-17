@@ -3,7 +3,8 @@ Private Function ElfIsTextService(ByVal service As Integer, ByVal arg As Integer
     Case UXB_OPID_STR: Return arg > 0 AndAlso ElfArrayWidth(slots(arg).carrier) <> 0 AndAlso ElfIsFloat(slots(arg).carrier) = 0
     Case UXB_OPID_LEN
         Return arg = 0 OrElse slots(arg).carrier = UXB_TID_STRING
-    Case UXB_OPID_ASC, UXB_OPID_CHR, UXB_OPID_MID, UXB_OPID_LEFT, UXB_OPID_RIGHT, UXB_OPID_STRING, UXB_OPID_SPACE, _
+    Case UXB_OPID_VAL, UXB_OPID_HEX, UXB_OPID_OCT, UXB_OPID_BIN, _
+         UXB_OPID_ASC, UXB_OPID_CHR, UXB_OPID_MID, UXB_OPID_LEFT, UXB_OPID_RIGHT, UXB_OPID_STRING, UXB_OPID_SPACE, _
          UXB_OPID_UCASE, UXB_OPID_LCASE, UXB_OPID_LTRIM, UXB_OPID_RTRIM, UXB_OPID_TRIM
         Return 1
     End Select
@@ -20,6 +21,14 @@ End Function
 Private Function ElfTextService(ByVal service As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arg As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
     Dim argc As Integer = ins.operandCount
+    Select Case service
+    Case UXB_OPID_HEX, UXB_OPID_OCT, UXB_OPID_BIN
+        If argc <> 2 OrElse ins.resultTypeId <> UXB_TID_STRING Then Return 0
+        If ElfTextIndex(slots(), arg, "rdi", code) = 0 Then Return 0
+        Dim digitBits As Integer = IIf(service = UXB_OPID_HEX, 4, IIf(service = UXB_OPID_OCT, 3, 1))
+        code &= "mov esi, " & LTrim(Str(digitBits)) & nl & "call uxb_text_radix" & nl
+        Return 1
+    End Select
     If service = UXB_OPID_STR Then
         If argc <> 2 OrElse ins.resultTypeId <> UXB_TID_STRING Then Return 0
         If ElfTextIndex(slots(), arg, "rdi", code) = 0 Then Return 0
@@ -63,6 +72,11 @@ Private Function ElfTextService(ByVal service As Integer, ByRef ins As MIRIRInst
         Case UXB_OPID_RTRIM: code &= "call uxb_text_rtrim" & nl
         Case UXB_OPID_TRIM: code &= "call uxb_text_trim" & nl
         End Select
+    Case UXB_OPID_VAL
+        If argc <> 2 OrElse ins.resultTypeId <> UXB_TID_F64 Then Return 0
+        ' Pass the NUL-terminated payload to the same parser as Win64. Preserve NULL.
+        code &= "lea rax, [rdi+8]" & nl & "test rdi, rdi" & nl & "cmovnz rdi, rax" & nl
+        code &= "call __uxb_rt_val_f64" & nl & "movq rax, xmm0" & nl
     Case UXB_OPID_ASC, UXB_OPID_LEN
         If argc <> 2 OrElse ins.resultTypeId <> UXB_TID_I32 Then Return 0
         code &= IIf(service = UXB_OPID_ASC, "call uxb_text_asc", "call uxb_text_length") & nl
