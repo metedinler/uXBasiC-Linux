@@ -166,6 +166,38 @@ End Sub
 #include once "elf64_ffi.fbs"
 #include once "elf64_text.fbs"
 
+Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
+    Dim nl As String = Chr(10)
+    If ins.operandCount < 2 Then Return 0
+    Dim isRead As Integer = (ins.operands(0) = "__UXB_DATA_READ")
+    Dim labelArg As String = "xor edi, edi" & nl
+    If isRead = 0 Then
+        If ins.operands(1) <> "" Then
+            labelArg = ""
+            If ElfLiteral(ins.operands(1), UXB_TID_STRING, idx, ro, labelArg) = 0 Then Return 0
+            labelArg &= "lea rdi, [rax+8]" & nl
+        End If
+        If ins.operands(0) = "__UXB_DATA_RESTORE" Then
+            If ins.operandCount <> 2 Then Return 0
+            code &= labelArg & "call __uxb_rt_data_restore" & nl
+            Return 1
+        End If
+        If ins.operandCount < 3 Then Return 0
+    End If
+    For j As Integer = IIf(isRead, 1, 2) To ins.operandCount-1
+        Dim item As Integer = ElfFind(slots(), used, ins.operands(j))
+        If item = 0 OrElse ElfArrayWidth(slots(item).carrier) = 0 OrElse ElfIsFloat(slots(item).carrier) Then Return 0
+        If isRead Then
+            code &= "call __uxb_rt_data_read" & nl
+            code &= ElfResolve(slots(), item, "r10") & ElfStoreBits(slots(), item)
+        Else
+            code &= labelArg & ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", "rsi")
+            code &= "call __uxb_rt_data_append" & nl
+        End If
+    Next
+    Return 1
+End Function
+
 Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
     Dim firstIdx As Integer = routines(fn).startIdx
     Dim endIdx As Integer = routines(fn+1).startIdx
@@ -189,9 +221,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     For i As Integer = firstIdx To endIdx-1
         With m.instructions(i)
             If UXBMIRCanonicalId(m.instructions(i)) = UXB_OPID_MIR_LABEL Then
-                If .resultName = "" OrElse ElfFind(labels(), labelCount, .resultName) Then Return 0
+                Dim labelName As String = .resultName
+                If labelName = "" AndAlso .operandCount = 1 Then labelName = .operands(0)
+                If labelName = "" OrElse ElfFind(labels(), labelCount, labelName) Then Return 0
                 labelCount += 1
-                labels(labelCount).key = UCase(Trim(.resultName))
+                labels(labelCount).key = UCase(Trim(labelName))
             End If
         End With
     Next
@@ -282,7 +316,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         code &= ElfResolve(slots(), rhs, "r11")
         Select Case opId
         Case UXB_OPID_MIR_LABEL
-            code &= blockPrefix & ElfNum(ElfFind(labels(), labelCount, ins->resultName)) & ":" & nl
+            Dim symbolName As String = ins->resultName
+            If symbolName = "" Then symbolName = ins->operands(0)
+            code &= blockPrefix & ElfNum(ElfFind(labels(), labelCount, symbolName)) & ":" & nl
             Continue For
         Case UXB_OPID_MIR_NOP
             Continue For
@@ -381,6 +417,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If ElfObjectField(model, *ins, slots(), used, lhs, code) = 0 Then Return 0
             If opId = UXB_OPID_MIR_FIELD_STORE Then Continue For
         Case UXB_OPID_MIR_CALL
+            Select Case ins->operands(0)
+            Case "__UXB_DATA_APPEND", "__UXB_DATA_RESTORE", "__UXB_DATA_READ"
+                If ElfDataCall(*ins, slots(), used, i, ro, code) = 0 Then Return 0
+                Continue For
+            End Select
             Dim service As Integer = UXBMIRSlotService(ins->operands(0))
             If service <> 0 Then
                 If ElfTaskService(service, *ins, slots(), used, routines(), code) = 0 Then Return 0
