@@ -163,6 +163,8 @@ done
 check forward $'13\n33' "$stack/forward.uxb"
 check recursive 66 "$stack/recursive.uxb"
 check mixed 616.5 "$stack/mixed.uxb"
+check float_ref "$(printf "3.5\n14")" "$stack/float_ref.uxb"
+check float_ref_stack 34 "$stack/float_ref_stack.uxb"
 check return_single 3.75 "$stack/return_single.uxb"
 "$root/tests/check_mixed_abi.sh"
 # Independently verify both sides of the ABI against the host C compiler.

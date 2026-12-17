@@ -234,7 +234,11 @@ F32 ve F64 için toplama, çıkarma, çarpma, bölme, işaret değiştirme, CSNG
 CDBL ve doğrudan PRINT desteklenir. F32 sonuçları tek duyarlığa yuvarlanır.
 F32 ve F64 yordam dönüşleri XMM0 ile aktarılır. PRINT, F32 için 7 ve F64 için 16
 anlamlı basamak kullanır. linux/run_uxb.sh gerektiğinde elf64_float_runtime.c
-dosyasını bağlar. STR dönüşümü ve BYREF kayan nokta parametreleri henüz desteklenmez.
+dosyasını bağlar. STR dönüşümü henüz desteklenmez.
+BYREF F32 ve F64 skalerleri adres olarak tamsayı yazmaçlarından veya
+yığından geçirilir. Yordamlar bellekteki F32 değerinin dört, F64 değerinin
+sekiz baytını okur ve yazar. Aynı değişkene bağlı iki parametre değişiklikleri
+anında görür. Dizi elemanı ve kayıt alanı aktarımları bu testin dışındadır.
 `linux/tests/check_mixed_abi.sh` karma çağrıları GCC ile her iki yönde sınar.
 
 `python3 linux/tests/check_float.py` dört işlem için 420 sonucu karşılaştırır.

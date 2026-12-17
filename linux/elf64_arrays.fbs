@@ -71,7 +71,7 @@ Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElf
         If ins.operandCount <> 3 Then Return 0
         Dim srcIdx As Integer = ElfFind(slots(), used, ins.operands(2))
         If srcIdx = 0 OrElse ElfArrayWidth(slots(srcIdx).carrier) = 0 Then Return 0
-        code &= ElfResolve(slots(), srcIdx, "r10") & "mov rax, " & ElfOperand(slots(), srcIdx, "r10") & nl
+        code &= ElfResolve(slots(), srcIdx, "r10") & ElfLoadBits(slots(), srcIdx, "r10", "rax")
         If ElfIsFloat(slots(arr).elementId) Then
             If ElfAsDouble(slots(srcIdx).carrier, "rax", "xmm0", code) = 0 Then Return 0
             code &= "movq rax, xmm0" & nl

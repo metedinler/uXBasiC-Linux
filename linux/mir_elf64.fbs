@@ -178,16 +178,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
         Dim argLoc As Integer = routines(fn).location(j)
-        If ElfIsFloat(slots(used).carrier) Then
+        If slots(used).indirect = 0 AndAlso ElfIsFloat(slots(used).carrier) Then
             Dim xmm As String = "xmm8"
             If argLoc > 0 Then
                 xmm = "xmm" & ElfNum(argLoc-1)
             Else
                 code &= "movq xmm8, " & ElfIncomingArg(argLoc) & nl
-            End If
-            If slots(used).carrier = UXB_TID_F32 Then
-                code &= "cvtss2sd xmm8, " & xmm & nl
-                xmm = "xmm8"
             End If
             code &= "movq rax, " & xmm & nl
         Else
@@ -257,7 +253,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Else
                 If argc = 1 AndAlso ins->operands(0) = "__result__" Then lhs = ElfFind(slots(), used, routines(fn).key)
                 If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(lhs).carrier = UXB_TID_STRING Then Return 0
-                code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
+                code &= ElfLoadBits(slots(), lhs, "r10", "rax")
                 If ElfIsFloat(routines(fn).carrier) Then
                     If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                     code &= "movq rax, xmm0" & nl
@@ -300,7 +296,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
                 If ElfIsFloat(slots(rhs).carrier) Then
-                    code &= "movsd xmm0, " & ElfOperand(slots(), rhs, "r11") & nl
+                    code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
                     code &= "mov edi, " & IIf(slots(rhs).carrier = UXB_TID_F32, "7", "16") & nl
                     code &= "call uxb_print_float" & nl
                     Continue For
@@ -317,11 +313,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "mov rax, [rdx+8]" & nl
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso (builtinId = UXB_OPID_CSNG OrElse builtinId = UXB_OPID_CDBL) Then
                 If ElfIsFloat(destType) = 0 Then Return 0
-                code &= "mov rax, " & ElfOperand(slots(), rhs, "r11") & nl
+                code &= ElfLoadBits(slots(), rhs, "r11", "rax")
                 If ElfAsDouble(slots(rhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 code &= "movq rax, xmm0" & nl
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso ElfIsFloat(slots(rhs).carrier) AndAlso builtinId <> 0 Then
-                If ElfFloatService(builtinId, ElfOperand(slots(), rhs, "r11"), code) = 0 Then Return 0
+                code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
+                If ElfFloatService(builtinId, code) = 0 Then Return 0
             ElseIf ins->operands(0) = "DLL" Then
                 If ElfCollectionCall(slots(), used, *ins, code) = 0 Then Return 0
                 If destType = UXB_TID_VOID Then Continue For
@@ -333,7 +330,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             End If
         Case UXB_OPID_MIR_FNEG
             If argc <> 1 OrElse lhs = 0 OrElse ElfIsFloat(destType) = 0 OrElse ElfIsFloat(slots(lhs).carrier) = 0 Then Return 0
-            code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl & "btc rax, 63" & nl
+            code &= ElfLoadBits(slots(), lhs, "r10", "rax") & "btc rax, 63" & nl
         Case UXB_OPID_MIR_LOAD_CONST
             If argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then Return 0
         Case UXB_OPID_MIR_CAST, UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
@@ -344,7 +341,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If ElfIsFloat(destType) AndAlso (opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT) Then Return 0
             If opId = UXB_OPID_MIR_CAST AndAlso (destType = UXB_TID_BOOL OrElse destType = UXB_TID_STRING) Then Return 0
             If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
-            code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
+            code &= ElfLoadBits(slots(), lhs, "r10", "rax")
             If ElfIsFloat(destType) AndAlso ElfIsFloat(slots(lhs).carrier) = 0 Then
                 If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 code &= "movq rax, xmm0" & nl
@@ -360,7 +357,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc <> 2 OrElse lhs = 0 OrElse rhs = 0 Then Return 0
             If slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_ARRAY Then Return 0
             If slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then Return 0
-            code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl & "mov rcx, " & ElfOperand(slots(), rhs, "r11") & nl
+            code &= ElfLoadBits(slots(), lhs, "r10", "rax") & ElfLoadBits(slots(), rhs, "r11", "rcx")
             If opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
             If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
@@ -395,9 +392,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim quoted As String = ins->operands(0)
             slots(slot).literalText = Mid(quoted, 2, Len(quoted)-2)
         End If
-        code &= ElfExtend(destType)
-        code &= ElfResolve(slots(), slot, "r10")
-        code &= "mov " & ElfOperand(slots(), slot, "r10") & ", rax" & nl
+        code &= ElfResolve(slots(), slot, "r10") & ElfStoreBits(slots(), slot)
     Next
     body &= prefix & ":" & nl & "push rbp" & nl & "mov rbp, rsp" & nl
     If frameWords > used Then used = frameWords

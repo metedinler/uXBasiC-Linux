@@ -10,8 +10,31 @@ Private Function ElfResolve(slots() As UxbElfSlot, ByVal idx As Integer, ByVal r
 End Function
 
 Private Function ElfOperand(slots() As UxbElfSlot, ByVal idx As Integer, ByVal reg As String) As String
-    If slots(idx).indirect Then Return "QWORD PTR [" & reg & "]"
-    Return ElfDirect(slots(), idx)
+    Dim operand As String = ElfDirect(slots(), idx)
+    If slots(idx).indirect Then operand = "QWORD PTR [" & reg & "]"
+    ' A scalar F32 address must also be a valid C float pointer.
+    If slots(idx).carrier = UXB_TID_F32 Then Return "DWORD" & Mid(operand, 6)
+    Return operand
+End Function
+
+Private Function ElfLoadFloat(slots() As UxbElfSlot, ByVal idx As Integer, ByVal reg As String, ByVal xmm As String) As String
+    Dim opcode As String = IIf(slots(idx).carrier = UXB_TID_F32, "cvtss2sd ", "movsd ")
+    Return opcode & xmm & ", " & ElfOperand(slots(), idx, reg) & Chr(10)
+End Function
+
+Private Function ElfLoadBits(slots() As UxbElfSlot, ByVal idx As Integer, ByVal reg As String, ByVal dest As String) As String
+    If slots(idx).carrier = UXB_TID_F32 Then
+        Return ElfLoadFloat(slots(), idx, reg, "xmm9") & "movq " & dest & ", xmm9" & Chr(10)
+    End If
+    Return "mov " & dest & ", " & ElfOperand(slots(), idx, reg) & Chr(10)
+End Function
+
+Private Function ElfStoreBits(slots() As UxbElfSlot, ByVal idx As Integer) As String
+    Dim operand As String = ElfOperand(slots(), idx, "r10")
+    If slots(idx).carrier = UXB_TID_F32 Then
+        Return "movq xmm9, rax" & Chr(10) & "cvtsd2ss xmm9, xmm9" & Chr(10) & "movss " & operand & ", xmm9" & Chr(10)
+    End If
+    Return ElfExtend(slots(idx).carrier) & "mov " & operand & ", rax" & Chr(10)
 End Function
 
 ' The MIR stride describes the source type. ELF64 keeps normalized qwords.
