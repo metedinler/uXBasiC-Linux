@@ -285,3 +285,15 @@ Derleyici ortamındaki linux/out/lib de arama yoluna eklenir.
 derler ve 688 sonucu Python ile karşılaştırır. Buna ek olarak
 `linux/test_elf64.sh` işaretsiz sağa kaydırmayı, bit işlemlerini ve sıfır
 bölende hata metni ile çıkış kodunu denetler.
+
+### ELF64 üzerinde sınıf alanları
+
+Tek sınıfta hizalı STRING alanları, doğrudan yöntem çağrıları, NEW ile
+kurucu ve DELETE ile yıkıcı desteklenir. Nesne kimliği süreç içinde
+yeniden kullanılmaz. DELETE sırasında yıkıcı alanlara erişebilir. Aynı
+nesneyi ikinci kez silmek yıkıcıyı tekrar çalıştırmaz. Alan okuma ve
+yazma metni uzunluğuyla kopyalar. Nesne kimliği C adresi değildir.
+
+Bu kapsam sanal çağrıları, kalıtım zincirlerini ve diğer alan türlerini
+içermez. `linux/tests/check_text.sh` bellek denetimli kopya ve silme
+örneklerini ve silinmiş nesneye erişim hatasını sınar.

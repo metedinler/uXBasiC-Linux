@@ -28,7 +28,7 @@ for src in "$suite"/*.uxb; do
     check "$name" "$expected" "$src"
 done
 suite="$root/../tests/native_nul"
-for name in operations zero_values literal_bytes ownership; do
+for name in operations zero_values literal_bytes ownership fields; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "native_$name" "$expected" "$suite/$name.uxb"
 done

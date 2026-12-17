@@ -1,0 +1,55 @@
+' A named class has pointer storage. Do not infer this for arbitrary UDTs.
+Private Function ElfClassType(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByRef typeKey As String) As Integer
+    If typeKey = "" Then Return 0
+    For pc As Integer = 0 To m.instructionCount-1
+        If UXBMIRCanonicalId(m.instructions(pc)) <> UXB_OPID_MIR_OBJECT_NEW Then Continue For
+        If UCase(m.instructions(pc).operands(0)) = UCase(typeKey) Then Return 1
+    Next
+    Return 0
+End Function
+
+Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByRef used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String, ByRef why As String) As Integer
+    Dim invoke As MIRIRInstruction
+    Dim nl As String = Chr(10), firstArg As Integer
+    invoke.ReserveOperands(ins.operandCount)
+    If UXBMIRCanonicalId(ins) = UXB_OPID_MIR_OBJECT_NEW Then
+        If ins.operandCount < 2 OrElse ins.resultName = "" OrElse ElfFind(slots(), used, ins.resultName) Then Return 0
+        Dim bytes As Integer = ValInt(ins.operands(1))
+        If bytes < 8 OrElse ElfNum(bytes) <> ins.operands(1) Then Return 0
+        Dim classKey As String = UCase(Trim(ins.operands(0)))
+        Dim hasCtor As Integer = 0
+        code &= "xor esi, esi" & nl
+        For j As Integer = 1 To m.functionCount-1
+            If routines(j).key = classKey & "_CTOR" Then hasCtor = 1
+            If routines(j).key <> classKey & "_DTOR" Then Continue For
+            If routines(j).arity <> 1 OrElse routines(j).carrier <> UXB_TID_VOID Then Return 0
+            If routines(j).argType(1) <> UXB_TID_PTR OrElse routines(j).indirect(1) Then Return 0
+            code &= "lea rsi, [rip+.Lfn" & ElfNum(j) & "]" & nl
+        Next
+        used += 1
+        slots(used).key = UCase(ins.resultName)
+        slots(used).carrier = UXB_TID_PTR
+        code &= "mov edi, " & ElfNum(bytes) & nl & "call uxb_object_new" & nl & "mov " & ElfMem(used) & ", rax" & nl
+        If hasCtor = 0 Then Return IIf(ins.operandCount = 2, 1, 0)
+        invoke.operands(0) = classKey & "_CTOR"
+        invoke.operands(1) = ins.resultName
+        invoke.resultTypeId = UXB_TID_VOID
+        firstArg = 2
+    Else
+        If ins.operandCount < 4 Then Return 0
+        Dim receiver As Integer = ElfFind(slots(), used, ins.operands(1))
+        If receiver = 0 OrElse slots(receiver).carrier <> UXB_TID_PTR Then Return 0
+        code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl & "call uxb_object_check" & nl
+        invoke.operands(0) = ins.operands(0)
+        invoke.operands(1) = ins.operands(1)
+        invoke.resultTypeId = ins.resultTypeId
+        invoke.resultName = ins.resultName
+        firstArg = 4
+    End If
+    invoke.operandCount = 2
+    For j As Integer = firstArg To ins.operandCount-1
+        invoke.operands(invoke.operandCount) = ins.operands(j)
+        invoke.operandCount += 1
+    Next
+    Return ElfUserCall(m, routines(), slots(), used, invoke, code, why)
+End Function

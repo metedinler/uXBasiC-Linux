@@ -39,7 +39,7 @@ libs=()
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
     libs=(-L"$out/lib" -luxcollections -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
-if grep -q "^call uxb_text_" "$tmp/main.s"; then
+if grep -Eq "^call uxb_(text|object)_" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_text_runtime.c")
 fi
 if grep -qx "call uxb_print_float" "$tmp/main.s"; then

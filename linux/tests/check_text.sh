@@ -20,6 +20,11 @@ for src in "$suite"/*.uxb; do
     diff -u expected actual
     echo "PASS sanitized $name"
 done
+CC="$work/sanitize" "$uxb" elf64 "$root/tests/native_nul/fields.uxb" -o program
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 timeout 15 ./program >actual
+python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["fields"]["output"])' "$root/tests/native_nul/cases.json" >expected
+diff -u expected actual
+echo "PASS sanitized native_nul/fields"
 cat >binary.uxb <<'UXB'
 DIM msg AS STRING = "A" + CHR(0) + "B"
 PRINT msg
@@ -49,3 +54,61 @@ for src in "$work/dll_only.uxb" "$root/tests/compiler_consolidation/ffi_optional
     grep -q NATIVE_ONLY_UNSUPPORTED_ON_WASM log || { cat log; exit 1; }
     echo "PASS JS and WAT rejected $(basename "$src")"
 done
+
+# A subsequent allocation must not revive an alias left behind by DELETE.
+cat >stale.uxb <<'UXB'
+CLASS TextHolder
+ PUBLIC
+ value AS STRING
+END CLASS
+DIM boxA AS TextHolder = NEW TextHolder()
+boxA.value = "old"
+DIM boxB AS TextHolder = boxA
+DELETE boxA
+DIM boxC AS TextHolder = NEW TextHolder()
+boxC.value = "new"
+PRINT boxB.value
+UXB
+CC="$work/sanitize" "$uxb" elf64 stale.uxb -o stale
+if ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 timeout 15 ./stale >actual 2>error; then
+    exit 1
+fi
+test ! -s actual
+printf 'invalid object reference\n' >expected
+diff -u expected error
+for mode in AST MIR; do
+    if "$uxb" run stale.uxb --interpreter-backend "$mode" >actual 2>&1; then
+        exit 1
+    fi
+    grep -q 'field access on a null object reference' actual
+done
+echo "PASS rejected deleted alias after allocation"
+
+cat >object_loop.uxb <<'UXB'
+CLASS PairText
+ PUBLIC
+ firstText AS STRING
+ secondText AS STRING
+ CONSTRUCTOR(a AS STRING, b AS STRING)
+  THIS.firstText = a
+  THIS.secondText = b
+ END CONSTRUCTOR
+ METHOD Joined(suffix AS STRING) AS STRING
+  RETURN THIS.firstText + THIS.secondText + suffix
+ END METHOD
+END CLASS
+DIM idx AS I32
+DIM total AS I32 = 0
+DIM box AS PairText
+FOR idx = 1 TO 2048
+ box = NEW PairText("A" + CHR(0), "B")
+ total = total + LEN(box.Joined("!"))
+ DELETE box
+NEXT idx
+PRINT total
+UXB
+CC="$work/sanitize" "$uxb" elf64 object_loop.uxb -o object_loop
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 timeout 15 ./object_loop >actual
+printf '8192\n' >expected
+diff -u expected actual
+echo "PASS 2048 object allocations, method returns and deletions"

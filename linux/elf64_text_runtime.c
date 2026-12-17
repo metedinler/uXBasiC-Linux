@@ -153,3 +153,65 @@ Text *uxb_text_integer(uint64_t value, int is_unsigned) {
     memcpy(s->bytes, buf, len);
     return s;
 }
+
+/* Opaque handles prevent a stale alias from addressing a reused allocation.
+   The current field emitter admits only aligned STRING slots after the header. */
+typedef struct Object {
+    struct Object *next;
+    uint64_t handle;
+    void (*destroy)(uint64_t);
+    int deleting;
+    size_t count;
+    Text *fields[];
+} Object;
+
+static Object *objects;
+static uint64_t next_handle;
+
+static Object **find_object(uint64_t handle) {
+    Object **link = &objects;
+    while (*link && (*link)->handle != handle) link = &(*link)->next;
+    return link;
+}
+
+static Object **lookup_object(uint64_t handle) {
+    Object **link = find_object(handle);
+    if (!*link) fail("invalid object reference");
+    return link;
+}
+
+uint64_t uxb_object_new(uint32_t bytes, void (*destroy)(uint64_t)) {
+    if (bytes < 8 || next_handle == UINT64_MAX) fail("invalid object layout");
+    size_t count = (bytes - 8) / 8;
+    Object *obj = calloc(1, sizeof *obj + count * sizeof(Text *));
+    if (!obj) fail("object allocation failed");
+    obj->handle = ++next_handle;
+    obj->destroy = destroy;
+    obj->count = count;
+    obj->next = objects;
+    objects = obj;
+    return obj->handle;
+}
+
+void uxb_object_check(uint64_t handle) {
+    lookup_object(handle);
+}
+
+Text **uxb_object_field(uint64_t handle, uint32_t offset) {
+    Object *obj = *lookup_object(handle);
+    if (offset < 8 || offset % 8 || offset / 8 > obj->count)
+        fail("invalid object field offset");
+    return &obj->fields[offset / 8 - 1];
+}
+
+void uxb_object_delete(uint64_t handle) {
+    if (!handle) return;
+    Object *obj = *find_object(handle);
+    if (!obj || obj->deleting) return;
+    obj->deleting = 1;
+    if (obj->destroy) obj->destroy(handle);
+    // User code may have allocated or deleted other objects during the call.
+    *lookup_object(handle) = obj->next;
+    for (size_t i = 0; i < obj->count; ++i) free(obj->fields[i]);
+    free(obj);
+}
