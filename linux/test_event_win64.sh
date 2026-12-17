@@ -3,12 +3,16 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cases=(r2_call_context/{payload,event_nested,event_payload,event_off,event_pair,slot_alias,slot_direct,slot_disabled,slot_replace,slot_replace_off,slot_replace_same,slot_edges,slot_toggle,slot_toggle_alias,slot_toggle_rebind,slot_if,slot_loop,slot_case,slot_do,slot_else,slot_radix,slot_radix_replace,slot_radix_toggle,slot_independent,slot_independent_replace})
+modes=(ast mir)
 if [[ ${2:-} == --bounds ]]; then
     cases=(wasm_model/array_bounds_param array_bounds/{param_bounds,forward_bounds,static_1d,runtime_bound,redim_bounds,unallocated_dynamic,static_multidim})
 elif [[ ${2:-} == --iterator-lifetime ]]; then
     cases=(iterators/dynamic_each_{return,exit,throw,nested,call_throw,finally_throw,relay} iterators/{managed_record_each,dynamic_managed_record,managed_record_exit,static_managed_record})
 elif [[ ${2:-} == --iterator-bounds ]]; then
     cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds,inline_ref_multi_bounds})
+elif [[ ${2:-} == --ref-generation ]]; then
+    modes=(mir)
+    cases=(r2_ptr_ref/ref_{fresh,owner_copy,managed_string_alias_copy,redim_bad,stale_write,erase_bad})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")
@@ -28,18 +32,22 @@ cd "$work"
 for fixture in "${cases[@]}"; do
     suite="$root/tests/${fixture%/*}"
     name=${fixture##*/}
-    for mode in ast mir; do
+    for mode in "${modes[@]}"; do
         stem="${mode}_$name"
         artifacts=$(mktemp -d "$work/diagnostics.XXXXXXXX")
         "$root/linux/run_uxb.sh" asm "$suite/$name.uxb" --x64-mode "$mode" --emit-x64-nasm-out "$stem.asm" --out-root "$artifacts"
         rm -rf -- "$artifacts"
         "${NASM:-nasm}" -f win64 "$stem.asm" -o "$stem.obj"
         "${CCWIN:-x86_64-w64-mingw32-gcc}" "$stem.obj" -L"$runtime" -luxb_runtime -o "$stem.exe"
-        if [[ ${2:-} == --iterator-bounds ]]; then
+        if [[ ${2:-} == --iterator-bounds || ( ${2:-} == --ref-generation && ( $name == *_bad || $name == ref_stale_write ) ) ]]; then
             rc=0
             timeout 30 "${WINE:-wine}" "$work/$stem.exe" >"$stem.out" 2>&1 || rc=$?
             test "$rc" = 1
-            grep -qi "index out of bounds" "$stem.out"
+            if [[ ${2:-} == --ref-generation && $name != ref_erase_bad ]]; then
+                grep -qi "stale REF" "$stem.out"
+            else
+                grep -qi "index out of bounds" "$stem.out"
+            fi
             if grep -q 777 "$stem.out"; then exit 1; fi
             echo "PASS $stem"
             continue

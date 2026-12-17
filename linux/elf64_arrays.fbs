@@ -16,6 +16,7 @@ End Function
 
 Private Function ElfResizeArray(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByVal mode As Integer, ByRef code As String) As Integer
     If idx = 0 OrElse slots(idx).carrier <> UXB_TID_ARRAY Then Return 0
+    If slots(idx).generationWord Then Return 0
     If ElfBoundValue(ins.operands(1), "rsi", slots(), used, code) = 0 Then Return 0
     If ElfBoundValue(ins.operands(2), "rdx", slots(), used, code) = 0 Then Return 0
     If slots(idx).recordId > 0 Then
@@ -25,6 +26,7 @@ Private Function ElfResizeArray(ByRef ins As MIRIRInstruction, slots() As UxbElf
     End If
     code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10)
     code &= "mov ecx, " & ElfNum(mode) & Chr(10) & IIf(slots(idx).elementId = UXB_TID_STRING, "call uxb_resize_text", "call uxb_resize_integer") & Chr(10)
+    code &= "mov rdx, " & ElfDirect(slots(), idx) & Chr(10) & "inc QWORD PTR [rdx+24]" & Chr(10)
     Return 1
 End Function
 
@@ -50,17 +52,20 @@ Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRIns
         slots(idx).carrier = UXB_TID_ARRAY
         slots(idx).elementId = elem
         slots(idx).recordId = recordId
+    ElseIf mode = 2 AndAlso slots(idx).ownsDescriptor AndAlso slots(idx).elementId = elem Then
+        Return ElfResizeArray(ins, slots(), used, idx, mode, code)
     ElseIf slots(idx).carrier <> UXB_TID_ARRAY OrElse slots(idx).globalId = 0 Then
         Return 0
     End If
     If slots(idx).elementId <> elem OrElse slots(idx).recordId <> recordId Then Return 0
     If words = 0 Then words = UBound(slots)
-    words += 3
+    words += 4
+    slots(idx).ownsDescriptor = 1
     Dim nl As String = Chr(10)
     ' Initialize even when a branch skips DIM. Never free borrowed parameters.
     initCode &= "lea rax, [rbp-" & ElfNum(words*8) & "]" & nl
     initCode &= "mov " & ElfDirect(slots(), idx) & ", rax" & nl
-    For offset As Integer = 0 To 16 Step 8
+    For offset As Integer = 0 To 24 Step 8
         initCode &= "mov QWORD PTR [rax+" & ElfNum(offset) & "], 0" & nl
     Next
     If recordId > 0 Then
@@ -79,6 +84,10 @@ Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElf
     If slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(idx).carrier) = 0 Then Return 0
     Dim nl As String = Chr(10)
     code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
+    If slots(arr).generationWord Then
+        code &= "mov rcx, " & ElfMem(slots(arr).generationWord) & nl
+        code &= "cmp rcx, [rdx+24]" & nl & "jne .Lexpired_ref" & nl
+    End If
     code &= "mov rcx, " & ElfOperand(slots(), idx, "r11") & nl
     code &= "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
     code &= "mov rdx, [rdx+16]" & nl

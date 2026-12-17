@@ -4,6 +4,8 @@
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
 Type UxbElfSlot
+    ownsDescriptor As Integer
+    generationWord As Integer
     borrowedField As Integer
     recordId As Integer
     eachId As Integer
@@ -149,6 +151,7 @@ End Sub
 #include once "elf64_objects.fbs"
 #include once "elf64_arrays.fbs"
 #include once "elf64_inline_arrays.fbs"
+#include once "elf64_array_refs.fbs"
 #include once "elf64_records.fbs"
 #include once "elf64_tasks.fbs"
 #include once "elf64_ffi.fbs"
@@ -232,6 +235,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Dim argc As Integer = ins->operandCount
         Dim eachLayout As Integer = 0, itemLayout As Integer = 0
         Dim destType As Integer = ElfTextCarrier(ins->resultTypeId)
+        If opId = UXB_OPID_MIR_LOAD_CONST OrElse opId = UXB_OPID_MIR_LOAD_LOCAL OrElse opId = UXB_OPID_MIR_STORE_LOCAL Then
+            Dim consumed As Integer = ElfBindArrayRef(m, i, endIdx, slots(), used, frameWords, code)
+            If consumed Then i += consumed-1: Continue For
+        End If
         If opId = UXB_OPID_MIR_LOAD_CONST AndAlso argc = 1 AndAlso ins->operands(0) = "0" AndAlso ElfBindInlineRef(m, i, endIdx, slots(), used, code) Then
             i += 3
             Continue For
@@ -294,6 +301,15 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Case UXB_OPID_MIR_LOCAL_DECL
             ' A local array has a type marker before its bounded declaration.
             If argc = 0 AndAlso destType = UXB_TID_ARRAY Then Continue For
+            If argc = 6 AndAlso ins->operands(5) = "UNALLOCATED" AndAlso ins->operands(4) = "" AndAlso lhs > 0 AndAlso slots(lhs).ownsDescriptor Then
+                If ElfResizeArray(*ins, slots(), used, lhs, 2, code) = 0 Then Return 0
+                If fn = 0 AndAlso i+1 < endIdx Then
+                    With m.instructions(i+1)
+                        If UXBMIRCanonicalId(m.instructions(i+1)) = UXB_OPID_MIR_STORE_LOCAL AndAlso .resultName = "__result__" AndAlso .operandCount = 1 AndAlso .operands(0) = "0" Then i += 1
+                    End With
+                End If
+                Continue For
+            End If
             If argc = 5 OrElse argc = 6 Then
                 If ElfDeclareArray(model, *ins, slots(), used, frameWords, initCode, cleanup, code) = 0 Then Return 0
                 Continue For
@@ -633,6 +649,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
         ElfEmitError f, ".Loverflow", "integer division overflow"
     End If
     If usesModulo Then ElfEmitError f, ".Lmodzero", "modulo by zero"
+    If InStr(body, ".Lexpired_ref") Then ElfEmitError f, ".Lexpired_ref", "invalid or expired REF generation"
     If InStr(body, ".Larray_bounds") Then ElfEmitError f, ".Larray_bounds", "array index out of bounds"
     Print #f, ".size main, .-main" & nl & ".section .note.GNU-stack," & Chr(34) & Chr(34) & ",@progbits"
     Close #f

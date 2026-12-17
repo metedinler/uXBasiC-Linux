@@ -1,0 +1,49 @@
+' Capture the generation of a local array along with its descriptor.
+' A copy inherits the captured generation, never the current generation.
+Private Function ElfBindArrayRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef code As String) As Integer
+    Dim bindPc As Integer = pc, key As String
+    If UXBMIRCanonicalId(m.instructions(pc)) = UXB_OPID_MIR_LOAD_CONST Then
+        If pc+2 >= stopAt OrElse m.instructions(pc).operands(0) <> "0" Then Return 0
+        With m.instructions(pc+1)
+            If UXBMIRCanonicalId(m.instructions(pc+1)) <> UXB_OPID_MIR_STORE_LOCAL OrElse .operandCount <> 1 OrElse .operands(0) <> m.instructions(pc).resultName Then Return 0
+            key = UCase(.resultName)
+        End With
+        bindPc += 2
+    End If
+    Dim source As Integer
+    If UXBMIRCanonicalId(m.instructions(bindPc)) = UXB_OPID_MIR_LOAD_LOCAL Then
+        If bindPc+1 >= stopAt OrElse m.instructions(bindPc).operandCount <> 1 Then Return 0
+        If m.instructions(bindPc+1).operands(0) <> m.instructions(bindPc).resultName Then Return 0
+        source = ElfFind(slots(), used, m.instructions(bindPc).operands(0))
+        If source = 0 OrElse slots(source).ownsDescriptor = 0 Then Return 0
+        bindPc += 1
+    Else
+        source = ElfFind(slots(), used, m.instructions(bindPc).operands(0))
+        If source = 0 OrElse slots(source).generationWord = 0 Then Return 0
+    End If
+    If UXBMIRCanonicalId(m.instructions(bindPc)) <> UXB_OPID_MIR_STORE_LOCAL OrElse m.instructions(bindPc).operandCount <> 1 Then Return 0
+    Dim dest As String = UCase(m.instructions(bindPc).resultName)
+    If dest = "" OrElse (key <> "" AndAlso key <> dest) Then Return 0
+    Dim target As Integer = ElfFind(slots(), used, dest)
+    If target = 0 Then
+        If key = "" OrElse used >= UBound(slots) Then Return 0
+        used += 1
+        target = used
+        slots(target).key = dest
+        slots(target).carrier = UXB_TID_ARRAY
+        slots(target).elementId = slots(source).elementId
+        words += 1
+        slots(target).generationWord = words
+    End If
+    If slots(target).generationWord = 0 OrElse slots(target).elementId <> slots(source).elementId Then Return 0
+    Dim nl As String = Chr(10)
+    code &= "mov rax, " & ElfDirect(slots(), source) & nl
+    code &= "mov " & ElfDirect(slots(), target) & ", rax" & nl
+    If slots(source).generationWord Then
+        code &= "mov rdx, " & ElfMem(slots(source).generationWord) & nl
+    Else
+        code &= "mov rdx, [rax+24]" & nl
+    End If
+    code &= "mov " & ElfMem(slots(target).generationWord) & ", rdx" & nl
+    Return bindPc-pc+1
+End Function
