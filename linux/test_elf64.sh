@@ -38,6 +38,13 @@ check f64_ctor_param $'1.5\n2.5\n7\n0.25' "$suite/f64_ctor_param.uxb"
 check f64_field_arith $'12\n14\n9\n1' "$suite/f64_field_arith.uxb"
 check delete_alias_double $'7\n9' "$suite/delete_alias_double.uxb"
 check field_compound_ops $'7\n7\n21\n20\n5\n3\n20\n21\n22' "$suite/field_compound_ops.uxb"
+for name in virtual_dispatch_new virtual_dispatch_assign virtual_sub_without_return \
+    virtual_sub_with_destructor constructor_inheritance_chain ctor_chain_derived_without_ctor \
+    ctor_this_virtual_direct field_inherit delete_real_type virtual_rebind \
+    inherited_method inherited_via_this this_direct_me_virtual param_receiver_virtual \
+    interface_dispatch interface_arg_ok interface_arg_derived virtual_stack interface_method_return_type; do
+    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+done
 check product 42
 check hello $'Merhaba\n3'
 check loop $'0\n1\n2'
@@ -88,6 +95,7 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+check_error null_virtual "invalid object reference" "" <"$root/../tests/oop_parity/neg_null_receiver_virtual.uxb"
 suite="$root/../tests/elf_text/negative"
 for name in chr_negative chr_over asc_empty mid_negative; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["error"])' "$suite/cases.json" "$name")

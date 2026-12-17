@@ -165,6 +165,7 @@ typedef struct Object {
     struct Object *next;
     uint64_t handle;
     void (*destroy)(uint64_t);
+    uint32_t class_id;
     int deleting;
     size_t size;
     FieldWord fields[];
@@ -185,21 +186,26 @@ static Object **lookup_object(uint64_t handle) {
     return link;
 }
 
-uint64_t uxb_object_new(uint32_t bytes, void (*destroy)(uint64_t)) {
+uint64_t uxb_object_new(uint32_t bytes, void (*destroy)(uint64_t), uint32_t class_id) {
     if (bytes < 8 || next_handle == UINT64_MAX) fail("invalid object layout");
     size_t count = (bytes - 1) / 8;
     Object *obj = calloc(1, sizeof *obj + count * sizeof(FieldWord));
     if (!obj) fail("object allocation failed");
     obj->handle = ++next_handle;
     obj->destroy = destroy;
+    obj->class_id = class_id;
     obj->size = bytes;
     obj->next = objects;
     objects = obj;
     return obj->handle;
 }
 
-void uxb_object_check(uint64_t handle) {
-    lookup_object(handle);
+uint32_t uxb_object_check(uint64_t handle) {
+    return (*lookup_object(handle))->class_id;
+}
+
+void uxb_object_bad_target(void) {
+    fail("invalid virtual method target");
 }
 
 static FieldWord *object_word(uint64_t handle, uint32_t offset, uint32_t width,

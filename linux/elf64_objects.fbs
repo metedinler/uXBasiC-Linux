@@ -1,14 +1,31 @@
-' A named class has pointer storage. Do not infer this for arbitrary UDTs.
-Private Function ElfClassType(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByRef typeKey As String) As Integer
-    If typeKey = "" Then Return 0
-    For pc As Integer = 0 To m.instructionCount-1
-        If UXBMIRCanonicalId(m.instructions(pc)) <> UXB_OPID_MIR_OBJECT_NEW Then Continue For
-        If UCase(m.instructions(pc).operands(0)) = UCase(typeKey) Then Return 1
+' DELETE invokes one callback per object. Keep the same handle live for all
+' destructors, from the most derived class to the root, on an aligned stack.
+Private Function ElfDestructorChain(ByRef model As MIRModule, routines() As UxbElfRoutine, ByVal classIdx As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10), calls As String
+    For depth As Integer = 0 To model.vtableClassCount-1
+        Dim target As Integer = model.vtableClassDtorFunctionIndex(classIdx)
+        If target >= 0 Then
+            If target = 0 OrElse target >= model.functionCount Then Return 0
+            With routines(target)
+                If .arity <> 1 OrElse .carrier <> UXB_TID_VOID Then Return 0
+                If .argType(1) <> UXB_TID_PTR OrElse .indirect(1) Then Return 0
+            End With
+            calls &= "mov rdi, [rsp]" & nl & "call .Lfn" & ElfNum(target) & nl
+        End If
+        classIdx = ElfClassIndex(model, model.vtableClassBaseNames(classIdx))
+        If classIdx < 0 Then Exit For
     Next
-    Return 0
+    If classIdx >= 0 Then Return 0
+    If calls = "" Then
+        code &= "xor esi, esi" & nl
+    Else
+        code &= "jmp 4f" & nl & "3:" & nl & "push rdi" & nl & calls
+        code &= "pop rdi" & nl & "ret" & nl & "4:" & nl & "lea rsi, [rip+3b]" & nl
+    End If
+    Return 1
 End Function
 
-Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByRef used As Integer, ByRef ins As MIRIRInstruction, ByRef destType As Integer, ByRef code As String, ByRef why As String) As Integer
+Private Function ElfObjectCall(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByRef used As Integer, ByRef ins As MIRIRInstruction, ByRef destType As Integer, ByRef code As String, ByRef why As String) As Integer
     Dim invoke As MIRIRInstruction
     Dim nl As String = Chr(10), firstArg As Integer
     invoke.ReserveOperands(ins.operandCount)
@@ -17,31 +34,32 @@ Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult,
         Dim bytes As Integer = ValInt(ins.operands(1))
         If bytes < 8 OrElse ElfNum(bytes) <> ins.operands(1) Then Return 0
         Dim classKey As String = UCase(Trim(ins.operands(0)))
-        Dim hasCtor As Integer = 0
-        code &= "xor esi, esi" & nl
-        For j As Integer = 1 To m.functionCount-1
-            If routines(j).key = classKey & "_CTOR" Then hasCtor = 1
-            If routines(j).key <> classKey & "_DTOR" Then Continue For
-            If routines(j).arity <> 1 OrElse routines(j).carrier <> UXB_TID_VOID Then Return 0
-            If routines(j).argType(1) <> UXB_TID_PTR OrElse routines(j).indirect(1) Then Return 0
-            code &= "lea rsi, [rip+.Lfn" & ElfNum(j) & "]" & nl
-        Next
+        Dim classId As Integer = ElfClassIndex(model, classKey)
+        If classId < 0 Then Return 0
+        code &= "mov edx, " & ElfNum(classId) & nl
+        Dim ctor As Integer = model.vtableClassCtorFunctionIndex(classId)
+        If ElfDestructorChain(model, routines(), classId, code) = 0 Then Return 0
         used += 1
         slots(used).key = UCase(ins.resultName)
         slots(used).carrier = UXB_TID_PTR
         code &= "mov edi, " & ElfNum(bytes) & nl & "call uxb_object_new" & nl & "mov " & ElfMem(used) & ", rax" & nl
-        If hasCtor = 0 Then Return IIf(ins.operandCount = 2, 1, 0)
-        invoke.operands(0) = classKey & "_CTOR"
+        If ctor < 0 Then Return IIf(ins.operandCount = 2, 1, 0)
+        If ctor = 0 OrElse ctor >= m.functionCount Then Return 0
+        invoke.operands(0) = routines(ctor).key
         invoke.operands(1) = ins.resultName
         invoke.resultTypeId = UXB_TID_VOID
         firstArg = 2
     Else
         If ins.operandCount < 4 Then Return 0
-        Dim receiver As Integer = ElfFind(slots(), used, ins.operands(1))
+        Dim receiverName As String = ins.operands(1)
+        Select Case UCase(receiverName)
+        Case "SUPER", "ME": receiverName = "THIS"
+        End Select
+        Dim receiver As Integer = ElfFind(slots(), used, receiverName)
         If receiver = 0 OrElse slots(receiver).carrier <> UXB_TID_PTR Then Return 0
         code &= ElfResolve(slots(), receiver, "r10") & "mov rdi, " & ElfOperand(slots(), receiver, "r10") & nl & "call uxb_object_check" & nl
         invoke.operands(0) = ins.operands(0)
-        invoke.operands(1) = ins.operands(1)
+        invoke.operands(1) = receiverName
         ' An implicitly typed METHOD call carries a runtime placeholder.
         ' Recover the concrete ABI from the indexed routine, never from its name.
         If destType = UXB_TID_RUNTIME Then
@@ -52,7 +70,7 @@ Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult,
             Next
         End If
         invoke.resultTypeId = destType
-        invoke.resultName = ins.resultName
+        If destType <> UXB_TID_VOID Then invoke.resultName = ins.resultName
         firstArg = 4
     End If
     invoke.operandCount = 2
@@ -60,7 +78,28 @@ Private Function ElfObjectCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult,
         invoke.operands(invoke.operandCount) = ins.operands(j)
         invoke.operandCount += 1
     Next
-    Return ElfUserCall(m, routines(), slots(), used, invoke, code, why)
+    If UXBMIRCanonicalId(ins) <> UXB_OPID_MIR_VIRTUAL_CALL Then Return ElfUserCall(m, routines(), slots(), used, invoke, code, why)
+
+    ' uxb_object_check returns the live receiver class in eax. Select before
+    ' loading arguments so register and stack arguments use the normal ABI.
+    Dim slotId As Integer = ElfVirtualSlot(ins)
+    Dim owner As Integer = ElfVirtualOwner(model, ins, slotId)
+    Dim matched As Integer = 0
+    For e As Integer = 0 To model.vtableEntryCount-1
+        Dim target As Integer = ElfVirtualTarget(model, e, slotId, owner)
+        If target <= 0 OrElse target >= m.functionCount Then Continue For
+        If destType = UXB_TID_RUNTIME Then destType = routines(target).carrier
+        If destType <> routines(target).carrier Then Return 0
+        invoke.resultTypeId = destType
+        If destType = UXB_TID_VOID Then invoke.resultName = ""
+        invoke.operands(0) = routines(target).key
+        code &= "cmp eax, " & ElfNum(model.vtableEntryClassIndex(e)) & nl & "jne 1f" & nl
+        If ElfUserCall(m, routines(), slots(), used, invoke, code, why) = 0 Then Return 0
+        code &= "jmp 2f" & nl & "1:" & nl
+        matched = 1
+    Next
+    code &= "call uxb_object_bad_target" & nl & "2:" & nl
+    Return matched
 End Function
 
 Private Function ElfObjectField(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal receiver As Integer, ByRef code As String) As Integer

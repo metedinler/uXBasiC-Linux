@@ -138,6 +138,7 @@ Private Sub ElfEmitError(ByVal f As Integer, ByVal tag As String, ByVal msg As S
 End Sub
 
 #include once "elf64_storage.fbs"
+#include once "elf64_dispatch.fbs"
 #include once "elf64_calls.fbs"
 #include once "elf64_numeric.fbs"
 #include once "elf64_objects.fbs"
@@ -216,7 +217,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Dim argc As Integer = ins->operandCount
         Dim destType As Integer = ins->resultTypeId
         If ElfScalar(destType) = 0 AndAlso destType <> UXB_TID_VOID AndAlso destType <> UXB_TID_ARRAY AndAlso ins->resultName <> "" Then
-            If ElfClassType(m, ins->resultTypeSpelling) Then destType = UXB_TID_PTR
+            destType = ElfReferenceCarrier(model, destType, ins->resultTypeSpelling)
             If destType = UXB_TID_NAMED AndAlso opId = UXB_OPID_MIR_LOAD_CONST AndAlso ElfFlatRecordInit(m, i, endIdx) Then
                 i += 1
                 Continue For
@@ -299,9 +300,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If target = 0 Then Return 0
             code &= jumpOp & " " & blockPrefix & ElfNum(target) & nl
             Continue For
-        Case UXB_OPID_MIR_OBJECT_NEW, UXB_OPID_MIR_METHOD_CALL
-            If ElfObjectCall(m, routines(), slots(), used, *ins, destType, code, why) = 0 Then Return 0
-            If opId = UXB_OPID_MIR_OBJECT_NEW OrElse ins->resultName = "" Then Continue For
+        Case UXB_OPID_MIR_OBJECT_NEW, UXB_OPID_MIR_METHOD_CALL, UXB_OPID_MIR_VIRTUAL_CALL
+            If ElfObjectCall(model, m, routines(), slots(), used, *ins, destType, code, why) = 0 Then Return 0
+            If opId = UXB_OPID_MIR_OBJECT_NEW OrElse destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
             If destType = UXB_TID_F32 Then code &= "cvtss2sd xmm0, xmm0" & nl
             If ElfIsFloat(destType) Then code &= "movq rax, xmm0" & nl
         Case UXB_OPID_MIR_DELETE_OBJECT
@@ -461,7 +462,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         ElseIf destType = UXB_TID_STRING Then
             If slots(slot).staticText Then Return 0
             code &= ElfResolve(slots(), slot, "r10") & "lea rdi, " & ElfOperand(slots(), slot, "r10") & nl
-            code &= "mov rsi, rax" & nl & "mov edx, " & IIf(opId = UXB_OPID_MIR_ADD OrElse opId = UXB_OPID_MIR_CALL OrElse opId = UXB_OPID_MIR_METHOD_CALL, "1", "0") & nl
+            code &= "mov rsi, rax" & nl & "mov edx, " & IIf(opId = UXB_OPID_MIR_ADD OrElse opId = UXB_OPID_MIR_CALL OrElse opId = UXB_OPID_MIR_METHOD_CALL OrElse opId = UXB_OPID_MIR_VIRTUAL_CALL, "1", "0") & nl
             code &= "call uxb_text_store" & nl
             Continue For
         End If

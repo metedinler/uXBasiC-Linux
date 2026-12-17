@@ -1,0 +1,57 @@
+' Use the same class and function indices as the semantic MIR vtable.
+Private Function ElfClassIndex(ByRef model As MIRModule, ByVal spelling As String) As Integer
+    Dim key As String = UCase(Trim(spelling))
+    If key <> "" Then
+        For j As Integer = 0 To model.vtableClassCount-1
+            If model.vtableClassNames(j) = key Then Return j
+        Next
+    End If
+    Return -1
+End Function
+
+Private Function ElfReferenceCarrier(ByRef model As MIRModule, ByVal tid As Integer, ByVal spelling As String) As Integer
+    If tid <> UXB_TID_NAMED Then Return tid
+    If ElfClassIndex(model, spelling) >= 0 Then Return UXB_TID_PTR
+    Dim key As String = UCase(Trim(spelling))
+    For j As Integer = 0 To model.vtableInterfaceSlotCount-1
+        If model.vtableInterfaceNames(j) = key Then Return UXB_TID_PTR
+    Next
+    Return tid
+End Function
+
+' Interface slots are module-wide. A matching entry already identifies the
+' implementation, while a class slot also needs an ancestry check.
+Const ELF_INTERFACE_OWNER As Integer = -2
+Private Function ElfVirtualOwner(ByRef model As MIRModule, ByRef ins As MIRIRInstruction, ByVal slotId As Integer) As Integer
+    If slotId < 0 OrElse ins.operandCount < 4 Then Return -1
+    Dim key As String = UCase(Trim(ins.operands(3)))
+    Dim interfaceIdx As Integer = slotId - model.vtableInterfaceSlotBase
+    If interfaceIdx >= 0 AndAlso interfaceIdx < model.vtableInterfaceSlotCount Then
+        If model.vtableInterfaceNames(interfaceIdx) = key Then Return ELF_INTERFACE_OWNER
+        Return -1
+    End If
+    Return ElfClassIndex(model, key)
+End Function
+
+Private Function ElfVirtualSlot(ByRef ins As MIRIRInstruction) As Integer
+    If ins.operandCount < 4 Then Return -1
+    Dim token As String = ins.operands(0)
+    Dim sep As Integer = InStrRev(token, ":")
+    If Left(token,12) <> "__VT_SLOT__:" OrElse sep <= 12 Then Return -1
+    Dim raw As String = Mid(token,sep+1)
+    Dim idx As Integer = ValInt(raw)
+    If idx < 0 OrElse ElfNum(idx) <> raw Then Return -1
+    Return idx
+End Function
+
+Private Function ElfVirtualTarget(ByRef model As MIRModule, ByVal entry As Integer, ByVal slotId As Integer, ByVal owner As Integer) As Integer
+    If owner = -1 OrElse slotId < 0 OrElse model.vtableEntrySlots(entry) <> slotId Then Return -1
+    If owner = ELF_INTERFACE_OWNER Then Return model.vtableEntryFunctionIndex(entry)
+    Dim actual As Integer = model.vtableEntryClassIndex(entry)
+    For depth As Integer = 0 To model.vtableClassCount-1
+        If actual < 0 OrElse actual >= model.vtableClassCount Then Exit For
+        If actual = owner Then Return model.vtableEntryFunctionIndex(entry)
+        actual = ElfClassIndex(model, model.vtableClassBaseNames(actual))
+    Next
+    Return -1
+End Function

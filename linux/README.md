@@ -288,7 +288,7 @@ bölende hata metni ile çıkış kodunu denetler.
 
 ### ELF64 üzerinde sınıf alanları
 
-Tek sınıfta hizalı STRING, I8/U8, I16/U16, I32/U32, I64/U64, F32 ve F64
+Hizalı STRING, I8/U8, I16/U16, I32/U32, I64/U64, F32 ve F64
 alanları desteklenir. Aynı 8 bayt içinde bulunan sayısal alanlar kendi
 genişliklerinde okunur ve yazılır. THIS ve ME aynı nesneye erişir.
 F32 ve F64 yöntem sonuçları XMM0 üzerinden döner. Doğrudan yöntem çağrıları, NEW ile
@@ -297,6 +297,13 @@ yeniden kullanılmaz. DELETE sırasında yıkıcı alanlara erişebilir. Aynı
 nesneyi ikinci kez silmek yıkıcıyı tekrar çalıştırmaz. Alan okuma ve
 yazma metni uzunluğuyla kopyalar. Nesne kimliği C adresi değildir.
 
-Bu kapsam sanal çağrıları, kalıtım zincirlerini ve diğer alan türlerini
-içermez. `linux/tests/check_text.sh` bellek denetimli kopya ve silme
+Sanal çağrılar nesnenin gerçek sınıf kimliği ve MIR sanal yöntem
+tablosundaki yuva numarasıyla çözülür. Doğrudan çağrılar MIR hedefini
+korur. SUPER kurucuya aynı nesneyi geçirir. DELETE sırasında yıkıcılar
+türev sınıftan tabana doğru çağrılır. Boş ya da silinmiş başvuru ile
+sanal çağrı hata verir. Nesne oluşturma çağrısına sınıf kimliği eklendiği
+için eski assembly dosyalarını bu çalışma zamanı ile kullanmadan önce
+yeniden üretin.
+
+`linux/tests/check_text.sh` bellek denetimli kopya ve silme
 örneklerini ve silinmiş nesneye erişim hatasını sınar.

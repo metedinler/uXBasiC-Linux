@@ -77,22 +77,51 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         Dim caller As Integer = queue(pending)
         For pc As Integer = routines(caller).startIdx + 1 To routines(caller+1).startIdx - 1
             Dim item As MIRIRInstruction Ptr = @m.instructions(pc)
-            Dim callee As String, destructorKey As String = ""
+            Dim callee As String
             Select Case UXBMIRCanonicalId(*item)
+            Case UXB_OPID_MIR_VIRTUAL_CALL
+                Dim slotId As Integer = ElfVirtualSlot(*item)
+                If slotId < 0 Then Return 0
+                Dim owner As Integer = ElfVirtualOwner(model, *item, slotId)
+                For e As Integer = 0 To model.vtableEntryCount-1
+                    Dim target As Integer = ElfVirtualTarget(model, e, slotId, owner)
+                    If target <= 0 OrElse target >= count OrElse routines(target).reachable Then Continue For
+                    routines(target).reachable = 1
+                    queue(pending) = target
+                    pending += 1
+                Next
+                Continue For
             Case UXB_OPID_MIR_CALL, UXB_OPID_MIR_METHOD_CALL
                 callee = UCase(Trim(item->operands(0)))
             Case UXB_OPID_MIR_OBJECT_NEW
-                callee = UCase(Trim(item->operands(0))) & "_CTOR"
-                destructorKey = UCase(Trim(item->operands(0))) & "_DTOR"
+                Dim classIdx As Integer = ElfClassIndex(model, item->operands(0))
+                If classIdx < 0 Then Return 0
+                Dim ctor As Integer = model.vtableClassCtorFunctionIndex(classIdx)
+                If ctor > 0 AndAlso ctor < count AndAlso routines(ctor).reachable = 0 Then
+                    routines(ctor).reachable = 1
+                    queue(pending) = ctor
+                    pending += 1
+                End If
+                For depth As Integer = 0 To model.vtableClassCount-1
+                    Dim dtor As Integer = model.vtableClassDtorFunctionIndex(classIdx)
+                    If dtor > 0 AndAlso dtor < count AndAlso routines(dtor).reachable = 0 Then
+                        routines(dtor).reachable = 1
+                        queue(pending) = dtor
+                        pending += 1
+                    End If
+                    classIdx = ElfClassIndex(model, model.vtableClassBaseNames(classIdx))
+                    If classIdx < 0 Then Exit For
+                Next
+                Continue For
             Case Else
                 Continue For
             End Select
             For j As Integer = 1 To count-1
-                If routines(j).reachable OrElse (routines(j).key <> callee AndAlso routines(j).key <> destructorKey) Then Continue For
+                If routines(j).reachable OrElse routines(j).key <> callee Then Continue For
                 routines(j).reachable = 1
                 queue(pending) = j
                 pending += 1
-                If destructorKey = "" Then Exit For
+                Exit For
             Next
         Next
     Wend
@@ -114,6 +143,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
             For j As Integer = 1 To .arity
                 Dim nameArg As String = model.functions(count).paramVars(j-1)
                 .argType(j) = UXBMIRTypeId(model.functions(count).paramVarTypes(j-1))
+                .argType(j) = ElfReferenceCarrier(model, .argType(j), model.functions(count).paramVarTypes(j-1))
                 If .argType(j) = UXB_TID_ARRAY Then
                     Dim arrayType As String = Trim(model.functions(count).paramVarTypes(j-1))
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
@@ -142,7 +172,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     If declIdx >= m.instructionCount Then Return 0
                     Dim arg As MIRIRInstruction Ptr = @m.instructions(declIdx)
                     If UXBMIRCanonicalId(*arg) <> UXB_OPID_MIR_PARAM_DECL Then Return 0
-                    If arg->resultTypeId <> .argType(j) OrElse arg->resultName <> nameArg Then Return 0
+                    If ElfReferenceCarrier(model, arg->resultTypeId, arg->resultTypeSpelling) <> .argType(j) OrElse arg->resultName <> nameArg Then Return 0
                 End If
             Next
         End With
