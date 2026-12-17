@@ -99,7 +99,12 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
             For j As Integer = 1 To .arity
                 Dim nameArg As String = model.functions(count).paramVars(j-1)
                 .argType(j) = UXBMIRTypeId(model.functions(count).paramVarTypes(j-1))
-                If ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then Return 0
+                If .argType(j) = UXB_TID_ARRAY Then
+                    Dim arrayType As String = Trim(model.functions(count).paramVarTypes(j-1))
+                    If Len(arrayType) < 3 OrElse UXBMIRTypeId(Left(arrayType, Len(arrayType)-2)) <> UXB_TID_I32 Then Return 0
+                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
+                    Return 0
+                End If
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
                 If .argType(j) = UXB_TID_F64 AndAlso .arity <> 1 Then Return 0
                 If .indirect(j) Then
@@ -134,7 +139,9 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
         End If
         For argPosition As Integer = 1 To routines(j).arity
             Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
-            If slot = 0 OrElse ElfScalar(slots(slot).carrier) = 0 Then Return 0
+            If slot = 0 Then Return 0
+            If (slots(slot).carrier = UXB_TID_ARRAY) <> (routines(j).argType(argPosition) = UXB_TID_ARRAY) Then Return 0
+            If slots(slot).carrier <> UXB_TID_ARRAY AndAlso ElfScalar(slots(slot).carrier) = 0 Then Return 0
             If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0
             If routines(j).argType(argPosition) = UXB_TID_F64 Then
                 code &= ElfResolve(slots(), slot, "r10")

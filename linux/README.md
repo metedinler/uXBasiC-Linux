@@ -213,7 +213,12 @@ karşılaştırılır.
 
 Üretici MAIN ve EVENT girişlerinden doğrudan çağrılan yordamları izler.
 Kullanılmayan bir bildirimde dizi parametresi bulunması artık bu programın
-derlenmesini engellemez. Bir dizi ile çağrı yapılması henüz desteklenmez.
+derlenmesini engellemez. Tek boyutlu, sabit sınırlı I32 dizileri I32[] parametrelerine
+adresle aktarılır. LEN eleman sayısını döndürür. Yerel ve genel dizilerin alt sınırı korunur. Çağrılan yordamın
+yazdığı değer çağıranda görülür. Sınır aşımı standart hata akışına yazılır ve
+program 1 ile çıkar. Bu sürümde dizi başına en fazla 65.536 eleman ve dizi
+bulunan yordam başına en fazla 1 MiB yığın çerçevesi ayrılır. Özyineleme
+derinliği işletim sisteminin yığın sınırına bağlıdır. REDIM kapsam dışındadır.
 
 CLNG ve FIX için MIR yordamları tek F64 parametreyi XMM0 ile alır. CLNG en
 yakına yuvarlar ve eşit uzaklıkta çift tamsayıyı seçer. FIX sıfıra doğru

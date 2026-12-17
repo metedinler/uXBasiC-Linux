@@ -18,8 +18,11 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
     For g As Integer = 0 To model.globalVarCount-1
         Dim key As String = UCase(Trim(model.globalVars(g)))
         Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
-        If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then Return 0
-        If ElfScalar(carrier) = 0 OrElse carrier = UXB_TID_STRING Then Continue For
+        If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
+            If carrier <> UXB_TID_I32 Then Return 0
+            carrier = UXB_TID_ARRAY
+        End If
+        If (carrier <> UXB_TID_ARRAY AndAlso ElfScalar(carrier) = 0) OrElse carrier = UXB_TID_STRING Then Continue For
         If fn = 0 Then
             ro &= ".local .Lglobal" & ElfNum(g+1) & Chr(10) & ".comm .Lglobal" & ElfNum(g+1) & ",8,8" & Chr(10)
         Else

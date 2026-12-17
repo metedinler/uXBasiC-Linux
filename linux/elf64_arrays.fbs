@@ -1,0 +1,50 @@
+' One pointer per I32[] argument, including stacked arguments. The declaring
+' frame owns the lower bound, count and sign-extended elements in that order.
+Private Function ElfDeclareArray(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef code As String) As Integer
+    If UXBMIRTypeId(ins.operands(4)) <> UXB_TID_I32 Then Return 0
+    Dim lo As Integer = ValLng(ins.operands(1))
+    Dim hi As Integer = ValLng(ins.operands(2))
+    If hi < -2147483648LL OrElse hi > 2147483647 OrElse ins.operands(3) <> "4" Then Return 0
+    If lo < -2147483648LL OrElse lo > 2147483647 Then Return 0
+    Dim n As Integer = hi-lo+1
+    If n < 1 OrElse n > 65536 Then Return 0
+    If ElfNum(lo) <> ins.operands(1) OrElse ElfNum(hi) <> ins.operands(2) Then Return 0
+    Dim idx As Integer = ElfFind(slots(), used, ins.operands(0))
+    If idx = 0 Then
+        used += 1
+        idx = used
+        slots(idx).key = UCase(Trim(ins.operands(0)))
+        slots(idx).carrier = UXB_TID_ARRAY
+    ElseIf slots(idx).carrier <> UXB_TID_ARRAY OrElse slots(idx).globalId = 0 Then
+        Return 0
+    End If
+    If words = 0 Then words = UBound(slots)
+    words += n+2
+    If words > 131072 Then Return 0
+    Dim nl As String = Chr(10)
+    code &= "lea rdi, [rbp-" & ElfNum(words*8) & "]" & nl
+    code &= "mov " & ElfDirect(slots(), idx) & ", rdi" & nl
+    code &= "mov QWORD PTR [rdi], " & ElfNum(lo) & nl & "mov QWORD PTR [rdi+8], " & ElfNum(n) & nl
+    code &= "add rdi, 16" & nl & "xor eax, eax" & nl & "mov ecx, " & ElfNum(n) & nl & "rep stosq" & nl
+    Return 1
+End Function
+
+Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arr As Integer, ByVal idx As Integer, ByRef code As String) As Integer
+    If arr = 0 OrElse idx = 0 OrElse ins.resultTypeId <> UXB_TID_I32 Then Return 0
+    If slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(idx).carrier) = 0 Then Return 0
+    Dim nl As String = Chr(10)
+    code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
+    code &= "mov rcx, " & ElfOperand(slots(), idx, "r11") & nl
+    code &= "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
+    If UXBMIRCanonicalId(ins) = UXB_OPID_MIR_ARRAY_LOAD Then
+        If ins.operandCount <> 2 Then Return 0
+        code &= "mov rax, [rdx+rcx*8+16]" & nl
+    Else
+        If ins.operandCount <> 3 Then Return 0
+        Dim srcIdx As Integer = ElfFind(slots(), used, ins.operands(2))
+        If srcIdx = 0 OrElse ElfSigned(slots(srcIdx).carrier) = 0 Then Return 0
+        code &= ElfResolve(slots(), srcIdx, "r10") & "mov rax, " & ElfOperand(slots(), srcIdx, "r10") & nl
+        code &= ElfExtend(UXB_TID_I32) & "mov [rdx+rcx*8+16], rax" & nl
+    End If
+    Return 1
+End Function

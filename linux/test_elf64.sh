@@ -71,6 +71,17 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+check len_array 3 "$root/../tests/r2_len_array/len_array.uxb"
+check len_array_multidim 6 "$root/../tests/r2_len_array/len_array_multidim.uxb"
+check len_array_param 5 "$root/../tests/r2_len_array/len_array_param.uxb"
+suite="$root/../tests/array_params"
+for name in read_write_sum lower_bound forward_nested local_array_arg shadow_global stack_argument; do
+    check "$name" "$(tr -d "\r" <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+done
+check seventh "$(printf "21\n0")" "$root/../tests/elf_arrays/seventh.uxb"
+for name in oob_read oob_write oob_negative_index oob_plain_read oob_plain_write; do
+    check_error "$name" "array index out of bounds" "" <"$suite/$name.uxb"
+done
 check_error conversion_overflow 'uncaught THROW/ASSERT 6106' '' <<'UXB'
 PRINT CLNG(2147483647.5)
 UXB
