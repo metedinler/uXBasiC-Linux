@@ -358,12 +358,12 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. On beş programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. On dokuz programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı on beş örneği ve sınır dışı alan erişimini
+ELF64 aynı on dokuz örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve düz sayısal TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
@@ -377,3 +377,10 @@ okur. Windows x64 karşılaştırması için NASM, MinGW ve Wine ile
 Runtime dizininde uxb_runtime.dll, libuxb_runtime.a ve derlemenin
 gerektirmesi halinde libwinpthread-1.dll bulunmalıdır. Her program için
 Windows AST-x64 ve MIR-x64 çıktıları aynı beklenen dosyayla karşılaştırılır.
+
+Dinamik TYPE dizilerinin Windows x64 çıktısı için derleyiciyle birlikte
+`uxb_runtime.dll` dosyasını da yenileyin. Eski DLL 16 bayttan geniş bir
+öğeyi reddedip döngüyü boş gösterebilir. `dynamic_each_wide` altı I32
+içeren bir kaydın son alanını okur. Win64 AST yolu düz, sayısal ve aynı
+türle bağlanan kayıtları destekler. Yönetilen alanlar ve iç içe kayıt
+tanımları bu denetimin dışında kalır.
