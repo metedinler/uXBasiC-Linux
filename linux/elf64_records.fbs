@@ -1,0 +1,54 @@
+Private Function ElfRecordRead(ByVal tid As Integer, ByVal disp As Integer) As String
+    Dim addr As String = "[rdx+" & ElfNum(disp) & "]" & Chr(10)
+    Select Case ElfArrayWidth(tid)
+    Case 1: Return "movzx eax, BYTE PTR " & addr
+    Case 2: Return "movzx eax, WORD PTR " & addr
+    Case 4
+        If tid = UXB_TID_F32 Then Return "cvtss2sd xmm0, DWORD PTR " & addr & "movq rax, xmm0" & Chr(10)
+        Return "mov eax, DWORD PTR " & addr
+    Case 8: Return "mov rax, QWORD PTR " & addr
+    End Select
+    Return ""
+End Function
+
+Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arr As Integer, ByVal subIdx As Integer, ByRef code As String) As Integer
+    If arr = 0 OrElse subIdx = 0 OrElse slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(subIdx).carrier) = 0 Then Return 0
+    Dim ti As Integer = slots(arr).recordId - 1
+    Dim putValue As Integer = IIf(UXBMIRCanonicalId(ins) = UXB_OPID_MIR_ARRAY_FIELD_STORE, 1, 0)
+    If ti < 0 OrElse ins.operandCount <> 6 + putValue Then Return 0
+    If UCase(ins.operands(3+putValue)) <> gTypeLayouts(ti).typeName Then Return 0
+    Dim nl As String = Chr(10)
+    For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
+        With gTypeLayoutFields(fi)
+            If UCase(ins.operands(2)) <> UCase(.fieldName) Then Continue For
+            Dim tid As Integer = UXBMIRTypeId(.fieldTypeName)
+            If ins.resultTypeId <> tid OrElse ins.operands(4+putValue) <> ElfNum(.offsetBytes) OrElse ins.operands(5+putValue) <> ElfNum(.sizeBytes) Then Return 0
+            code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
+            code &= "mov rcx, " & ElfOperand(slots(), subIdx, "r11") & nl & "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
+            code &= "imul rcx, " & ElfNum(gTypeLayouts(ti).sizeBytes) & nl & "mov rdx, [rdx+16]" & nl & "add rdx, rcx" & nl
+            If putValue = 0 Then
+                code &= ElfRecordRead(tid, .offsetBytes)
+            Else
+                Dim src As Integer = ElfFind(slots(), used, ins.operands(3))
+                If src = 0 OrElse ElfArrayWidth(slots(src).carrier) = 0 Then Return 0
+                code &= ElfLoadBits(slots(), src, "r10", "rax")
+                If ElfIsFloat(tid) Then
+                    If ElfAsDouble(slots(src).carrier, "rax", "xmm0", code) = 0 Then Return 0
+                    If tid = UXB_TID_F32 Then code &= "cvtsd2ss xmm0, xmm0" & nl
+                    code &= "movq rax, xmm0" & nl
+                ElseIf ElfIsFloat(slots(src).carrier) Then
+                    Return 0
+                End If
+                Dim dst As String = "[rdx+" & ElfNum(.offsetBytes) & "], "
+                Select Case .sizeBytes
+                Case 1: code &= "mov BYTE PTR " & dst & "al" & nl
+                Case 2: code &= "mov WORD PTR " & dst & "ax" & nl
+                Case 4: code &= "mov DWORD PTR " & dst & "eax" & nl
+                Case 8: code &= "mov QWORD PTR " & dst & "rax" & nl
+                End Select
+            End If
+            Return 1
+        End With
+    Next
+    Return 0
+End Function

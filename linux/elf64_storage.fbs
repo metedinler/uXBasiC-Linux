@@ -48,6 +48,20 @@ Private Function ElfArrayWidth(ByVal id As Integer) As Integer
     Return 0
 End Function
 
+' One-based layout handles. Only flat fields without managed ownership.
+Private Function ElfRecordLayout(ByRef spelling As String) As Integer
+    Dim ti As Integer = FindTypeLayoutIndex(spelling)
+    If ti < 0 OrElse gTypeLayouts(ti).sizeBytes <= 0 Then Return 0
+    For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
+        With gTypeLayoutFields(fi)
+            Dim tid As Integer = UXBMIRTypeId(.fieldTypeName)
+            If .isArray OrElse ElfArrayWidth(tid) = 0 OrElse ElfArrayWidth(tid) <> .sizeBytes Then Return 0
+            If .offsetBytes < 0 OrElse .offsetBytes + .sizeBytes > gTypeLayouts(ti).sizeBytes Then Return 0
+        End With
+    Next
+    Return ti + 1
+End Function
+
 ' Keep borrowed object handles distinct from owning STRING values and raw PTR.
 Private Function ElfArrayElement(ByRef model As MIRModule, ByVal spelling As String) As Integer
     Dim tid As Integer = UXBMIRTypeId(spelling)
@@ -63,10 +77,14 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
     For g As Integer = 0 To model.globalVarCount-1
         Dim key As String = UCase(Trim(model.globalVars(g)))
         Dim elementId As Integer = 0
+        Dim recordId As Integer = 0
         Dim carrier As Integer = ElfReferenceCarrier(model, UXBMIRTypeId(model.globalVarTypes(g)), model.globalVarTypes(g))
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
             carrier = ElfArrayElement(model, model.globalVarTypes(g))
-            If ElfElementWidth(carrier) = 0 Then Return 0
+            If ElfElementWidth(carrier) = 0 Then
+                recordId = ElfRecordLayout(model.globalVarTypes(g))
+                If recordId = 0 Then Return 0
+            End If
             elementId = carrier
             carrier = UXB_TID_ARRAY
         End If
@@ -85,6 +103,7 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         slots(used).key = key
         slots(used).carrier = carrier
         slots(used).elementId = elementId
+        slots(used).recordId = recordId
         slots(used).addressable = 1
         slots(used).globalId = g+1
     Next

@@ -18,6 +18,11 @@ Private Function ElfResizeArray(ByRef ins As MIRIRInstruction, slots() As UxbElf
     If idx = 0 OrElse slots(idx).carrier <> UXB_TID_ARRAY Then Return 0
     If ElfBoundValue(ins.operands(1), "rsi", slots(), used, code) = 0 Then Return 0
     If ElfBoundValue(ins.operands(2), "rdx", slots(), used, code) = 0 Then Return 0
+    If slots(idx).recordId > 0 Then
+        code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10) & "mov ecx, " & ElfNum(mode) & Chr(10)
+        code &= "mov r8, " & ElfNum(gTypeLayouts(slots(idx).recordId-1).sizeBytes) & Chr(10) & "call uxb_resize_record" & Chr(10)
+        Return 1
+    End If
     code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10)
     code &= "mov ecx, " & ElfNum(mode) & Chr(10) & IIf(slots(idx).elementId = UXB_TID_STRING, "call uxb_resize_text", "call uxb_resize_integer") & Chr(10)
     Return 1
@@ -26,6 +31,11 @@ End Function
 Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef initCode As String, ByRef cleanup As String, ByRef code As String) As Integer
     Dim elem As Integer = ElfArrayElement(model, ins.operands(4))
     Dim stride As Integer = ElfElementWidth(elem)
+    Dim recordId As Integer = 0
+    If stride = 0 Then
+        recordId = ElfRecordLayout(ins.operands(4))
+        If recordId > 0 Then stride = gTypeLayouts(recordId-1).sizeBytes
+    End If
     If stride = 0 OrElse ins.operands(3) <> ElfNum(stride) Then Return 0
     Dim mode As Integer = 0
     If ins.operandCount = 6 Then
@@ -39,10 +49,11 @@ Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRIns
         slots(idx).key = UCase(Trim(ins.operands(0)))
         slots(idx).carrier = UXB_TID_ARRAY
         slots(idx).elementId = elem
+        slots(idx).recordId = recordId
     ElseIf slots(idx).carrier <> UXB_TID_ARRAY OrElse slots(idx).globalId = 0 Then
         Return 0
     End If
-    If slots(idx).elementId <> elem Then Return 0
+    If slots(idx).elementId <> elem OrElse slots(idx).recordId <> recordId Then Return 0
     If words = 0 Then words = UBound(slots)
     words += 3
     Dim nl As String = Chr(10)
@@ -61,7 +72,7 @@ Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRIns
 End Function
 
 Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arr As Integer, ByVal idx As Integer, ByRef code As String) As Integer
-    If arr = 0 OrElse idx = 0 OrElse ins.resultTypeId <> slots(arr).elementId Then Return 0
+    If arr = 0 OrElse idx = 0 OrElse slots(arr).recordId <> 0 OrElse ins.resultTypeId <> slots(arr).elementId Then Return 0
     If slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(idx).carrier) = 0 Then Return 0
     Dim nl As String = Chr(10)
     code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl

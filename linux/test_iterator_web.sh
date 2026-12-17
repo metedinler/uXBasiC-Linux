@@ -12,7 +12,8 @@ import sys
 suite = Path('tests/iterators')
 work = Path(sys.argv[1])
 cases = {}
-for name in ('type_array_snapshot', 'type_array_each_probe', 'array_snapshot_live_mutation',
+for name in ('array_each_text_mutation', 'type_array_mixed', 'type_array_nested',
+             'type_array_snapshot', 'type_array_each_probe', 'array_snapshot_live_mutation',
              'array_each', 'array_each_float', 'array_each_single', 'array_each_string',
              'dynamic_array_do_each', 'dynamic_array_each'):
     source = suite / (name + '.uxb')

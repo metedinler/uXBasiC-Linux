@@ -48,13 +48,14 @@ done
 if (( ${#libs[@]} )); then
     libs=(-L"$out/lib" "${libs[@]}" -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
-if grep -Eq "^call uxb_(text|object)_" "$tmp/main.s"; then
+if grep -Eq "^call uxb_(text_|object_|each_)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_text_runtime.c")
 fi
 if grep -qx "call uxb_print_float" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_float_runtime.c")
 fi
-if grep -Eqx "call uxb_resize_(integer|text)" "$tmp/main.s"; then
+if grep -qx "call uxb_each_open" "$tmp/main.s"; then libs+=(-DUXB_ELF_EACH); fi
+if grep -Eqx "call uxb_(resize_(integer|text|record)|each_open)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_array_runtime.c")
 fi
 "${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -o "$tmp/program"

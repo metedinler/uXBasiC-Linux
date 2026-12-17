@@ -358,7 +358,15 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. Dokuz programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. On iki programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
+
+ELF64 aynı on iki örneği ve sınır dışı alan erişimini
+`linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
+içeriğini ve düz sayısal TYPE kayıtlarını başlangıçta kopyalar. DO EACH
+her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
+döngünün konumu ve kopyası ayrıdır. Yönetilen alanlı ve iç içe TYPE
+dizileri bu yolun kapsamı dışındadır. ELF64 programını elle bağlarken
+`linux/run_uxb.sh` içindeki UXB_ELF_EACH seçeneği ve C dosyaları gerekir.
