@@ -13330,3 +13330,21 @@ Linux'ta 1148/1148 yüzey ve 63/63 DATA denetimi geçti. ELF64 üzerinde
 `**=` için sonuç türü, karışık sayısal türlerin karşılaştırması ve
 `CINT(TRUE)` düzeltildi. Dört eski örneğin yedi motorda 28/28 koşusu,
 Linux regresyonunda 922/922 ve ELF64 paketinde 348/348 denetim geçti.
+
+#### 17 Aralık 2026 — S-437 karekök ve S-816 adlandırma
+
+Dil yüzeyinde yalnızca `SQR` var. `SQRT` kullanımı TIP-P6 tanısı verir.
+S-437 için AST ve MIR artık negatif girdide x64 ve web motorlarıyla aynı
+IEEE NaN değerini döndürüyor. Bu karar KAPSAM-066 kaydındaki eski
+`SQR(-1)` hata davranışının yerini aldı. `LOG(0)` farkı açık.
+
+R2 381 için `edges.uxb` artık 16, 0.25, iç içe çağrı, farklı harf
+büyüklükleri, -1, -0.25 ve NaN girdilerini de sınar. Kapsam raporu
+`edges` veya metin argümanı denetimi eksikse 381'i geçti saymaz.
+
+Full ve Linux derleyicilerinin ürettiği 119 satırlık yerleşik işlev
+tabloları aynı. `check_sqr_registry.py` tek bir SQR kaydı, F64 sonuç,
+NUMONLY:1 ve ALL ilkelerini denetliyor. `tests/r2_sqr` ek paketi F64
+değişkeni, sonsuz değerler ve eksi sıfırın yazdırılmasını sınar.
+
+Yüzey 1148/1148, DATA 63/63, ek SQR 7/7, eski örnekler 28/28, genel Linux 922/922 ve ELF64 348/348 geçti.
