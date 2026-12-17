@@ -18,10 +18,12 @@ Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     If ti < 0 OrElse ins.operandCount <> 6 + putValue Then Return 0
     If UCase(ins.operands(3+putValue)) <> gTypeLayouts(ti).typeName Then Return 0
     Dim nl As String = Chr(10)
-    For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
-        With gTypeLayoutFields(fi)
+    Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
+    If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
+    For fi As Integer = 0 To leafCount - 1
+        With leaves(fi)
             If UCase(ins.operands(2)) <> UCase(.fieldName) Then Continue For
-            Dim tid As Integer = UXBMIRTypeId(.fieldTypeName)
+            Dim tid As Integer = .carrier
             If ins.resultTypeId <> tid OrElse ins.operands(4+putValue) <> ElfNum(.offsetBytes) OrElse ins.operands(5+putValue) <> ElfNum(.sizeBytes) Then Return 0
             code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
             code &= "mov rcx, " & ElfOperand(slots(), subIdx, "r11") & nl & "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl

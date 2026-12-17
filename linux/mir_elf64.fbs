@@ -399,10 +399,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 Dim ti As Integer = slots(lhs).itemId-1
                 If UCase(ins->resultTypeSpelling) <> gTypeLayouts(ti).typeName Then Return 0
                 code &= "mov rdx, " & ElfDirect(slots(), lhs) & nl
-                For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
-                    With gTypeLayoutFields(fi)
+                Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
+                If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
+                For fi As Integer = 0 To leafCount - 1
+                    With leaves(fi)
                         Dim fld As Integer = ElfFind(slots(), used, ins->resultName & "." & .fieldName)
-                        If fld = 0 OrElse slots(fld).carrier <> UXBMIRTypeId(.fieldTypeName) Then Return 0
+                        If fld = 0 OrElse slots(fld).carrier <> .carrier Then Return 0
                         code &= ElfRecordRead(slots(fld).carrier, .offsetBytes)
                         code &= ElfResolve(slots(), fld, "r10") & ElfStoreBits(slots(), fld)
                     End With

@@ -39,26 +39,13 @@ End Function
 
 ' The MIR stride describes the source type. ELF64 keeps normalized qwords.
 Private Function ElfArrayWidth(ByVal id As Integer) As Integer
-    Select Case As Const id
-    Case UXB_TID_I8, UXB_TID_U8: Return 1
-    Case UXB_TID_I16, UXB_TID_U16: Return 2
-    Case UXB_TID_I32, UXB_TID_U32, UXB_TID_F32: Return 4
-    Case UXB_TID_I64, UXB_TID_U64, UXB_TID_F64: Return 8
-    End Select
-    Return 0
+    Return UXBNumericLeafWidth(id)
 End Function
 
-' One-based layout handles. Only flat fields without managed ownership.
 Private Function ElfRecordLayout(ByRef spelling As String) As Integer
     Dim ti As Integer = FindTypeLayoutIndex(spelling)
-    If ti < 0 OrElse gTypeLayouts(ti).sizeBytes <= 0 Then Return 0
-    For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
-        With gTypeLayoutFields(fi)
-            Dim tid As Integer = UXBMIRTypeId(.fieldTypeName)
-            If .isArray OrElse ElfArrayWidth(tid) = 0 OrElse ElfArrayWidth(tid) <> .sizeBytes Then Return 0
-            If .offsetBytes < 0 OrElse .offsetBytes + .sizeBytes > gTypeLayouts(ti).sizeBytes Then Return 0
-        End With
-    Next
+    Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
+    If UXBRecordLeaves(ti, leaves(), leafCount) = 0 Then Return 0
     Return ti + 1
 End Function
 
