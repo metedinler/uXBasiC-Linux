@@ -43,4 +43,5 @@ cxx=("${CXX:-g++}" -O2 -std=c++17 -I"$src/uxclz/include")
 "${cxx[@]}" "$src/uxclz/tests/uxclz_smoke.cpp" -L"$out" -luxclz -Wl,-rpath,'$ORIGIN' -o "$out/uxclz_smoke"
 "$out/uxclz_smoke"
 "$here/build_runtime.sh" "$out"
-python3 "$here/check_libraries.py" "$out"
+python3 "$here/check_libraries.py" "$out" "$out/checked_calls.json"
+python3 "$here/check_library_exports.py" "$out"

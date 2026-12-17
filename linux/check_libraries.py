@@ -107,15 +107,28 @@ for h in (compressed, plain):
 check(call("uxffi", "uxffi_version", I, []), 131, "FFI ABI")
 check(call("uxffi", "uxffi_max_args", I, []), 10, "FFI argument limit")
 # ABI10 STRPTR transfers ownership of a bounded copy through a one-use token.
-token, status, error = H(), D(), c.create_string_buffer(256)
-ok = call("uxffi", "uxffi_invoke10", I, [S, S, I, I, P, P, P, P, P, S, I],
-          bytes(root / "libuxnn2.so"), b"uxnn2_backend", 7, 0, None, None, None,
-          c.byref(token), c.byref(status), error, len(error))
-check(ok, 1, f"FFI STRPTR {error.value!r}")
+def backend_token():
+    token, status, error = H(), D(), c.create_string_buffer(256)
+    ok = call("uxffi", "uxffi_invoke10", I, [S, S, I, I, P, P, P, P, P, S, I],
+              bytes(root / "libuxnn2.so"), b"uxnn2_backend", 7, 0, None, None, None,
+              c.byref(token), c.byref(status), error, len(error))
+    check(ok, 1, f"FFI STRPTR {error.value!r}")
+    return token.value
+
+
+token = backend_token()
 buf = c.create_string_buffer(128)
-check(call("uxffi", "uxffi_copy_string", I, [c.c_uint32, S, I], token.value, buf, len(buf)), 1, "FFI copy")
+check(call("uxffi", "uxffi_copy_string", I, [c.c_uint32, S, I], token, buf, len(buf)), 1, "FFI copy")
 check(buf.value, call("uxnn2", "uxnn2_backend", S, []), "FFI text")
-check(call("uxffi", "uxffi_string_length", I, [c.c_uint32], token.value), 0, "FFI released token")
+check(call("uxffi", "uxffi_string_length", I, [c.c_uint32], token), 0, "FFI released token")
+token = backend_token()
+check(call("uxffi", "uxffi_release_handle", I, [c.c_uint32], token), 1, "explicit release")
+check(call("uxffi", "uxffi_release_handle", I, [c.c_uint32], token), 0, "duplicate release")
+pending = [backend_token(), backend_token()]
+check(pending[0] != pending[1], True, "distinct active tokens")
+call("uxffi", "uxffi_clear_handles", None, [])
+for token in pending:
+    check(call("uxffi", "uxffi_string_length", I, [c.c_uint32], token), 0, "cleared token")
 call("uxffi", "uxffi_shutdown", None, [])
 big = handle("uxb_bigfp", "uxb_bigf_init", 256)
 try:

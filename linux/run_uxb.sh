@@ -38,7 +38,15 @@ trap 'rm -rf -- "$tmp"' EXIT
 ) >>"$elfLog" 2>&1
 libs=()
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
-    libs=(-L"$out/lib" -luxcollections -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
+    libs+=(-luxcollections)
+fi
+for module in uxmath uxstats uxstats2; do
+    if grep -q "^call ${module}_" "$tmp/main.s"; then
+        libs+=("-l$module")
+    fi
+done
+if (( ${#libs[@]} )); then
+    libs=(-L"$out/lib" "${libs[@]}" -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
 if grep -Eq "^call uxb_(text|object)_" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_text_runtime.c")

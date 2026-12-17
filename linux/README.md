@@ -272,12 +272,31 @@ anında görür. Dizi elemanı ve kayıt alanı aktarımları bu testin dışın
 
 `python3 linux/tests/check_float.py` dört işlem için 420 sonucu karşılaştırır.
 
-`elf64_ffi.fbs` sadece tanımlı 28 uxcollections C imzasını kabul eder.
-Kütüphane adı, sembol, CDECL, dönüş ve parametre türleri denetlenir.
-`tests/elf_numeric/collections.uxb` liste, yığın, kuyruk ve çift uçlu kuyruk
-işlemlerini doğrular. Çalıştırılabilir dosya taşındığında yanında `lib`
-dizininde `libuxcollections.so` bulunmalıdır. Sistemde GLib 2 gerekir.
-Derleyici ortamındaki linux/out/lib de arama yoluna eklenir.
+### Sayısal C kitaplıkları
+
+ELF64 üreticisi 28 uxcollections, 42 uxmath, 40 uxstats ve 56 uxstats2
+imzasını kabul eder. Kütüphane adı, sembol, CDECL, dönüş ve parametre
+türleri denetlenir. System V kurallarına göre tamsayı ve adresler ile
+F64 değerleri ayrı yazmaç gruplarına yerleştirilir. İmza sınaması,
+kullanıcının verdiği belleğin boyutunu veya adresin geçerliliğini doğrulamaz.
+
+`python3 linux/generate_elf64_ffi.py --check` ile üç sayısal modülün
+C başlıklarını ve üretilen tabloyu karşılaştırın. Bir bildirim değiştiyse
+aynı komutu `--check` olmadan çalıştırıp tabloyu gözden geçirin.
+`linux/test_elf64.sh` derlenen örneklerin içe aktardığı sembolleri
+kitaplıkların dışa aktardığı sembollerle karşılaştırır ve çıktıları
+AST ile MIR sonuçlarıyla birlikte denetler. Modül seçimi çağrıya bağlıdır.
+Programı taşırken gereken .so dosyalarını çalıştırılabilirin yanındaki
+`lib/` dizinine koyun. Derleme dizinindeki `linux/out/lib` de arama
+yolundadır. uxcollections ayrıca sistemde GLib 2 gerektirir.
+
+`linux/build_libraries.sh` sonunda `checked_calls.json` doğrudan ctypes
+çağrılarını, `export_coverage.json` ise bu listeyle birlikte başarılı
+uxclz ve BIGFP testlerindeki dinamik bağlantıları gösterir.
+`native_imports` işlev bazında çağrı sayacı değildir. Karşılaştırma
+`nm -D` çıktısındaki güçlü T sembollerini kapsar, C++ adlarını dışarıda
+bırakır. Ayrı uygulama testleri olan uxb_runtime için eksikler raporlanır.
+Diğer denetlenen kitaplıklarda eksik ya da bilinmeyen sembol hata verir.
 
 ### İşaretsiz 64 bit işlemler
 

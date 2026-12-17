@@ -159,6 +159,22 @@ if "$root/run_uxb.sh" elf64 invalid_ffi.uxb -o invalid_ffi; then exit 1; fi
 test ! -e invalid_ffi
 echo "PASS invalid_ffi"
 suite="$root/../tests/elf_numeric"
+for module in math stats stats2; do
+    name="${module}_native"
+    expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
+    check "$name" "$expected" "$suite/$name.uxb"
+    readelf -d "$name" | grep -F "libux$module.so" >/dev/null
+    nm -D --undefined-only "$name" | awk '{print $NF}' | grep "^ux${module}_" | sort >imported
+    nm -D --defined-only "$root/out/lib/libux$module.so" | awk '{print $NF}' | grep "^ux${module}_" | sort >exported
+    diff -u exported imported
+done
+for spec in 'uxstats.dll uxmath_relu F64 F64' 'uxmath.dll uxmath_relu I32 F64' 'uxmath.dll uxmath_relu F64 I32'; do
+    read -r dll symbol ret signature <<<"$spec"
+    printf 'PRINT CALL(DLL, "%s", "%s", %s, CDECL, "%s", 2.0)\n' "$dll" "$symbol" "$ret" "$signature" >bad_proto.uxb
+    if "$root/run_uxb.sh" elf64 bad_proto.uxb -o bad_proto; then exit 1; fi
+    test ! -e bad_proto
+done
+echo "PASS reject_bad_numeric_prototypes"
 expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["unsigned_ops"]["output"])' "$suite/cases.json")
 check unsigned_ops "$expected" "$suite/unsigned_ops.uxb"
 expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["floats"]["output"])' "$suite/cases.json")

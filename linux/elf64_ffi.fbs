@@ -5,27 +5,32 @@ Private Function ElfFfiLiteral(slots() As UxbElfSlot, ByVal used As Integer, ByR
     Return slots(idx).literalText
 End Function
 
-Private Function ElfCollectionCall(slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String) As Integer
+Private Function ElfNativeCall(slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String) As Integer
     If ins.operandCount < 5 Then Return 0
-    If UCase(ElfFfiLiteral(slots(), used, ins.operands(1))) <> "UXCOLLECTIONS.DLL" Then Return 0
+    Dim libraryName As String = UCase(ElfFfiLiteral(slots(), used, ins.operands(1)))
     If UCase(ElfFfiLiteral(slots(), used, ins.operands(4))) <> "CDECL" Then Return 0
     Dim symbol As String = ElfFfiLiteral(slots(), used, ins.operands(2))
     Dim arity As Integer, expected As Integer, signature As String, ret As String
-    Select Case symbol
-    Case "uxc_list_new", "uxc_queue_new", "uxc_stack_new", "uxc_deque_new"
-        expected = UXB_TID_PTR: ret = "PTR"
-    Case "uxcollections_version", "uxcollections_uses_glib"
-        expected = UXB_TID_I32: ret = "I32"
-    Case "uxc_list_free", "uxc_queue_free", "uxc_stack_free", "uxc_deque_free", "uxc_list_clear", "uxc_stack_clear", "uxc_queue_clear", "uxc_deque_clear"
-        expected = UXB_TID_VOID: ret = "VOID": arity = 1: signature = "PTR"
-    Case "uxc_list_count", "uxc_stack_count", "uxc_queue_count", "uxc_deque_count", "uxc_queue_pop_i64", "uxc_stack_pop_i64", "uxc_deque_pop_front_i64", "uxc_deque_pop_back_i64"
-        expected = UXB_TID_I64: ret = "I64": arity = 1: signature = "PTR"
-    Case "uxc_list_push_i64", "uxc_queue_push_i64", "uxc_stack_push_i64", "uxc_deque_push_front_i64", "uxc_deque_push_back_i64"
-        expected = UXB_TID_VOID: ret = "VOID": arity = 2: signature = "PTR,I64"
-    Case "uxc_list_get_i64"
-        expected = UXB_TID_I64: ret = "I64": arity = 2: signature = "PTR,I64"
-    Case Else
-        Return 0
+    Select Case libraryName
+    Case "UXCOLLECTIONS.DLL"
+        Select Case symbol
+        Case "uxc_list_new", "uxc_queue_new", "uxc_stack_new", "uxc_deque_new"
+            expected = UXB_TID_PTR: ret = "PTR"
+        Case "uxcollections_version", "uxcollections_uses_glib"
+            expected = UXB_TID_I32: ret = "I32"
+        Case "uxc_list_free", "uxc_queue_free", "uxc_stack_free", "uxc_deque_free", "uxc_list_clear", "uxc_stack_clear", "uxc_queue_clear", "uxc_deque_clear"
+            expected = UXB_TID_VOID: ret = "VOID": arity = 1: signature = "PTR"
+        Case "uxc_list_count", "uxc_stack_count", "uxc_queue_count", "uxc_deque_count", "uxc_queue_pop_i64", "uxc_stack_pop_i64", "uxc_deque_pop_front_i64", "uxc_deque_pop_back_i64"
+            expected = UXB_TID_I64: ret = "I64": arity = 1: signature = "PTR"
+        Case "uxc_list_push_i64", "uxc_queue_push_i64", "uxc_stack_push_i64", "uxc_deque_push_front_i64", "uxc_deque_push_back_i64"
+            expected = UXB_TID_VOID: ret = "VOID": arity = 2: signature = "PTR,I64"
+        Case "uxc_list_get_i64"
+            expected = UXB_TID_I64: ret = "I64": arity = 2: signature = "PTR,I64"
+        Case Else
+            Return 0
+        End Select
+    #include "elf64_numeric_ffi.bi"
+    Case Else: Return 0
     End Select
     If ins.resultTypeId <> expected Then Return 0
     If expected = UXB_TID_VOID Then
@@ -39,17 +44,32 @@ Private Function ElfCollectionCall(slots() As UxbElfSlot, ByVal used As Integer,
         If ins.operandCount <> 6 + arity Then Return 0
         If UCase(ElfFfiLiteral(slots(), used, ins.operands(5))) <> signature Then Return 0
     End If
+    ' System V counts INTEGER and SSE register arguments independently.
+    Dim gp As Integer, fp As Integer, startPos As Integer = 1
+    signature &= ","
     For j As Integer = 1 To arity
         Dim idx As Integer = ElfFind(slots(), used, ins.operands(5+j))
         If idx = 0 Then Return 0
-        If j = 1 Then
+        Dim sep As Integer = InStr(startPos, signature, ",")
+        Dim argType As Integer = UXBMIRTypeId(Mid(signature, startPos, sep - startPos))
+        startPos = sep + 1
+        If argType = UXB_TID_PTR Then
             If slots(idx).carrier <> UXB_TID_U64 AndAlso slots(idx).carrier <> UXB_TID_PTR Then Return 0
-        ElseIf slots(idx).carrier <> UXB_TID_I64 Then
+        ElseIf slots(idx).carrier <> argType Then
             Return 0
         End If
-        code &= ElfResolve(slots(), idx, "r10")
-        code &= "mov " & ElfArgRegister(j) & ", " & ElfOperand(slots(), idx, "r10") & Chr(10)
+        If argType = UXB_TID_F64 Then
+            If fp >= 8 Then Return 0
+            code &= ElfLoadFloat(slots(), idx, "r10", "xmm" & ElfNum(fp))
+            fp += 1
+        Else
+            gp += 1
+            If gp > 6 Then Return 0
+            code &= ElfResolve(slots(), idx, "r10")
+            code &= "mov " & ElfArgRegister(gp) & ", " & ElfOperand(slots(), idx, "r10") & Chr(10)
+        End If
     Next
     code &= "call " & symbol & "@PLT" & Chr(10)
+    If expected = UXB_TID_F64 Then code &= "movq rax, xmm0" & Chr(10)
     Return 1
 End Function

@@ -365,7 +365,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
                 If ElfFloatService(builtinId, code) = 0 Then Return 0
             ElseIf ins->operands(0) = "DLL" Then
-                If ElfCollectionCall(slots(), used, *ins, code) = 0 Then Return 0
+                If ElfNativeCall(slots(), used, *ins, code) = 0 Then Return 0
                 If destType = UXB_TID_VOID Then Continue For
             Else
                 If ElfUserCall(model, m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
