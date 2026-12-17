@@ -177,12 +177,23 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).elementId = routines(fn).elementId(j)
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
-        If slots(used).carrier = UXB_TID_F64 Then
-            code &= "movq rax, xmm0" & nl
+        Dim argLoc As Integer = routines(fn).location(j)
+        If ElfIsFloat(slots(used).carrier) Then
+            Dim xmm As String = "xmm8"
+            If argLoc > 0 Then
+                xmm = "xmm" & ElfNum(argLoc-1)
+            Else
+                code &= "movq xmm8, " & ElfIncomingArg(argLoc) & nl
+            End If
+            If slots(used).carrier = UXB_TID_F32 Then
+                code &= "cvtss2sd xmm8, " & xmm & nl
+                xmm = "xmm8"
+            End If
+            code &= "movq rax, " & xmm & nl
         Else
-            code &= "mov rax, " & ElfIncomingArg(j) & nl
+            code &= "mov rax, " & ElfIncomingArg(argLoc) & nl
+            If slots(used).indirect = 0 Then code &= ElfExtend(slots(used).carrier)
         End If
-        If slots(used).indirect = 0 Then code &= ElfExtend(slots(used).carrier)
         code &= "mov " & ElfMem(used) & ", rax" & nl
     Next
     If ElfGlobals(model, fn, slots(), used, ro) = 0 Then Return 0
@@ -247,8 +258,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If argc = 1 AndAlso ins->operands(0) = "__result__" Then lhs = ElfFind(slots(), used, routines(fn).key)
                 If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(lhs).carrier = UXB_TID_STRING Then Return 0
                 code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
-                If routines(fn).carrier = UXB_TID_F64 Then
+                If ElfIsFloat(routines(fn).carrier) Then
                     If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
+                    code &= "movq rax, xmm0" & nl
                 ElseIf ElfIsFloat(slots(lhs).carrier) Then
                     Return 0
                 End If
@@ -316,7 +328,8 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Else
                 If ElfUserCall(m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
                 If destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
-                If destType = UXB_TID_F64 Then code &= "movq rax, xmm0" & nl
+                If destType = UXB_TID_F32 Then code &= "cvtss2sd xmm0, xmm0" & nl
+                If ElfIsFloat(destType) Then code &= "movq rax, xmm0" & nl
             End If
         Case UXB_OPID_MIR_FNEG
             If argc <> 1 OrElse lhs = 0 OrElse ElfIsFloat(destType) = 0 OrElse ElfIsFloat(slots(lhs).carrier) = 0 Then Return 0
@@ -397,6 +410,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     If Len(cleanup) Then
         body &= "sub rsp, 16" & nl & "mov [rsp], rax" & nl & cleanup & "mov rax, [rsp]" & nl
     End If
+    ' free() may clobber XMM0. Restore the return value after owner cleanup.
+    If ElfIsFloat(routines(fn).carrier) Then body &= "movq xmm0, rax" & nl
+    If routines(fn).carrier = UXB_TID_F32 Then body &= "cvtsd2ss xmm0, xmm0" & nl
     body &= "leave" & nl & "ret" & nl
     Return 1
 End Function

@@ -95,14 +95,15 @@ denetler. SUB çağrıları ve işaretli tamsayı BYREF parametreleri destekleni
 Yerel değişkenler ve parametreler aynı adlı global değişkenlere göre önceliklidir.
 Yordamlar global I32, I64 ve BOOL değerlerine RIP göreli adreslerle erişir.
 BYREF parametresi başka bir yordama BYREF olarak aktarılırsa ilk değişkenin
-adresi korunur. Yedinci ve sonraki her değer veya adres
-yığında sekiz bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
+adresi korunur. System V AMD64 düzeninde tamsayı ve adresler için altı,
+F32 ve F64 değerleri için sekiz ayrı yazmaç (XMM0–XMM7) kullanılır.
+Bir grubun dolması diğerini etkilemez. Yazmaca sığmayanlar bildirim
+sırasıyla yığında sekizer bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
 MIR CALL kaydının ilk alanı çağrı hedefidir. İlk sekiz alan kayıt içinde, kalanlar
 yalnızca gerektiğinde ayrılan dizide saklanır. tests/long_calls altında
 17, 24, 33, 64 ve 100 argümanlı FUNCTION ve SUB çağrıları sınanır. GCC ile derlenen C
 yordamlarıyla çağrılar her iki yönde de sınanır. Değer olarak I8/U8, I16/U16 ve U32 de
-aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir. Dizi
-parametreleri, metin sahipliği ve BYREF metin henüz desteklenmiyor.
+aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir. Metin sahipliği ve BYREF metin henüz desteklenmiyor.
 
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
 `byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı
@@ -231,10 +232,10 @@ keser. Yakalanmayan hata kodu stderr üzerinden bildirilir.
 
 F32 ve F64 için toplama, çıkarma, çarpma, bölme, işaret değiştirme, CSNG,
 CDBL ve doğrudan PRINT desteklenir. F32 sonuçları tek duyarlığa yuvarlanır.
-F64 yordam dönüşü XMM0 ile aktarılır. PRINT, F32 için 7 ve F64 için 16
+F32 ve F64 yordam dönüşleri XMM0 ile aktarılır. PRINT, F32 için 7 ve F64 için 16
 anlamlı basamak kullanır. linux/run_uxb.sh gerektiğinde elf64_float_runtime.c
-dosyasını bağlar. STR dönüşümü, F32 skaler yordam parametreleri ve birden
-fazla skaler kayan nokta parametresi henüz desteklenmez.
+dosyasını bağlar. STR dönüşümü ve BYREF kayan nokta parametreleri henüz desteklenmez.
+`linux/tests/check_mixed_abi.sh` karma çağrıları GCC ile her iki yönde sınar.
 
 `python3 linux/tests/check_float.py` dört işlem için 420 sonucu karşılaştırır.
 

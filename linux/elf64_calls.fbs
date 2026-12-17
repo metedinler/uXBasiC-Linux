@@ -1,10 +1,14 @@
-' Internal System V calls: signed scalar arguments in registers and on the stack.
+' Internal System V calls: integer and SSE arguments in registers and on the stack.
 Const ELF_REGISTER_ARGS As Integer = 6
 Type UxbElfRoutine
     reachable As Integer
     startIdx As Integer
     arity As Integer
     carrier As Integer
+    ' Positive locations are one-based register indices in the parameter class.
+    ' Negative locations are one-based slots in the shared outgoing stack area.
+    location(Any) As Integer
+    stackCount As Integer
     elementId(Any) As Integer
     argType(Any) As Integer
     indirect(Any) As Integer
@@ -23,14 +27,13 @@ Private Function ElfArgRegister(ByVal argPosition As Integer) As String
     Return ""
 End Function
 
-Private Function ElfStackArgOffset(ByVal argPosition As Integer) As Integer
-    Return (argPosition - ELF_REGISTER_ARGS - 1) * 8
+Private Function ElfStackArgOffset(ByVal location As Integer) As Integer
+    Return (-location - 1) * 8
 End Function
 
-Private Function ElfIncomingArg(ByVal argPosition As Integer) As String
-    If argPosition <= ELF_REGISTER_ARGS Then Return ElfArgRegister(argPosition)
-    ' The saved RBP and return address precede the first stack argument.
-    Return "QWORD PTR [rbp+" & ElfNum(16 + ElfStackArgOffset(argPosition)) & "]"
+Private Function ElfIncomingArg(ByVal location As Integer) As String
+    If location > 0 Then Return ElfArgRegister(location)
+    Return "QWORD PTR [rbp+" & ElfNum(16 + ElfStackArgOffset(location)) & "]"
 End Function
 
 Private Function ElfSigned(ByVal id As Integer) As Integer
@@ -90,13 +93,15 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         Dim i As Integer = routines(count).startIdx
         Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
         With routines(count)
-            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 Then Return 0
+            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 AndAlso .carrier <> UXB_TID_F32 Then Return 0
             If .arity > 0 Then
+                ReDim .location(1 To .arity)
                 ReDim .elementId(1 To .arity)
                 ReDim .argType(1 To .arity)
                 ReDim .indirect(1 To .arity)
             End If
             If model.functions(count).paramVarCount <> .arity Then Return 0
+            Dim intCount As Integer = 0, sseCount As Integer = 0
             Dim declIdx As Integer = i
             For j As Integer = 1 To .arity
                 Dim nameArg As String = model.functions(count).paramVars(j-1)
@@ -106,11 +111,21 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
                     .elementId(j) = UXBMIRTypeId(Left(arrayType, Len(arrayType)-2))
                     If ElfArrayWidth(.elementId(j)) = 0 Then Return 0
-                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL OrElse .argType(j) = UXB_TID_F32 Then
+                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
                     Return 0
                 End If
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
-                If .argType(j) = UXB_TID_F64 AndAlso .arity <> 1 Then Return 0
+                If .argType(j) = UXB_TID_F64 OrElse .argType(j) = UXB_TID_F32 Then
+                    sseCount += 1
+                    If sseCount <= 8 Then .location(j) = sseCount
+                Else
+                    intCount += 1
+                    If intCount <= ELF_REGISTER_ARGS Then .location(j) = intCount
+                End If
+                If .location(j) = 0 Then
+                    .stackCount += 1
+                    .location(j) = -.stackCount
+                End If
                 If .indirect(j) Then
                     If ElfSigned(.argType(j)) = 0 Then Return 0
                     If entry->operands(j) <> UXB_MIR_CANONICAL_BYREF_PARAM_PREFIX & nameArg Then Return 0
@@ -137,8 +152,8 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
         End If
         ' Round the entire outgoing area up, keeping padding above the last argument.
         Dim stackBytes As Integer = 0
-        If routines(j).arity > ELF_REGISTER_ARGS Then
-            stackBytes = ((routines(j).arity - ELF_REGISTER_ARGS) * 8 + 15) And Not 15
+        If routines(j).stackCount > 0 Then
+            stackBytes = (routines(j).stackCount * 8 + 15) And Not 15
             code &= "sub rsp, " & ElfNum(stackBytes) & Chr(10)
         End If
         For argPosition As Integer = 1 To routines(j).arity
@@ -148,20 +163,26 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
             If (slots(slot).carrier = UXB_TID_ARRAY) <> (routines(j).argType(argPosition) = UXB_TID_ARRAY) Then Return 0
             If slots(slot).carrier <> UXB_TID_ARRAY AndAlso ElfScalar(slots(slot).carrier) = 0 Then Return 0
             If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0
-            If routines(j).argType(argPosition) = UXB_TID_F64 Then
+            Dim argLoc As Integer = routines(j).location(argPosition)
+            Dim carrier As Integer = routines(j).argType(argPosition)
+            If carrier = UXB_TID_F64 OrElse carrier = UXB_TID_F32 Then
+                Dim xmm As String = "xmm8"
+                If argLoc > 0 Then xmm = "xmm" & ElfNum(argLoc-1)
                 code &= ElfResolve(slots(), slot, "r10")
-                If slots(slot).carrier = UXB_TID_F64 Then
-                    code &= "movsd xmm0, " & ElfOperand(slots(), slot, "r10") & Chr(10)
+                If slots(slot).carrier = UXB_TID_F64 OrElse slots(slot).carrier = UXB_TID_F32 Then
+                    code &= "movsd " & xmm & ", " & ElfOperand(slots(), slot, "r10") & Chr(10)
                 ElseIf ElfSigned(slots(slot).carrier) Then
-                    code &= "cvtsi2sd xmm0, " & ElfOperand(slots(), slot, "r10") & Chr(10)
+                    code &= "cvtsi2sd " & xmm & ", " & ElfOperand(slots(), slot, "r10") & Chr(10)
                 Else
                     Return 0
                 End If
+                If carrier = UXB_TID_F32 Then code &= "cvtsd2ss " & xmm & ", " & xmm & Chr(10)
+                If argLoc < 0 Then code &= "movq [rsp+" & ElfNum(ElfStackArgOffset(argLoc)) & "], " & xmm & Chr(10)
                 Continue For
             End If
             If slots(slot).carrier = UXB_TID_F64 OrElse slots(slot).carrier = UXB_TID_F32 Then Return 0
-            Dim reg As String = ElfArgRegister(argPosition)
-            If argPosition > ELF_REGISTER_ARGS Then reg = "r11"
+            Dim reg As String = ElfArgRegister(argLoc)
+            If argLoc < 0 Then reg = "r11"
             If routines(j).indirect(argPosition) Then
                 If slots(slot).addressable = 0 OrElse slots(slot).carrier <> routines(j).argType(argPosition) Then
                     why = "ELF64 BYREF requires a matching scalar variable at argument " & ElfNum(argPosition)
@@ -176,8 +197,8 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
                 code &= ElfResolve(slots(), slot, "r10")
                 code &= "mov " & reg & ", " & ElfOperand(slots(), slot, "r10") & Chr(10)
             End If
-            If argPosition > ELF_REGISTER_ARGS Then
-                code &= "mov QWORD PTR [rsp+" & ElfNum(ElfStackArgOffset(argPosition)) & "], r11" & Chr(10)
+            If argLoc < 0 Then
+                code &= "mov QWORD PTR [rsp+" & ElfNum(ElfStackArgOffset(argLoc)) & "], r11" & Chr(10)
             End If
         Next
         code &= "call .Lfn" & ElfNum(j) & Chr(10)
