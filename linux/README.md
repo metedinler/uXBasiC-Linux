@@ -23,9 +23,9 @@ Son komut 42 yazdırır. Günlükler ve ikililer linux/out altında bulunur. run
 
 ## Kapsam
 
-* Linux koşusunda motor seçimleriyle 635 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
-* mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. MAIN, işaretli tamsayı fonksiyonları, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. Kayan nokta kapsam dışındadır. MIR üzerinden C üretilmez.
-* build_libraries.sh 19 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
+* Linux genel regresyon koşusunda 725 kontrol geçti. ELF testleri programları beklenen çıktı, AST ve MIR ile karşılaştırır. Kesirli sayı örneği açıkça reddedilir.
+* mir_elf64.fbs sayısal MIR komutlarından System V x86-64 assembly üretir. GCC bunu PIE olarak bağlar. MAIN, işaretli tamsayı fonksiyonları, I32, I64, BOOL, yazdırılan metin sabitleri, temel aritmetik, karşılaştırma, dallanma ve döngüler desteklenir. F64 desteği aşağıdaki dönüşüm işlemleriyle sınırlıdır. MIR üzerinden C üretilmez.
+* build_libraries.sh 21 paylaşımlı kütüphaneyi derleyip örnek çağrılarla sınar. Matris ve grafik için yerleşik uygulamalar kullanılır. Wasmtime sınanmadı.
 
 ## Ranix 0.9.3
 
@@ -208,3 +208,21 @@ hedefleriyle, sonra tek bir EVENT'e bağlı 256 yuvayla sınar. İkinci denemede
 çift numaralar açık başlar, bütün durumlar tersine çevrilir ve tek numaralar
 çalışır. AST, MIR ve derlenen ELF64 programının çıktıları beklenen sırayla
 karşılaştırılır.
+
+## ELF64 dönüşümleri ve GLib çağrıları
+
+Üretici MAIN ve EVENT girişlerinden doğrudan çağrılan yordamları izler.
+Kullanılmayan bir bildirimde dizi parametresi bulunması artık bu programın
+derlenmesini engellemez. Bir dizi ile çağrı yapılması henüz desteklenmez.
+
+CLNG ve FIX için MIR yordamları tek F64 parametreyi XMM0 ile alır. CLNG en
+yakına yuvarlar ve eşit uzaklıkta çift tamsayıyı seçer. FIX sıfıra doğru
+keser. Yakalanmayan hata kodu stderr üzerinden bildirilir. Bu kapsam genel
+F64 aritmetiğini veya doğrudan F64 yazdırmayı içermez.
+
+`elf64_ffi.fbs` sadece tanımlı 28 uxcollections C imzasını kabul eder.
+Kütüphane adı, sembol, CDECL, dönüş ve parametre türleri denetlenir.
+`tests/elf_numeric/collections.uxb` liste, yığın, kuyruk ve çift uçlu kuyruk
+işlemlerini doğrular. Çalıştırılabilir dosya taşındığında yanında `lib`
+dizininde `libuxcollections.so` bulunmalıdır. Sistemde GLib 2 gerekir.
+Derleyici ortamındaki linux/out/lib de arama yoluna eklenir.

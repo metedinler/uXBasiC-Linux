@@ -8,7 +8,8 @@ exec 3>&2 2>>"$root/out/elf-test.log"
 trap 'echo "ELF64 testi başarısız. Günlük $root/out/elf-test.log" >&3' ERR
 check() {
     local src="${3:-$root/tests/$1.uxb}"
-    printf '%s\n' "$2" >expected
+    : >expected
+    if [[ -n $2 ]]; then printf '%s\n' "$2" >expected; fi
     "$root/run_uxb.sh" elf64 "$src" -o "$1"
     readelf -h "$1" | grep -q 'ELF64'
     timeout 8 "./$1" >result
@@ -50,10 +51,15 @@ done
 suite="$root/../tests/typed_task_routines"
 for name in 01_event_multiarg 02_pipe_named_result 03_pipe_return 04_pipe_context_names \
     05_pipe_last_assignment 06_i8_conversion 07_thread_typed_params 08_paralel_normal_body \
-    09b_long_param_width 09c_function_print_parameter 09e_taskin_single_evaluation \
-    09f_sbyte_alias 11_i32_narrowing_parity; do
+    09_array_param_header 09b_long_param_width 09c_function_print_parameter 09d_numeric_conversion_parity 09e_taskin_single_evaluation \
+    09f_sbyte_alias 10_print_module_call_items 11_i32_narrowing_parity; do
     check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
 done
+
+check ties $'2\n4\n-2\n-4\n2\n-3\n-2147483648\n2147483647' "$root/../tests/elf_numeric/ties.uxb"
+check collections $'2\n-2\n4294967299\n0\n1\n1\n42\n0\n13\n8\n0\n0' "$root/../tests/elf_numeric/collections.uxb"
+readelf -d collections | grep -F 'libuxcollections.so' >/dev/null
+test "$(nm -D --undefined-only collections | grep -cE " U (uxc_|uxcollections_)")" -eq 28
 
 check_error() {
     local name=$1 expected_error=$2 expected_stdout=$3 rc=0
@@ -65,6 +71,15 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+check_error conversion_overflow 'uncaught THROW/ASSERT 6106' '' <<'UXB'
+PRINT CLNG(2147483647.5)
+UXB
+cat >invalid_ffi.uxb <<'UXB'
+PRINT CALL(DLL, "uxcollections.dll", "uxc_list_new", I32, CDECL)
+UXB
+if "$root/run_uxb.sh" elf64 invalid_ffi.uxb -o invalid_ffi; then exit 1; fi
+test ! -e invalid_ffi
+echo "PASS invalid_ffi"
 check_error divzero 'division by zero' '' <<'UXB'
 DIM n AS I64 = 7
 DIM d AS I64 = 0

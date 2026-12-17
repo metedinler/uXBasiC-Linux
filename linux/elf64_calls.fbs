@@ -1,6 +1,7 @@
 ' Internal System V calls: signed scalar arguments in registers and on the stack.
 Const ELF_REGISTER_ARGS As Integer = 6
 Type UxbElfRoutine
+    reachable As Integer
     startIdx As Integer
     arity As Integer
     carrier As Integer
@@ -48,15 +49,51 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
             .key = UCase(Trim(m.functions(count).name))
             If count = 0 AndAlso (i <> 0 OrElse .key <> "MAIN" OrElse .arity <> 0) Then Return 0
             If .key = "" OrElse .key <> UCase(Trim(entry->resultName)) Then Return 0
-            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 Then Return 0
             If .arity < 0 OrElse entry->operandCount <> .arity+1 Then Return 0
+            For j As Integer = 0 To count-1
+                If routines(j).key = .key Then Return 0
+            Next
+        End With
+        count += 1
+    Next
+    routines(count).startIdx = m.instructionCount
+    If count <> m.functionCount Then Return 0
+
+    ' Walk direct calls once. SLOT bindings also address EVENT flags by name.
+    Dim queue(0 To count-1) As Integer, pending As Integer = 0
+    For i As Integer = 0 To count-1
+        If i = 0 OrElse Left(routines(i).key,17) = "__SLOTLANE_EVENT_" Then
+            routines(i).reachable = 1
+            queue(pending) = i
+            pending += 1
+        End If
+    Next
+    While pending > 0
+        pending -= 1
+        Dim caller As Integer = queue(pending)
+        For pc As Integer = routines(caller).startIdx + 1 To routines(caller+1).startIdx - 1
+            Dim item As MIRIRInstruction Ptr = @m.instructions(pc)
+            If UXBMIRCanonicalId(*item) <> UXB_OPID_MIR_CALL Then Continue For
+            Dim callee As String = UCase(Trim(item->operands(0)))
+            For j As Integer = 1 To count-1
+                If routines(j).reachable OrElse routines(j).key <> callee Then Continue For
+                routines(j).reachable = 1
+                queue(pending) = j
+                pending += 1
+                Exit For
+            Next
+        Next
+    Wend
+    For count = 0 To m.functionCount-1
+        If routines(count).reachable = 0 Then Continue For
+        Dim i As Integer = routines(count).startIdx
+        Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
+        With routines(count)
+            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 Then Return 0
             If .arity > 0 Then
                 ReDim .argType(1 To .arity)
                 ReDim .indirect(1 To .arity)
             End If
-            For j As Integer = 0 To count-1
-                If routines(j).key = .key Then Return 0
-            Next
             If model.functions(count).paramVarCount <> .arity Then Return 0
             Dim declIdx As Integer = i
             For j As Integer = 1 To .arity
@@ -64,6 +101,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                 .argType(j) = UXBMIRTypeId(model.functions(count).paramVarTypes(j-1))
                 If ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then Return 0
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
+                If .argType(j) = UXB_TID_F64 AndAlso .arity <> 1 Then Return 0
                 If .indirect(j) Then
                     If ElfSigned(.argType(j)) = 0 Then Return 0
                     If entry->operands(j) <> UXB_MIR_CANONICAL_BYREF_PARAM_PREFIX & nameArg Then Return 0
@@ -76,10 +114,8 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                 End If
             Next
         End With
-        count += 1
     Next
-    routines(count).startIdx = m.instructionCount
-    Return count = m.functionCount
+    Return 1
 End Function
 
 Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, slots() As UxbElfSlot, ByVal used As Integer, ByRef ins As MIRIRInstruction, ByRef code As String, ByRef why As String) As Integer
@@ -88,7 +124,7 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
         If routines(j).key <> key Then Continue For
         If ins.operandCount <> routines(j).arity+1 Then Return 0
         If ins.resultTypeId <> routines(j).carrier Then
-            If ins.resultName <> "" OrElse routines(j).carrier <> UXB_TID_VOID OrElse Left(key, 11) <> "__SLOTLANE_" Then Return 0
+            If ins.resultName <> "" OrElse routines(j).carrier <> UXB_TID_VOID Then Return 0
         End If
         ' Round the entire outgoing area up, keeping padding above the last argument.
         Dim stackBytes As Integer = 0
@@ -100,6 +136,18 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
             Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
             If slot = 0 OrElse ElfScalar(slots(slot).carrier) = 0 Then Return 0
             If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0
+            If routines(j).argType(argPosition) = UXB_TID_F64 Then
+                code &= ElfResolve(slots(), slot, "r10")
+                If slots(slot).carrier = UXB_TID_F64 Then
+                    code &= "movsd xmm0, " & ElfOperand(slots(), slot, "r10") & Chr(10)
+                ElseIf ElfSigned(slots(slot).carrier) Then
+                    code &= "cvtsi2sd xmm0, " & ElfOperand(slots(), slot, "r10") & Chr(10)
+                Else
+                    Return 0
+                End If
+                Continue For
+            End If
+            If slots(slot).carrier = UXB_TID_F64 Then Return 0
             Dim reg As String = ElfArgRegister(argPosition)
             If argPosition > ELF_REGISTER_ARGS Then reg = "r11"
             If routines(j).indirect(argPosition) Then

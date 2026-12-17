@@ -1,0 +1,43 @@
+' F64 values live in 64-bit frame slots. Only a single F64 by-value parameter
+' is accepted until independent SSE and integer register allocation is available.
+Private Function ElfFloatService(ByVal service As Integer, ByVal src As String, ByRef code As String) As Integer
+    Dim nl As String = Chr(10)
+    code &= "movsd xmm0, " & src & nl
+    Select Case service
+    Case UXB_OP_LEGACY_ISNAN
+        code &= "ucomisd xmm0, xmm0" & nl & "setp al" & nl & "movzx eax, al" & nl
+    Case UXB_OP_LEGACY_ISINF
+        code &= "movq rax, xmm0" & nl & "shl rax, 1" & nl
+        code &= "mov rcx, 0xffe0000000000000" & nl & "cmp rax, rcx" & nl
+        code &= "sete al" & nl & "movzx eax, al" & nl
+    Case UXB_OPID_CLNG
+        code &= "cvtsd2si rax, xmm0" & nl
+    Case UXB_OPID_FIX
+        code &= "cvttsd2si rax, xmm0" & nl
+    Case Else
+        Return 0
+    End Select
+    Return 1
+End Function
+
+Private Function ElfFloatCompare(ByVal opId As Integer, ByRef code As String) As Integer
+    Dim cc As String, nl As String = Chr(10)
+    Select Case opId
+    Case UXB_OPID_MIR_LT: cc = "b"
+    Case UXB_OPID_MIR_LE: cc = "be"
+    Case UXB_OPID_MIR_GT: cc = "a"
+    Case UXB_OPID_MIR_GE: cc = "ae"
+    Case UXB_OPID_MIR_EQ: cc = "e"
+    Case UXB_OPID_MIR_NE: cc = "ne"
+    Case Else: Return 0
+    End Select
+    code &= "movq xmm0, rax" & nl & "movq xmm1, rcx" & nl & "ucomisd xmm0, xmm1" & nl
+    code &= "set" & cc & " al" & nl
+    If opId = UXB_OPID_MIR_NE Then
+        code &= "setp cl" & nl & "or al, cl" & nl
+    Else
+        code &= "setnp cl" & nl & "and al, cl" & nl
+    End If
+    code &= "movzx eax, al" & nl
+    Return 1
+End Function

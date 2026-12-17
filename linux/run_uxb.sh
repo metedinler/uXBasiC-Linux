@@ -35,5 +35,9 @@ trap 'rm -rf -- "$tmp"' EXIT
     UXB_LINUX_ASM_OUT="$tmp/main.s" launch mir "$src"
     test -s "$tmp/main.s"
 ) >>"$out/elf64.log" 2>&1
-"${CC:-gcc}" -fPIE -pie "$tmp/main.s" -o "$tmp/program"
+libs=()
+if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
+    libs=(-L"$out/lib" -luxcollections -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
+fi
+"${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -o "$tmp/program"
 mv -fT -- "$tmp/program" "$dest"

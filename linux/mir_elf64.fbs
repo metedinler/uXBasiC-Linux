@@ -30,7 +30,7 @@ End Function
 
 Private Function ElfScalar(ByVal carrier As Integer) As Integer
     Select Case carrier
-    Case UXB_TID_I8, UXB_TID_U8, UXB_TID_I16, UXB_TID_U16, UXB_TID_I32, UXB_TID_U32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
+    Case UXB_TID_F64, UXB_TID_U64, UXB_TID_PTR, UXB_TID_I8, UXB_TID_U8, UXB_TID_I16, UXB_TID_U16, UXB_TID_I32, UXB_TID_U32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
         Return 1
     End Select
     Return 0
@@ -50,7 +50,10 @@ End Function
 
 Private Function ElfLiteral(ByRef valueText As String, ByVal carrier As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
-    If carrier = UXB_TID_STRING Then
+    If carrier = UXB_TID_F64 Then
+        Dim number As Double = Val(valueText)
+        code &= "mov rax, 0x" & Hex(*CPtr(ULongInt Ptr, @number), 16) & nl
+    ElseIf carrier = UXB_TID_STRING Then
         If Len(valueText) < 2 OrElse Left(valueText,1) <> Chr(34) OrElse Right(valueText,1) <> Chr(34) Then Return 0
         Dim tag As String = ".Lstr" & ElfNum(idx)
         ro &= tag & ":" & nl
@@ -121,6 +124,8 @@ End Sub
 #include once "elf64_storage.fbs"
 #include once "elf64_calls.fbs"
 #include once "elf64_tasks.fbs"
+#include once "elf64_ffi.fbs"
+#include once "elf64_numeric.fbs"
 
 Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
     Dim firstIdx As Integer = routines(fn).startIdx
@@ -130,7 +135,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Dim prefix As String = ".Lfn" & ElfNum(fn)
     Dim blockPrefix As String = prefix & "_bb"
     Dim nl As String = Chr(10)
-    Dim slots(1 To span + model.globalVarCount + routines(fn).arity) As UxbElfSlot
+    Dim slots(1 To span + model.globalVarCount + routines(fn).arity + 2) As UxbElfSlot
     Dim labels(1 To span) As UxbElfSlot
     Dim used As Integer, labelCount As Integer
     For i As Integer = firstIdx To endIdx-1
@@ -154,11 +159,24 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).carrier = routines(fn).argType(j)
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
-        code &= "mov rax, " & ElfIncomingArg(j) & nl
+        If slots(used).carrier = UXB_TID_F64 Then
+            code &= "movq rax, xmm0" & nl
+        Else
+            code &= "mov rax, " & ElfIncomingArg(j) & nl
+        End If
         If slots(used).indirect = 0 Then code &= ElfExtend(slots(used).carrier)
         code &= "mov " & ElfMem(used) & ", rax" & nl
     Next
     If ElfGlobals(model, fn, slots(), used, ro) = 0 Then Return 0
+    For k As Integer = 1 To 2
+        Dim excKey As String = IIf(k = 1, "__MIR_EXC_ACTIVE", "__MIR_EXC_VALUE")
+        If ElfFind(slots(), used, excKey) Then Return 0
+        used += 1
+        slots(used).key = excKey
+        slots(used).carrier = UXB_TID_I64
+        slots(used).globalId = model.globalVarCount+k
+        If fn = 0 Then ro &= ".local .Lglobal" & ElfNum(slots(used).globalId) & nl & ".comm .Lglobal" & ElfNum(slots(used).globalId) & ",8,8" & nl
+    Next
     For i As Integer = firstIdx To endIdx-1
         Dim ins As MIRIRInstruction Ptr = @m.instructions(i)
         Dim opId As Integer = UXBMIRCanonicalId(*ins)
@@ -190,7 +208,8 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 End If
                 code &= "leave" & nl & "ret" & nl
             Else
-                If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_STRING Then Return 0
+                If argc = 1 AndAlso ins->operands(0) = "__result__" Then lhs = ElfFind(slots(), used, routines(fn).key)
+                If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_STRING OrElse slots(lhs).carrier = UXB_TID_F64 Then Return 0
                 code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
                 If routines(fn).carrier = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
                 code &= "leave" & nl & "ret" & nl
@@ -202,7 +221,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If argc <> 1 Then Return 0
                 target = ElfFind(labels(), labelCount, ins->operands(0))
             Else
-                If argc <> 2 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_STRING Then Return 0
+                If argc <> 2 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_STRING OrElse slots(lhs).carrier = UXB_TID_F64 Then Return 0
                 target = ElfFind(labels(), labelCount, ins->operands(1))
                 code &= "cmp " & ElfOperand(slots(), lhs, "r10") & ", 0" & nl
                 jumpOp = IIf(opId = UXB_OPID_MIR_JMP_IF_TRUE, "jne", "je")
@@ -226,10 +245,16 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
+                If slots(rhs).carrier = UXB_TID_F64 OrElse slots(rhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_U64 Then Return 0
                 Dim fmt As String = IIf(slots(rhs).carrier = UXB_TID_STRING, ".Ltxt", ".Lnum")
                 code &= "lea rdi, [rip+" & fmt & "]" & nl & "mov rsi, " & ElfOperand(slots(), rhs, "r11") & nl
                 code &= "xor eax, eax" & nl & "call printf@PLT" & nl
                 Continue For
+            ElseIf argc = 2 AndAlso rhs > 0 AndAlso slots(rhs).carrier = UXB_TID_F64 AndAlso UXBExactOpcodeId(ins->operands(0)) <> 0 Then
+                If ElfFloatService(UXBExactOpcodeId(ins->operands(0)), ElfOperand(slots(), rhs, "r11"), code) = 0 Then Return 0
+            ElseIf ins->operands(0) = "DLL" Then
+                If ElfCollectionCall(slots(), used, *ins, code) = 0 Then Return 0
+                If destType = UXB_TID_VOID Then Continue For
             Else
                 If ElfUserCall(m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
                 If destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
@@ -239,6 +264,8 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Case UXB_OPID_MIR_CAST, UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
             If opId = UXB_OPID_MIR_STORE_LOCAL AndAlso destType = UXB_TID_VOID AndAlso ins->resultName = "__result__" Then Continue For
             If argc <> 1 OrElse lhs = 0 Then Return 0
+            If (slots(lhs).carrier = UXB_TID_F64) <> (destType = UXB_TID_F64) Then Return 0
+            If destType = UXB_TID_F64 AndAlso (opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT) Then Return 0
             If opId = UXB_OPID_MIR_CAST AndAlso (destType = UXB_TID_BOOL OrElse destType = UXB_TID_STRING) Then Return 0
             If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
             code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
@@ -255,7 +282,14 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl & "mov rcx, " & ElfOperand(slots(), rhs, "r11") & nl
             If opId = UXB_OPID_MIR_IDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD Then usesModulo = 1
-            If ElfBinary(opId, code) = 0 Then Return 0
+            If slots(lhs).carrier = UXB_TID_U64 OrElse slots(rhs).carrier = UXB_TID_U64 Then Return 0
+            If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then Return 0
+            If slots(lhs).carrier = UXB_TID_F64 OrElse slots(rhs).carrier = UXB_TID_F64 Then
+                If slots(lhs).carrier <> slots(rhs).carrier OrElse destType <> UXB_TID_BOOL Then Return 0
+                If ElfFloatCompare(opId, code) = 0 Then Return 0
+            ElseIf destType = UXB_TID_F64 OrElse ElfBinary(opId, code) = 0 Then
+                Return 0
+            End If
         End Select
         If ElfScalar(destType) = 0 OrElse ins->resultName = "" Then Return 0
         Dim slot As Integer = ElfFind(slots(), used, ins->resultName)
@@ -277,7 +311,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         End If
         If opId = UXB_OPID_MIR_LOAD_CONST AndAlso destType = UXB_TID_STRING Then
             Dim quoted As String = ins->operands(0)
-            slots(slot).literalText = UCase(Mid(quoted, 2, Len(quoted)-2))
+            slots(slot).literalText = Mid(quoted, 2, Len(quoted)-2)
         End If
         code &= ElfExtend(destType)
         code &= ElfResolve(slots(), slot, "r10")
@@ -285,7 +319,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Next
     body &= prefix & ":" & nl & "push rbp" & nl & "mov rbp, rsp" & nl
     body &= "sub rsp, " & ElfNum(((used*8+15) And Not 15)) & nl & code
-    If fn = 0 Then body &= ".Lexit:" & nl
+    If fn = 0 Then
+        body &= ".Lexit:" & nl & "cmp QWORD PTR [rip+.Lglobal" & ElfNum(model.globalVarCount+1) & "], 0" & nl
+        body &= "jne .Lunhandled" & nl
+    End If
     body &= "xor eax, eax" & nl & "leave" & nl & "ret" & nl
     Return 1
 End Function
@@ -299,6 +336,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     ro &= ".Lnum: .asciz " & Chr(34) & "%lld" & Chr(34) & nl & ".Ltxt: .asciz " & Chr(34) & "%s" & Chr(34) & nl
     Dim body As String, usesDivision As Integer, usesModulo As Integer
     For fn As Integer = 0 To m.functionCount-1
+        If routines(fn).reachable = 0 Then Continue For
         If ElfRoutine(model, m, routines(), fn, ro, body, usesDivision, usesModulo, why) = 0 Then Return 0
     Next
     Dim f As Integer = FreeFile
@@ -308,6 +346,18 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     Print #f, ro
     Print #f, ".text" & nl & ".globl main" & nl & ".type main,@function" & nl & "main:"
     Print #f, body
+    Print #f, ".pushsection .rodata"
+    Print #f, ".LthrowFmt: .ascii " & Chr(34) & "uncaught THROW/ASSERT %lld" & Chr(34)
+    Print #f, ".byte 10,0"
+    Print #f, ".popsection"
+    Print #f, ".Lunhandled:"
+    Print #f, "mov edi, 2"
+    Print #f, "lea rsi, [rip+.LthrowFmt]"
+    Print #f, "mov rdx, QWORD PTR [rip+.Lglobal" & ElfNum(model.globalVarCount+2) & "]"
+    Print #f, "xor eax, eax"
+    Print #f, "call dprintf@PLT"
+    Print #f, "mov edi, 1"
+    Print #f, "call exit@PLT"
     If usesDivision Then
         ElfEmitError f, ".Ldivzero", "division by zero"
         ElfEmitError f, ".Loverflow", "integer division overflow"
