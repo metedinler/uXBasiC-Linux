@@ -4,6 +4,7 @@
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
 Type UxbElfSlot
+    borrowedField As Integer
     recordId As Integer
     eachId As Integer
     itemId As Integer
@@ -231,11 +232,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Dim argc As Integer = ins->operandCount
         Dim eachLayout As Integer = 0, itemLayout As Integer = 0
         Dim destType As Integer = ElfTextCarrier(ins->resultTypeId)
-        If opId = UXB_OPID_MIR_LOAD_CONST AndAlso argc = 1 AndAlso ins->operands(0) = "0" AndAlso ElfDirectInlineRef(m, i, endIdx, slots(), used) Then
+        If opId = UXB_OPID_MIR_LOAD_CONST AndAlso argc = 1 AndAlso ins->operands(0) = "0" AndAlso ElfBindInlineRef(m, i, endIdx, slots(), used, code) Then
             i += 3
             Continue For
         End If
-        If opId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF AndAlso ElfDirectInlineRef(m, i, endIdx, slots(), used) Then
+        If opId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF AndAlso ElfBindInlineRef(m, i, endIdx, slots(), used, code) Then
             i += 1
             Continue For
         End If

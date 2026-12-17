@@ -7,6 +7,8 @@ if [[ ${2:-} == --bounds ]]; then
     cases=(wasm_model/array_bounds_param array_bounds/{param_bounds,forward_bounds,static_1d,runtime_bound,redim_bounds,unallocated_dynamic,static_multidim})
 elif [[ ${2:-} == --iterator-lifetime ]]; then
     cases=(iterators/dynamic_each_{return,exit,throw,nested,call_throw,finally_throw,relay} iterators/{managed_record_each,dynamic_managed_record,managed_record_exit,static_managed_record})
+elif [[ ${2:-} == --iterator-bounds ]]; then
+    cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")
@@ -33,6 +35,15 @@ for fixture in "${cases[@]}"; do
         rm -rf -- "$artifacts"
         "${NASM:-nasm}" -f win64 "$stem.asm" -o "$stem.obj"
         "${CCWIN:-x86_64-w64-mingw32-gcc}" "$stem.obj" -L"$runtime" -luxb_runtime -o "$stem.exe"
+        if [[ ${2:-} == --iterator-bounds ]]; then
+            rc=0
+            timeout 30 "${WINE:-wine}" "$work/$stem.exe" >"$stem.out" 2>&1 || rc=$?
+            test "$rc" = 1
+            grep -qi "index out of bounds" "$stem.out"
+            if grep -q 777 "$stem.out"; then exit 1; fi
+            echo "PASS $stem"
+            continue
+        fi
         if [[ ${2:-} == --iterator-lifetime ]]; then
             timeout 30 "${WINE:-wine}" "$work/$stem.exe" >"$stem.raw" 2>"$stem.trace"
             tr -d '\r' <"$stem.raw" >"$stem.out"

@@ -130,6 +130,7 @@ check_error record_array_bounds 'array index out of bounds' '' <"$root/../tests/
 check_error record_grid_bounds 'array index out of bounds' '' <"$root/../tests/iterators/record_grid_bounds.uxb"
 check_error inline_grid_bounds 'array index out of bounds' '' <"$root/../tests/iterators/inline_grid_bounds.uxb"
 check_error inline_ref_bounds 'array index out of bounds' '' <"$root/../tests/iterators/inline_ref_bounds.uxb"
+check_error inline_ref_shift_bounds 'array index out of bounds' '' <"$root/../tests/iterators/inline_ref_shift_bounds.uxb"
 check_error invalid_resize 'REDIM: invalid array bounds' '' <<'UXB'
 DIM a(3) AS I32
 DIM n AS I32 = 1

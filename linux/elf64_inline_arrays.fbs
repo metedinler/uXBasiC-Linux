@@ -47,9 +47,8 @@ Private Function ElfInlineAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     Return ElfArrayAccess(op, slots(), used, arr, idx, code)
 End Function
 
-' Direct field references have already been lowered to checked accesses on
-' the owner. Elide only a non-escaping declaration whose handle is unused.
-Private Function ElfDirectInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer, slots() As UxbElfSlot, ByVal used As Integer) As Integer
+' Borrow the active array descriptor. Only its owner releases the storage.
+Private Function ElfBindInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef code As String) As Integer
     Dim initial As Integer = IIf(UXBMIRCanonicalId(m.instructions(pc)) = UXB_OPID_MIR_LOAD_CONST, 1, 0)
     Dim refPc As Integer = pc + 2 * initial
     If refPc+1 >= stopAt Then Return 0
@@ -64,15 +63,35 @@ Private Function ElfDirectInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeRe
     If key = "" OrElse (initial AndAlso key <> UCase(init->resultName)) Then Return 0
     Dim source As Integer = ElfFind(slots(), used, refNode->operands(0) & "." & refNode->operands(1))
     If source = 0 OrElse slots(source).carrier <> UXB_TID_ARRAY Then Return 0
+    Dim target As Integer = ElfFind(slots(), used, key)
+    Dim needsSlot As Integer = target
     For j As Integer = refPc+2 To stopAt-1
         With m.instructions(j)
             If UCase(.resultName) = key Then
                 If UXBMIRCanonicalId(m.instructions(j-1)) <> UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF OrElse UXBMIRCanonicalId(m.instructions(j)) <> UXB_OPID_MIR_STORE_LOCAL Then Return 0
             End If
             For k As Integer = 0 To .operandCount-1
-                If UCase(.operands(k)) = key OrElse .operands(k) = refNode->resultName OrElse (initial AndAlso .operands(k) = init->operands(0)) Then Return 0
+                If UCase(.operands(k)) = key Then
+                    Dim consumer As Integer = UXBMIRCanonicalId(m.instructions(j))
+                    If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE) Then Return 0
+                    needsSlot = 1
+                End If
+                If .operands(k) = refNode->resultName OrElse (initial AndAlso .operands(k) = init->operands(0)) Then Return 0
             Next
         End With
     Next
+    If needsSlot = 0 Then Return 1
+    If target = 0 Then
+        If initial = 0 OrElse used >= UBound(slots) Then Return 0
+        used += 1
+        target = used
+        slots(target).key = key
+        slots(target).carrier = UXB_TID_ARRAY
+        slots(target).elementId = slots(source).elementId
+        slots(target).borrowedField = 1
+    End If
+    If slots(target).borrowedField = 0 OrElse slots(target).elementId <> slots(source).elementId Then Return 0
+    code &= "mov rax, " & ElfDirect(slots(), source) & Chr(10)
+    code &= "mov " & ElfDirect(slots(), target) & ", rax" & Chr(10)
     Return 1
 End Function

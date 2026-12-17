@@ -358,14 +358,19 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. 54 programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 58 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
-Ayrıca inline_ref_branch koşullu bağlamayı bu dört yolda dener.
-Dört sınır ihlali örneğinin her biri indis hatası vermelidir.
+inline_ref_branch, inline_ref_loop ve inline_ref_shift koşullu bağlamayı,
+döngüde sahip değişimini ve yeni dizinin alt sınırını denetler.
+inline_ref_text bir STRING hücresini okur ve yeni sahibine yazar.
+Beş sınır ihlali örneğinin her biri indis hatası vermelidir.
+Windows x64 için `linux/test_event_win64.sh RUNTIME --iterator-bounds`
+aynı beş örnekte hem çıkış kodunu hem de hata metnini denetler.
+RUNTIME yerine Windows çalışma zamanı kitaplık dizinini yazın.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı 54 örneği ve sınır dışı alan erişimini
+ELF64 aynı 58 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve sayısal alanlı TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
