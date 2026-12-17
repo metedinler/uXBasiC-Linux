@@ -277,7 +277,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "jmp .Lexit" & nl
             ElseIf routines(fn).carrier = UXB_TID_VOID Then
                 If argc <> 0 Then
-                    If taskRoutine = 0 OrElse argc <> 1 OrElse ins->operands(0) <> "__result__" Then Return 0
+                    If argc <> 1 OrElse ins->operands(0) <> "__result__" Then Return 0
                 End If
                 code &= "jmp " & prefix & "_return" & nl
             Else
@@ -413,8 +413,14 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If ElfIsFloat(slots(lhs).carrier) AndAlso ElfIsFloat(destType) = 0 Then Return 0
             If ElfIsFloat(destType) AndAlso (opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT) Then Return 0
             If opId = UXB_OPID_MIR_CAST AndAlso (destType = UXB_TID_BOOL OrElse destType = UXB_TID_STRING) Then Return 0
-            If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
-            code &= ElfLoadBits(slots(), lhs, "r10", "rax")
+            ' FINALLY saves the text payload before running its body. The
+            ' ordinary string destination below takes its own copy.
+            If opId = UXB_OPID_MIR_LOAD_LOCAL AndAlso slots(lhs).globalId = model.globalVarCount+2 AndAlso destType = UXB_TID_STRING Then
+                code &= "mov rax, [rip+.Lexc_text]" & nl
+            Else
+                If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
+                code &= ElfLoadBits(slots(), lhs, "r10", "rax")
+            End If
             If ElfIsFloat(destType) AndAlso ElfIsFloat(slots(lhs).carrier) = 0 Then
                 If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 code &= "movq rax, xmm0" & nl

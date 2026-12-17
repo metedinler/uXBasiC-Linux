@@ -6,7 +6,7 @@ cases=(r2_call_context/{payload,event_nested,event_payload,event_off,event_pair,
 if [[ ${2:-} == --bounds ]]; then
     cases=(wasm_model/array_bounds_param array_bounds/{param_bounds,forward_bounds,static_1d,runtime_bound,redim_bounds,unallocated_dynamic,static_multidim})
 elif [[ ${2:-} == --iterator-lifetime ]]; then
-    cases=(iterators/dynamic_each_{return,exit,throw,nested})
+    cases=(iterators/dynamic_each_{return,exit,throw,nested,call_throw,finally_throw,relay})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")
