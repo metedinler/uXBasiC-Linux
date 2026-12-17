@@ -19,7 +19,7 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         Dim key As String = UCase(Trim(model.globalVars(g)))
         Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then Return 0
-        If carrier <> UXB_TID_I32 AndAlso carrier <> UXB_TID_I64 AndAlso carrier <> UXB_TID_BOOL Then Continue For
+        If ElfScalar(carrier) = 0 OrElse carrier = UXB_TID_STRING Then Continue For
         If fn = 0 Then
             ro &= ".local .Lglobal" & ElfNum(g+1) & Chr(10) & ".comm .Lglobal" & ElfNum(g+1) & ",8,8" & Chr(10)
         Else

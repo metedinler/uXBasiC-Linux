@@ -100,8 +100,9 @@ yığında sekiz bayt yer kaplar. Hizalama dolgusu son argümandan sonra gelir.
 MIR CALL kaydının ilk alanı çağrı hedefidir. İlk sekiz alan kayıt içinde, kalanlar
 yalnızca gerektiğinde ayrılan dizide saklanır. tests/long_calls altında
 17, 24, 33, 64 ve 100 argümanlı FUNCTION ve SUB çağrıları sınanır. GCC ile derlenen C
-yordamlarıyla çağrılar her iki yönde de sınanır. Dizi parametreleri ve
-metin parametreleri bu kapsamın dışındadır.
+yordamlarıyla çağrılar her iki yönde de sınanır. Değer olarak I8/U8, I16/U16 ve U32 de
+aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir. Dizi
+parametreleri, metin sahipliği ve BYREF metin henüz desteklenmiyor.
 
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
 `byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı
@@ -189,3 +190,21 @@ Basit skaler programlarda AST yorumlayıcısı FOR adımında, MIR yorumlayıcı
 geriye atlamalarda erişilen tutamaçları korur. Tarama 256 kayıtta başlar.
 128 yuva sınırının aşılması veya desteklenmeyen komutlar görülmesi durumunda
 kapanışta temizleme davranışı korunur.
+
+## ELF64 görevleri ve EVENT yuvaları
+
+TRIGGER, MIR tarafından çözülen EVENT, PIPE, THREAD veya PARALEL yordamını
+eşzamanlı olarak çağırır. PIPE sonuçları TASKOUT üzerinden okunur. Bu yol
+ayrı bir işletim sistemi iş parçacığı oluşturmaz. SPAWN ve TASKGROUP için
+eşzamanlı çalışma garantisi vermez.
+
+Her EVENT yordamının bağımsız bir etkinlik baytı vardır. Ortak MIR aynı
+EVENT'e birden fazla kayıt bağlandığında ayrı yordamları üretir. ON ve OFF
+bu baytı değiştirir. OFF kaydı korur. Aynı numaranın yeniden atanması ve
+eski adın geçersizleşmesi semantik çözümlemede gerçekleşir.
+
+`python3 linux/test_slot_ids.py` komutu 0–255 aralığını önce farklı EVENT
+hedefleriyle, sonra tek bir EVENT'e bağlı 256 yuvayla sınar. İkinci denemede
+çift numaralar açık başlar, bütün durumlar tersine çevrilir ve tek numaralar
+çalışır. AST, MIR ve derlenen ELF64 programının çıktıları beklenen sırayla
+karşılaştırılır.

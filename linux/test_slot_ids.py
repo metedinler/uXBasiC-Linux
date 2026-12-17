@@ -21,9 +21,15 @@ def sweep(shared):
             triggers = calls + invert + calls
             expected = expected[::2] + expected[1::2]
         path.write_text("\n".join([*events, "SLOT", *bindings, "END SLOT", *triggers]) + "\n")
-        for mode in ("AST", "MIR"):
+        for mode in ("AST", "MIR", "ELF64"):
+            command = [runner, "run", path, "--interpreter-backend", mode]
+            if mode == "ELF64":
+                program = Path(folder) / "sweep"
+                subprocess.run([runner, "elf64", path, "-o", program], cwd=folder,
+                               check=True, timeout=90)
+                command = [program]
             result = subprocess.run(
-                [runner, "run", path, "--interpreter-backend", mode],
+                command,
                 cwd=folder, text=True, capture_output=True, timeout=90,
             )
             lines = [s for s in result.stdout.splitlines() if not s.startswith(("INFO:", "WARN:"))]

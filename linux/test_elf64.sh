@@ -39,6 +39,22 @@ for name in if_else_parity do_while_double select_case recursion_factorial recur
     check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
 done
 
+tasks="$root/../tests/elf_tasks"
+check shared $'10\n13\n0\n14' "$tasks/shared.uxb"
+check replace $'2\n4' "$tasks/replace.uxb"
+check widths $'i8=-1\n1\n-1\n2\n-1\n2\n-2' "$tasks/widths.uxb"
+for name in event_16 thread_17 paralel_24 pipe_33; do
+    n=${name#*_}
+    check "$name" "$((n * (n + 1) * (2 * n + 1) / 6))" "$root/../tests/long_triggers/$name.uxb"
+done
+suite="$root/../tests/typed_task_routines"
+for name in 01_event_multiarg 02_pipe_named_result 03_pipe_return 04_pipe_context_names \
+    05_pipe_last_assignment 06_i8_conversion 07_thread_typed_params 08_paralel_normal_body \
+    09b_long_param_width 09c_function_print_parameter 09e_taskin_single_evaluation \
+    09f_sbyte_alias 11_i32_narrowing_parity; do
+    check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"
+done
+
 check_error() {
     local name=$1 expected_error=$2 expected_stdout=$3 rc=0
     cat >"$name.uxb"

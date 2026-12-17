@@ -1,8 +1,10 @@
 #ifndef UXB_LINUX_ELF64
 #define UXB_LINUX_ELF64
+#include once "../src/mir/mir_print_service.bi"
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
 Type UxbElfSlot
+    literalText As String
     key As String
     carrier As Integer
     addressable As Integer
@@ -28,10 +30,22 @@ End Function
 
 Private Function ElfScalar(ByVal carrier As Integer) As Integer
     Select Case carrier
-    Case UXB_TID_I32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
+    Case UXB_TID_I8, UXB_TID_U8, UXB_TID_I16, UXB_TID_U16, UXB_TID_I32, UXB_TID_U32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
         Return 1
     End Select
     Return 0
+End Function
+
+Private Function ElfExtend(ByVal carrier As Integer) As String
+    Select Case carrier
+    Case UXB_TID_I8: Return "movsx rax, al" & Chr(10)
+    Case UXB_TID_U8: Return "movzx eax, al" & Chr(10)
+    Case UXB_TID_I16: Return "movsx rax, ax" & Chr(10)
+    Case UXB_TID_U16: Return "movzx eax, ax" & Chr(10)
+    Case UXB_TID_I32: Return "movsxd rax, eax" & Chr(10)
+    Case UXB_TID_U32: Return "mov eax, eax" & Chr(10)
+    End Select
+    Return ""
 End Function
 
 Private Function ElfLiteral(ByRef valueText As String, ByVal carrier As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
@@ -106,11 +120,13 @@ End Sub
 
 #include once "elf64_storage.fbs"
 #include once "elf64_calls.fbs"
+#include once "elf64_tasks.fbs"
 
 Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
     Dim firstIdx As Integer = routines(fn).startIdx
     Dim endIdx As Integer = routines(fn+1).startIdx
     Dim span As Integer = endIdx-firstIdx
+    Dim taskRoutine As Integer = Left(routines(fn).key, 11) = "__SLOTLANE_"
     Dim prefix As String = ".Lfn" & ElfNum(fn)
     Dim blockPrefix As String = prefix & "_bb"
     Dim nl As String = Chr(10)
@@ -127,6 +143,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         End With
     Next
     Dim code As String
+    If Left(routines(fn).key, 17) = "__SLOTLANE_EVENT_" Then
+        Dim flag As String = ".Levent" & ElfNum(fn)
+        ro &= ".pushsection .data" & nl & flag & ": .byte 1" & nl & ".popsection" & nl
+        code &= "cmp BYTE PTR [rip+" & flag & "], 0" & nl & "jne 1f" & nl & "leave" & nl & "ret" & nl & "1:" & nl
+    End If
     For j As Integer = 1 To routines(fn).arity
         used += 1
         slots(used).key = UCase(Trim(model.functions(fn).paramVars(j-1)))
@@ -134,7 +155,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
         code &= "mov rax, " & ElfIncomingArg(j) & nl
-        If slots(used).indirect = 0 AndAlso slots(used).carrier = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
+        If slots(used).indirect = 0 Then code &= ElfExtend(slots(used).carrier)
         code &= "mov " & ElfMem(used) & ", rax" & nl
     Next
     If ElfGlobals(model, fn, slots(), used, ro) = 0 Then Return 0
@@ -164,7 +185,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If argc > 1 OrElse (argc = 1 AndAlso ins->operands(0) <> "__result__") Then Return 0
                 code &= "jmp .Lexit" & nl
             ElseIf routines(fn).carrier = UXB_TID_VOID Then
-                If argc <> 0 Then Return 0
+                If argc <> 0 Then
+                    If taskRoutine = 0 OrElse argc <> 1 OrElse ins->operands(0) <> "__result__" Then Return 0
+                End If
                 code &= "leave" & nl & "ret" & nl
             Else
                 If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_STRING Then Return 0
@@ -188,23 +211,35 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             code &= jumpOp & " " & blockPrefix & ElfNum(target) & nl
             Continue For
         Case UXB_OPID_MIR_CALL
-            If argc = 1 AndAlso ins->operands(0) = "PRINTLN" Then
+            Dim service As Integer = UXBMIRSlotService(ins->operands(0))
+            If service <> 0 Then
+                If ElfTaskService(service, *ins, slots(), used, routines(), code) = 0 Then Return 0
+                Continue For
+            End If
+            Dim printId As Integer = UXBMIRPrintService(ins->operands(0))
+            If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
+            If argc = 1 AndAlso printId = UXB_MIR_PRINT_SPACE Then
+                code &= "mov edi, 32" & nl & "call putchar@PLT" & nl
+                Continue For
+            End If
+            If argc = 1 AndAlso printId = UXB_MIR_PRINT_LINE Then
                 code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
                 Continue For
-            ElseIf argc = 2 AndAlso ins->operands(0) = "PRINT" AndAlso rhs > 0 Then
+            ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
                 Dim fmt As String = IIf(slots(rhs).carrier = UXB_TID_STRING, ".Ltxt", ".Lnum")
                 code &= "lea rdi, [rip+" & fmt & "]" & nl & "mov rsi, " & ElfOperand(slots(), rhs, "r11") & nl
                 code &= "xor eax, eax" & nl & "call printf@PLT" & nl
                 Continue For
             Else
                 If ElfUserCall(m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
-                If destType = UXB_TID_VOID Then Continue For
+                If destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
             End If
         Case UXB_OPID_MIR_LOAD_CONST
             If argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then Return 0
-        Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
+        Case UXB_OPID_MIR_CAST, UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
             If opId = UXB_OPID_MIR_STORE_LOCAL AndAlso destType = UXB_TID_VOID AndAlso ins->resultName = "__result__" Then Continue For
             If argc <> 1 OrElse lhs = 0 Then Return 0
+            If opId = UXB_OPID_MIR_CAST AndAlso (destType = UXB_TID_BOOL OrElse destType = UXB_TID_STRING) Then Return 0
             If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
             code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
             If opId = UXB_OPID_MIR_NEG Then
@@ -225,7 +260,13 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         If ElfScalar(destType) = 0 OrElse ins->resultName = "" Then Return 0
         Dim slot As Integer = ElfFind(slots(), used, ins->resultName)
         If slot = 0 Then
-            If fn > 0 AndAlso (opId = UXB_OPID_MIR_STORE_LOCAL OrElse opId = UXB_OPID_MIR_STORE) Then Return 0
+            If fn > 0 AndAlso (opId = UXB_OPID_MIR_STORE_LOCAL OrElse opId = UXB_OPID_MIR_STORE) Then
+                If taskRoutine = 0 Then Return 0
+                Select Case UCase(ins->resultName)
+                Case "TASKIN", "TASKOUT", "__PIPE_RESULT"
+                Case Else: Return 0
+                End Select
+            End If
             used += 1
             slot = used
             slots(slot).key = UCase(Trim(ins->resultName))
@@ -234,7 +275,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If
-        If destType = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
+        If opId = UXB_OPID_MIR_LOAD_CONST AndAlso destType = UXB_TID_STRING Then
+            Dim quoted As String = ins->operands(0)
+            slots(slot).literalText = UCase(Mid(quoted, 2, Len(quoted)-2))
+        End If
+        code &= ElfExtend(destType)
         code &= ElfResolve(slots(), slot, "r10")
         code &= "mov " & ElfOperand(slots(), slot, "r10") & ", rax" & nl
     Next

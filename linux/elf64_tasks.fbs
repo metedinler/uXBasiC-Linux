@@ -1,0 +1,38 @@
+#include once "../src/mir/mir_slot_service.bi"
+
+' Semantic analysis resolves aliases, reassignment and numeric IDs before MIR.
+' Bind/control refer to the specialized target, including its slot ID if shared.
+Private Function ElfTaskService(ByVal service As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, routines() As UxbElfRoutine, ByRef code As String) As Integer
+    Dim kindIdx As Integer = 1, targetIdx As Integer = 2
+    Dim enabled As Integer = 0
+    Select Case service
+    Case UXB_MIR_SLOT_DEF
+        ' No runtime name lookup is needed for direct MIR calls.
+        Return ins.operandCount = 5
+    Case UXB_MIR_SLOT_BIND
+        If ins.operandCount <> 6 Then Return 0
+        kindIdx = 4
+        targetIdx = 5
+        Dim stateSlot As Integer = ElfFind(slots(), used, ins.operands(3))
+        If stateSlot = 0 Then Return 0
+        Select Case slots(stateSlot).literalText
+        Case "ON": enabled = 1
+        Case "OFF": enabled = 0
+        Case Else: Return 0
+        End Select
+    Case UXB_MIR_SLOT_ON, UXB_MIR_SLOT_OFF
+        If ins.operandCount <> 3 Then Return 0
+        If service = UXB_MIR_SLOT_ON Then enabled = 1
+    Case Else
+        Return 0
+    End Select
+    Dim kindSlot As Integer = ElfFind(slots(), used, ins.operands(kindIdx))
+    If kindSlot = 0 OrElse slots(kindSlot).literalText <> "EVENT" Then Return 0
+    Dim key As String = "__SLOTLANE_EVENT_" & UCase(Trim(ins.operands(targetIdx)))
+    For j As Integer = 1 To UBound(routines)-1
+        If routines(j).key <> key Then Continue For
+        code &= "mov BYTE PTR [rip+.Levent" & ElfNum(j) & "], " & ElfNum(enabled) & Chr(10)
+        Return 1
+    Next
+    Return 0
+End Function

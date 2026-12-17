@@ -62,9 +62,10 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
             For j As Integer = 1 To .arity
                 Dim nameArg As String = model.functions(count).paramVars(j-1)
                 .argType(j) = UXBMIRTypeId(model.functions(count).paramVarTypes(j-1))
-                If ElfSigned(.argType(j)) = 0 Then Return 0
+                If ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then Return 0
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
                 If .indirect(j) Then
+                    If ElfSigned(.argType(j)) = 0 Then Return 0
                     If entry->operands(j) <> UXB_MIR_CANONICAL_BYREF_PARAM_PREFIX & nameArg Then Return 0
                 Else
                     declIdx += 1
@@ -85,7 +86,10 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
     Dim key As String = UCase(Trim(ins.operands(0)))
     For j As Integer = 1 To m.functionCount-1
         If routines(j).key <> key Then Continue For
-        If ins.operandCount <> routines(j).arity+1 OrElse ins.resultTypeId <> routines(j).carrier Then Return 0
+        If ins.operandCount <> routines(j).arity+1 Then Return 0
+        If ins.resultTypeId <> routines(j).carrier Then
+            If ins.resultName <> "" OrElse routines(j).carrier <> UXB_TID_VOID OrElse Left(key, 11) <> "__SLOTLANE_" Then Return 0
+        End If
         ' Round the entire outgoing area up, keeping padding above the last argument.
         Dim stackBytes As Integer = 0
         If routines(j).arity > ELF_REGISTER_ARGS Then
@@ -94,7 +98,8 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
         End If
         For argPosition As Integer = 1 To routines(j).arity
             Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
-            If slot = 0 OrElse ElfSigned(slots(slot).carrier) = 0 Then Return 0
+            If slot = 0 OrElse ElfScalar(slots(slot).carrier) = 0 Then Return 0
+            If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0
             Dim reg As String = ElfArgRegister(argPosition)
             If argPosition > ELF_REGISTER_ARGS Then reg = "r11"
             If routines(j).indirect(argPosition) Then
