@@ -23,14 +23,22 @@ Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     If UXBRecordLeaves(ti, leaves(), leafCount, "", 0, 0, 1) = 0 Then Return 0
     For fi As Integer = 0 To leafCount - 1
         With leaves(fi)
-            If UCase(ins.operands(2)) <> UCase(.fieldName) Then Continue For
+            If UCase(ins.operands(2)) <> UCase(.fieldName) Then
+                If .arrayField = "" OrElse ins.operandCount <> cellArg Then Continue For
+                Dim delta As Integer = ValInt(ins.operands(4+putValue)) - .offsetBytes
+                If delta < 0 OrElse delta Mod .cellStride <> 0 Then Continue For
+                Dim ordinal As Integer = delta \ .cellStride
+                If ordinal >= .cellCount Then Continue For
+                If UCase(ins.operands(2)) <> UCase(.arrayField) & "(" & ElfNum(.cellLower+ordinal) & ")" Then Continue For
+                .offsetBytes += delta
+            End If
             Dim tid As Integer = .carrier
             If ElfTextCarrier(ins.resultTypeId) <> tid OrElse ins.operands(4+putValue) <> ElfNum(.offsetBytes) OrElse ins.operands(5+putValue) <> ElfNum(.sizeBytes) Then Return 0
             code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
             code &= "mov rcx, " & ElfOperand(slots(), subIdx, "r11") & nl & "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
             code &= "imul rcx, " & ElfNum(gTypeLayouts(ti).sizeBytes) & nl & "mov rdx, [rdx+16]" & nl & "add rdx, rcx" & nl
             If ins.operandCount = cellArg+4 Then
-                If .arrayField = "" OrElse .cellIndex <> 0 Then Return 0
+                If .arrayField = "" Then Return 0
                 If ins.operands(cellArg+1) <> ElfNum(.cellLower) OrElse ins.operands(cellArg+2) <> ElfNum(.cellCount) OrElse ins.operands(cellArg+3) <> ElfNum(.cellStride) Then Return 0
                 Dim cellSlot As Integer = ElfFind(slots(), used, ins.operands(cellArg))
                 If cellSlot = 0 OrElse ElfSigned(slots(cellSlot).carrier) = 0 Then Return 0

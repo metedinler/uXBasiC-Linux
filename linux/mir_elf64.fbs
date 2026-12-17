@@ -422,12 +422,15 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                         If .arrayField <> "" Then
                             Dim arrSlot As Integer = ElfFind(slots(), used, ins->resultName & "." & .arrayField)
                             If arrSlot = 0 OrElse slots(arrSlot).elementId <> .carrier Then Return 0
-                            code &= ElfRecordRead(.carrier, .offsetBytes)
                             code &= "mov r10, " & ElfDirect(slots(), arrSlot) & nl
                             code &= "test r10, r10" & nl & "jz .Larray_bounds" & nl
                             code &= "cmp QWORD PTR [r10+8], " & ElfNum(.cellCount) & nl & "jb .Larray_bounds" & nl
                             code &= "mov r10, [r10+16]" & nl
-                            code &= "mov [r10+" & ElfNum(.cellIndex*8) & "], rax" & nl
+                            code &= "mov r11, rdx" & nl & "xor ecx, ecx" & nl & "1:" & nl
+                            code &= ElfRecordRead(.carrier, .offsetBytes)
+                            code &= "mov [r10+rcx*8], rax" & nl & "add rdx, " & ElfNum(.cellStride) & nl
+                            code &= "inc rcx" & nl & "cmp rcx, " & ElfNum(.cellCount) & nl & "jb 1b" & nl
+                            code &= "mov rdx, r11" & nl
                             Continue For
                         End If
                         Dim fld As Integer = ElfFind(slots(), used, ins->resultName & "." & .fieldName)
