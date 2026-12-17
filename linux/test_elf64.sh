@@ -28,7 +28,7 @@ for src in "$suite"/*.uxb; do
     check "$name" "$expected" "$src"
 done
 suite="$root/../tests/native_nul"
-for name in operations zero_values literal_bytes; do
+for name in operations zero_values literal_bytes ownership; do
     expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "native_$name" "$expected" "$suite/$name.uxb"
 done
@@ -107,6 +107,8 @@ DIM n AS I32 = 1
 REDIM a(2 TO n) AS I32
 PRINT 1
 UXB
+suite="$root/../tests/byref_text"
+check binary_text "$(tr -d '\r' <"$suite/expected/binary_text.txt")" "$suite/binary_text.uxb"
 suite="$root/../tests/byref_elements"
 for name in once single forward_array local_array index_snapshot resize_snapshot; do
     check "$name" "$(tr -d '\r' <"$suite/expected/$name.txt")" "$suite/$name.uxb"

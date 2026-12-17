@@ -48,13 +48,19 @@ Private Function ElfArrayWidth(ByVal id As Integer) As Integer
     Return 0
 End Function
 
+' String slots contain owning pointers, never arithmetic operands.
+Private Function ElfElementWidth(ByVal id As Integer) As Integer
+    If id = UXB_TID_STRING Then Return 8
+    Return ElfArrayWidth(id)
+End Function
+
 Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef ro As String) As Integer
     For g As Integer = 0 To model.globalVarCount-1
         Dim key As String = UCase(Trim(model.globalVars(g)))
         Dim elementId As Integer = 0
         Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
-            If ElfArrayWidth(carrier) = 0 Then Return 0
+            If ElfElementWidth(carrier) = 0 Then Return 0
             elementId = carrier
             carrier = UXB_TID_ARRAY
         End If

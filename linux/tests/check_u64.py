@@ -26,6 +26,8 @@ def main():
     expected = []
     for a in VALUES:
         source.append(f"a = {a}")
+        source.append("PRINT STR(a)")
+        expected.append((f"STR({a})", str(a)))
         for b in VALUES:
             source.append(f"b = {b}")
             for op, compute in OPS.items():
@@ -44,7 +46,7 @@ def main():
     for (expression, wanted), got in zip(expected, actual):
         if got != wanted:
             raise SystemExit(f"{expression} expected {wanted}, received {got}")
-    print(f"PASS ELF64 U64 {len(expected)} arithmetic and comparison results")
+    print(f"PASS ELF64 U64 {len(expected)} arithmetic, comparison and STR results")
 
 
 if __name__ == "__main__":

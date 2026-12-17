@@ -119,7 +119,9 @@ CHR 0–255 aralığından tek bayt oluşturur. ASC ilk baytı okur ve boş
 metni reddeder. LEFT, RIGHT ve MID bayt sayar. MID başlangıcı 1'dir.
 STRING ve SPACE en çok 65535 bayt üretir. UCASE ve LCASE ASCII harflerini
 dönüştürür. TRIM, LTRIM ve RTRIM yalnız 32 kodlu boşlukları kırpar.
-STRING dizileri bu ELF64 kapsamının dışındadır.
+Tek boyutlu STRING dizilerinde her hücre kendi metin kopyasını saklar.
+REDIM PRESERVE iki aralığın ortak indekslerini korur. Dizi parametresi
+çağıranın dizisini kullanır. STR tamsayıları ondalık metne çevirir.
 linux/tests/check_text.sh GCC AddressSanitizer ve UndefinedBehaviorSanitizer
 ile skaler örnekleri çalıştırır, PRINT çıktısını bayt bayt karşılaştırır
 ve web hedeflerinin yerel çağrı tanılarını sınar.

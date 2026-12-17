@@ -144,3 +144,12 @@ static Text *trim_spaces(const Text *s, int left, int right) {
 Text *uxb_text_ltrim(const Text *s) { return trim_spaces(s, 1, 0); }
 Text *uxb_text_rtrim(const Text *s) { return trim_spaces(s, 0, 1); }
 Text *uxb_text_trim(const Text *s) { return trim_spaces(s, 1, 1); }
+
+Text *uxb_text_integer(uint64_t value, int is_unsigned) {
+    char buf[32];
+    int len = is_unsigned ? snprintf(buf, sizeof buf, "%llu", (unsigned long long)value)
+                          : snprintf(buf, sizeof buf, "%lld", (long long)value);
+    Text *s = allocate(len);
+    memcpy(s->bytes, buf, len);
+    return s;
+}

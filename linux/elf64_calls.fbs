@@ -110,7 +110,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     Dim arrayType As String = Trim(model.functions(count).paramVarTypes(j-1))
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
                     .elementId(j) = UXBMIRTypeId(Left(arrayType, Len(arrayType)-2))
-                    If ElfArrayWidth(.elementId(j)) = 0 Then Return 0
+                    If ElfElementWidth(.elementId(j)) = 0 Then Return 0
                 ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
                     Return 0
                 End If
