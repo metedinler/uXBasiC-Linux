@@ -358,12 +358,12 @@ sürümden kullanın.
 ### Dizi yineleyicileri
 
 Node.js ve wat2wasm PATH üzerinde iken depo kökünden
-`linux/test_iterator_web.sh` çalıştırın. 38 programın AST, MIR,
+`linux/test_iterator_web.sh` çalıştırın. 40 programın AST, MIR,
 JS ve WASM çıktıları tests/iterators/expected ile karşılaştırılır.
 type_array_snapshot.uxb örneğinde ilk döngü eski ikinci alanı (22),
 döngü sonrasında dizi 99, canlı döngü ise 88 göstermelidir.
 
-ELF64 aynı 38 örneği ve sınır dışı alan erişimini
+ELF64 aynı 40 örneği ve sınır dışı alan erişimini
 `linux/test_elf64.sh` içinde sınar. FOR EACH sayısal hücreleri, metin
 içeriğini ve sayısal alanlı TYPE kayıtlarını başlangıçta kopyalar. DO EACH
 her adımda dizi tanımlayıcısındaki güncel veri adresini kullanır. Her
@@ -415,4 +415,7 @@ kodlarını içerir.
 Sabit dizi alanları için inline_lower, inline_negative_lower ve
 inline_index_once örneklerini çalıştırın. ELF64, aynı yordam içinde
 tanımlanan kaydın tek boyutlu alanını mevcut dizi sınır kontrolleriyle
-işler. Kayıt dizisinin elemanı üzerindeki ikinci indis henüz desteklenmez.
+işler. Kayıt dizisinde rows(i).samples(4) biçimindeki sabit iç indis
+desteklenir. Doğrudan rows(i).samples(k) erişimi henüz desteklenmez.
+FOR EACH içinde item.samples(k) erişimi için record_array_copy örneği
+döngü değişkenindeki değişikliğin kaynak diziyi etkilemediğini de sınar.

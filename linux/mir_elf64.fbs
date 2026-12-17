@@ -419,6 +419,17 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If UXBRecordLeaves(ti, leaves(), leafCount, "", 0, 0, 1) = 0 Then Return 0
                 For fi As Integer = 0 To leafCount - 1
                     With leaves(fi)
+                        If .arrayField <> "" Then
+                            Dim arrSlot As Integer = ElfFind(slots(), used, ins->resultName & "." & .arrayField)
+                            If arrSlot = 0 OrElse slots(arrSlot).elementId <> .carrier Then Return 0
+                            code &= ElfRecordRead(.carrier, .offsetBytes)
+                            code &= "mov r10, " & ElfDirect(slots(), arrSlot) & nl
+                            code &= "test r10, r10" & nl & "jz .Larray_bounds" & nl
+                            code &= "cmp QWORD PTR [r10+8], " & ElfNum(.cellCount) & nl & "jb .Larray_bounds" & nl
+                            code &= "mov r10, [r10+16]" & nl
+                            code &= "mov [r10+" & ElfNum(.cellIndex*8) & "], rax" & nl
+                            Continue For
+                        End If
                         Dim fld As Integer = ElfFind(slots(), used, ins->resultName & "." & .fieldName)
                         If fld = 0 OrElse slots(fld).carrier <> .carrier Then Return 0
                         If .carrier = UXB_TID_STRING Then
