@@ -139,7 +139,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Dim slots(1 To span + model.globalVarCount + routines(fn).arity + 2) As UxbElfSlot
     Dim labels(1 To span) As UxbElfSlot
     Dim used As Integer, labelCount As Integer
-    Dim frameWords As Integer
+    Dim frameWords As Integer, initCode As String, cleanup As String
     For i As Integer = firstIdx To endIdx-1
         With m.instructions(i)
             If UXBMIRCanonicalId(m.instructions(i)) = UXB_OPID_MIR_LABEL Then
@@ -197,14 +197,23 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Continue For
         Case UXB_OPID_MIR_PARAM_DECL
             Continue For
+        Case UXB_OPID_MIR_ARRAY_REDIM
+            If argc <> 4 OrElse (ins->operands(3) <> "0" AndAlso ins->operands(3) <> "1") Then Return 0
+            If ElfResizeArray(*ins, slots(), used, lhs, ValInt(ins->operands(3)), code) = 0 Then Return 0
+            Continue For
+        Case UXB_OPID_MIR_ARRAY_LBOUND, UXB_OPID_MIR_ARRAY_UBOUND
+            If argc <> 2 OrElse ins->operands(1) <> "1" OrElse lhs = 0 OrElse slots(lhs).carrier <> UXB_TID_ARRAY Then Return 0
+            code &= "mov rdx, " & ElfDirect(slots(), lhs) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
+            code &= "mov rax, [rdx]" & nl
+            If opId = UXB_OPID_MIR_ARRAY_UBOUND Then code &= "add rax, [rdx+8]" & nl & "dec rax" & nl
         Case UXB_OPID_MIR_ARRAY_LOAD, UXB_OPID_MIR_ARRAY_STORE
             If ElfArrayAccess(*ins, slots(), used, lhs, rhs, code) = 0 Then Return 0
             If opId = UXB_OPID_MIR_ARRAY_STORE Then Continue For
         Case UXB_OPID_MIR_LOCAL_DECL
             ' A local array has a type marker before its bounded declaration.
             If argc = 0 AndAlso destType = UXB_TID_ARRAY Then Continue For
-            If argc = 5 Then
-                If ElfDeclareArray(*ins, slots(), used, frameWords, code) = 0 Then Return 0
+            If argc = 5 OrElse argc = 6 Then
+                If ElfDeclareArray(*ins, slots(), used, frameWords, initCode, cleanup, code) = 0 Then Return 0
                 Continue For
             End If
             If argc <> 0 OrElse destType = UXB_TID_STRING Then Return 0
@@ -217,13 +226,13 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If argc <> 0 Then
                     If taskRoutine = 0 OrElse argc <> 1 OrElse ins->operands(0) <> "__result__" Then Return 0
                 End If
-                code &= "leave" & nl & "ret" & nl
+                code &= "jmp " & prefix & "_return" & nl
             Else
                 If argc = 1 AndAlso ins->operands(0) = "__result__" Then lhs = ElfFind(slots(), used, routines(fn).key)
                 If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(lhs).carrier = UXB_TID_STRING OrElse slots(lhs).carrier = UXB_TID_F64 Then Return 0
                 code &= "mov rax, " & ElfOperand(slots(), lhs, "r10") & nl
                 If routines(fn).carrier = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
-                code &= "leave" & nl & "ret" & nl
+                code &= "jmp " & prefix & "_return" & nl
             End If
             Continue For
         Case UXB_OPID_MIR_JMP, UXB_OPID_MIR_JMP_IF_TRUE, UXB_OPID_MIR_JMP_IF_FALSE
@@ -336,12 +345,16 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Next
     body &= prefix & ":" & nl & "push rbp" & nl & "mov rbp, rsp" & nl
     If frameWords > used Then used = frameWords
-    body &= "sub rsp, " & ElfNum(((used*8+15) And Not 15)) & nl & code
+    body &= "sub rsp, " & ElfNum(((used*8+15) And Not 15)) & nl & initCode & code
     If fn = 0 Then
         body &= ".Lexit:" & nl & "cmp QWORD PTR [rip+.Lglobal" & ElfNum(model.globalVarCount+1) & "], 0" & nl
         body &= "jne .Lunhandled" & nl
     End If
-    body &= "xor eax, eax" & nl & "leave" & nl & "ret" & nl
+    body &= "xor eax, eax" & nl & prefix & "_return:" & nl
+    If Len(cleanup) Then
+        body &= "sub rsp, 16" & nl & "mov [rsp], rax" & nl & cleanup & "mov rax, [rsp]" & nl
+    End If
+    body &= "leave" & nl & "ret" & nl
     Return 1
 End Function
 

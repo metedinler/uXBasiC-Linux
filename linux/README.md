@@ -213,12 +213,17 @@ karşılaştırılır.
 
 Üretici MAIN ve EVENT girişlerinden doğrudan çağrılan yordamları izler.
 Kullanılmayan bir bildirimde dizi parametresi bulunması artık bu programın
-derlenmesini engellemez. Tek boyutlu, sabit sınırlı I32 dizileri I32[] parametrelerine
-adresle aktarılır. LEN eleman sayısını döndürür. Yerel ve genel dizilerin alt sınırı korunur. Çağrılan yordamın
-yazdığı değer çağıranda görülür. Sınır aşımı standart hata akışına yazılır ve
-program 1 ile çıkar. Bu sürümde dizi başına en fazla 65.536 eleman ve dizi
-bulunan yordam başına en fazla 1 MiB yığın çerçevesi ayrılır. Özyineleme
-derinliği işletim sisteminin yığın sınırına bağlıdır. REDIM kapsam dışındadır.
+derlenmesini engellemez. Tek boyutlu I32 dizileri I32[] parametrelerine adresle
+aktarılır. LEN eleman sayısını döndürür. LBOUND ve UBOUND geçerli sınırları
+okur. DIM a(), değişken sınırlar ve REDIM desteklenir. REDIM PRESERVE
+eski ve yeni indis aralıklarının kesişimini korur. Yeni elemanlar sıfırdır.
+Geçersiz aralık veya sınır dışı erişim stderr çıktısı ve çıkış kodu 1 üretir.
+
+linux/run_uxb.sh dizi kullanan ELF64 programlarına elf64_array_runtime.c
+dosyasını bağlar. Ayrı bir paylaşımlı kütüphane gerekmez. Elemanlar
+calloc ile ayrılır. Sahip yordam dönüşte kendi dizilerini serbest bırakır.
+Önceki 65.536 eleman sınırı kalktı. Sınırlar işaretli 32 bit aralığında
+olmalıdır. REDIM sırasında eski ve yeni veriye birlikte yer gerekir.
 
 CLNG ve FIX için MIR yordamları tek F64 parametreyi XMM0 ile alır. CLNG en
 yakına yuvarlar ve eşit uzaklıkta çift tamsayıyı seçer. FIX sıfıra doğru

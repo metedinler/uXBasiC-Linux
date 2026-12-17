@@ -1,14 +1,35 @@
-' One pointer per I32[] argument, including stacked arguments. The declaring
-' frame owns the lower bound, count and sign-extended elements in that order.
-Private Function ElfDeclareArray(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef code As String) As Integer
-    If UXBMIRTypeId(ins.operands(4)) <> UXB_TID_I32 Then Return 0
-    Dim lo As Integer = ValLng(ins.operands(1))
-    Dim hi As Integer = ValLng(ins.operands(2))
-    If hi < -2147483648LL OrElse hi > 2147483647 OrElse ins.operands(3) <> "4" Then Return 0
-    If lo < -2147483648LL OrElse lo > 2147483647 Then Return 0
-    Dim n As Integer = hi-lo+1
-    If n < 1 OrElse n > 65536 Then Return 0
-    If ElfNum(lo) <> ins.operands(1) OrElse ElfNum(hi) <> ins.operands(2) Then Return 0
+' The owner frame holds (lower, count, data). Callers pass its address.
+' Resizing replaces data only, so aliases keep observing the current bounds.
+Private Function ElfBoundValue(ByVal token As String, ByVal reg As String, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim idx As Integer = ElfFind(slots(), used, token)
+    If idx Then
+        If ElfSigned(slots(idx).carrier) = 0 Then Return 0
+        code &= ElfResolve(slots(), idx, "r10")
+        code &= "mov " & reg & ", " & ElfOperand(slots(), idx, "r10") & Chr(10)
+    Else
+        Dim v As Integer = ValLng(token)
+        If ElfNum(v) <> token Then Return 0
+        code &= "mov " & reg & ", " & ElfNum(v) & Chr(10)
+    End If
+    Return 1
+End Function
+
+Private Function ElfResizeArray(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByVal mode As Integer, ByRef code As String) As Integer
+    If idx = 0 OrElse slots(idx).carrier <> UXB_TID_ARRAY Then Return 0
+    If ElfBoundValue(ins.operands(1), "rsi", slots(), used, code) = 0 Then Return 0
+    If ElfBoundValue(ins.operands(2), "rdx", slots(), used, code) = 0 Then Return 0
+    code &= "mov rdi, " & ElfDirect(slots(), idx) & Chr(10)
+    code &= "mov ecx, " & ElfNum(mode) & Chr(10) & "call uxb_resize_i32" & Chr(10)
+    Return 1
+End Function
+
+Private Function ElfDeclareArray(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef initCode As String, ByRef cleanup As String, ByRef code As String) As Integer
+    If UXBMIRTypeId(ins.operands(4)) <> UXB_TID_I32 OrElse ins.operands(3) <> "4" Then Return 0
+    Dim mode As Integer = 0
+    If ins.operandCount = 6 Then
+        If ins.operands(5) <> "UNALLOCATED" Then Return 0
+        mode = 2
+    End If
     Dim idx As Integer = ElfFind(slots(), used, ins.operands(0))
     If idx = 0 Then
         used += 1
@@ -19,14 +40,16 @@ Private Function ElfDeclareArray(ByRef ins As MIRIRInstruction, slots() As UxbEl
         Return 0
     End If
     If words = 0 Then words = UBound(slots)
-    words += n+2
-    If words > 131072 Then Return 0
+    words += 3
     Dim nl As String = Chr(10)
-    code &= "lea rdi, [rbp-" & ElfNum(words*8) & "]" & nl
-    code &= "mov " & ElfDirect(slots(), idx) & ", rdi" & nl
-    code &= "mov QWORD PTR [rdi], " & ElfNum(lo) & nl & "mov QWORD PTR [rdi+8], " & ElfNum(n) & nl
-    code &= "add rdi, 16" & nl & "xor eax, eax" & nl & "mov ecx, " & ElfNum(n) & nl & "rep stosq" & nl
-    Return 1
+    ' Initialize even when a branch skips DIM. Never free borrowed parameters.
+    initCode &= "lea rax, [rbp-" & ElfNum(words*8) & "]" & nl
+    initCode &= "mov " & ElfDirect(slots(), idx) & ", rax" & nl
+    For offset As Integer = 0 To 16 Step 8
+        initCode &= "mov QWORD PTR [rax+" & ElfNum(offset) & "], 0" & nl
+    Next
+    cleanup &= "mov rdi, " & ElfMem(words-2) & nl & "call free@PLT" & nl
+    Return ElfResizeArray(ins, slots(), used, idx, mode, code)
 End Function
 
 Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arr As Integer, ByVal idx As Integer, ByRef code As String) As Integer
@@ -36,15 +59,16 @@ Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElf
     code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
     code &= "mov rcx, " & ElfOperand(slots(), idx, "r11") & nl
     code &= "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
+    code &= "mov rdx, [rdx+16]" & nl
     If UXBMIRCanonicalId(ins) = UXB_OPID_MIR_ARRAY_LOAD Then
         If ins.operandCount <> 2 Then Return 0
-        code &= "mov rax, [rdx+rcx*8+16]" & nl
+        code &= "mov rax, [rdx+rcx*8]" & nl
     Else
         If ins.operandCount <> 3 Then Return 0
         Dim srcIdx As Integer = ElfFind(slots(), used, ins.operands(2))
         If srcIdx = 0 OrElse ElfSigned(slots(srcIdx).carrier) = 0 Then Return 0
         code &= ElfResolve(slots(), srcIdx, "r10") & "mov rax, " & ElfOperand(slots(), srcIdx, "r10") & nl
-        code &= ElfExtend(UXB_TID_I32) & "mov [rdx+rcx*8+16], rax" & nl
+        code &= ElfExtend(UXB_TID_I32) & "mov [rdx+rcx*8], rax" & nl
     End If
     Return 1
 End Function
