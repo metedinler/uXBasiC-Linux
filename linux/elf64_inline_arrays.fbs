@@ -1,0 +1,42 @@
+' A non-escaping TYPE uses the same checked array descriptors as DIM.
+' Register fields when the zero initializer runs, including fields in loops.
+Private Function ElfInlineDecl(ByRef model As MIRModule, ByRef holder As MIRIRInstruction, slots() As UxbElfSlot, ByRef used As Integer, ByRef words As Integer, ByRef initCode As String, ByRef cleanup As String, ByRef code As String) As Integer
+    Dim ti As Integer = FindTypeLayoutIndex(holder.resultTypeSpelling)
+    If ti < 0 Then Return 0
+    Dim found As Integer = 0
+    For fi As Integer = gTypeLayouts(ti).firstField To gTypeLayouts(ti).firstField + gTypeLayouts(ti).fieldCount - 1
+        With gTypeLayoutFields(fi)
+            If .isArray = 0 Then Continue For
+            If .dimCount <> 1 OrElse .firstDim < 0 OrElse .firstDim >= gTypeLayoutDimCount Then Return -1
+            Dim elem As Integer = ElfArrayElement(model, .elemTypeName)
+            If ElfArrayWidth(elem) = 0 AndAlso elem <> UXB_TID_STRING Then Return -1
+            Dim decl As MIRIRInstruction
+            decl.operandCount = 5
+            decl.operands(0) = holder.resultName & "." & .fieldName
+            decl.operands(1) = ElfNum(gTypeLayoutDims(.firstDim).lowerBound)
+            decl.operands(2) = ElfNum(gTypeLayoutDims(.firstDim).upperBound)
+            decl.operands(3) = ElfNum(.elemSizeBytes)
+            decl.operands(4) = .elemTypeName
+            If used >= UBound(slots) Then Return -1
+            If ElfDeclareArray(model, decl, slots(), used, words, initCode, cleanup, code) = 0 Then Return -1
+            found = 1
+        End With
+    Next
+    Return found
+End Function
+
+Private Function ElfInlineAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef code As String) As Integer
+    Dim writing As Integer = IIf(UXBMIRCanonicalId(ins) = UXB_OPID_MIR_INLINE_FIELD_ARRAY_STORE, 1, 0)
+    If ins.operandCount <> 8 + writing Then Return 0
+    Dim fieldKey As String = ins.operands(0) & "." & ins.operands(2)
+    Dim arr As Integer = ElfFind(slots(), used, fieldKey)
+    If arr = 0 OrElse slots(arr).elementId <> ElfTextCarrier(ins.resultTypeId) Then Return 0
+    Dim op As MIRIRInstruction
+    op.opcode = IIf(writing, "MIR_ARRAY_STORE", "MIR_ARRAY_LOAD")
+    op.resultTypeId = ins.resultTypeId
+    op.operandCount = 2 + writing
+    op.operands(0) = fieldKey
+    op.operands(1) = ins.operands(1)
+    If writing Then op.operands(2) = ins.operands(3)
+    Return ElfArrayAccess(op, slots(), used, arr, idx, code)
+End Function

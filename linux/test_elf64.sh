@@ -125,6 +125,7 @@ for name in "${array_cases[@]}"; do
     check "$name" "$(cat "$root/../tests/iterators/expected/$name.txt")" "$root/../tests/iterators/$name.uxb"
 done
 check_error type_array_each_oob_negative 'array index out of bounds' '' <"$root/../tests/iterators/type_array_each_oob_negative.uxb"
+check_error inline_bounds_negative 'array index out of bounds' '' <"$root/../tests/iterators/inline_bounds_negative.uxb"
 check_error invalid_resize 'REDIM: invalid array bounds' '' <<'UXB'
 DIM a(3) AS I32
 DIM n AS I32 = 1
