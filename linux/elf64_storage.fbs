@@ -14,12 +14,25 @@ Private Function ElfOperand(slots() As UxbElfSlot, ByVal idx As Integer, ByVal r
     Return ElfDirect(slots(), idx)
 End Function
 
+' The MIR stride describes the source type. ELF64 keeps normalized qwords.
+Private Function ElfArrayWidth(ByVal id As Integer) As Integer
+    Select Case As Const id
+    Case UXB_TID_I8, UXB_TID_U8: Return 1
+    Case UXB_TID_I16, UXB_TID_U16: Return 2
+    Case UXB_TID_I32, UXB_TID_U32: Return 4
+    Case UXB_TID_I64: Return 8
+    End Select
+    Return 0
+End Function
+
 Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef ro As String) As Integer
     For g As Integer = 0 To model.globalVarCount-1
         Dim key As String = UCase(Trim(model.globalVars(g)))
+        Dim elementId As Integer = 0
         Dim carrier As Integer = UXBMIRTypeId(model.globalVarTypes(g))
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
-            If carrier <> UXB_TID_I32 Then Return 0
+            If ElfArrayWidth(carrier) = 0 Then Return 0
+            elementId = carrier
             carrier = UXB_TID_ARRAY
         End If
         If (carrier <> UXB_TID_ARRAY AndAlso ElfScalar(carrier) = 0) OrElse carrier = UXB_TID_STRING Then Continue For
@@ -36,6 +49,7 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         used += 1
         slots(used).key = key
         slots(used).carrier = carrier
+        slots(used).elementId = elementId
         slots(used).addressable = 1
         slots(used).globalId = g+1
     Next

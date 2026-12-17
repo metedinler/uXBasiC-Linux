@@ -75,7 +75,7 @@ check len_array 3 "$root/../tests/r2_len_array/len_array.uxb"
 check len_array_multidim 6 "$root/../tests/r2_len_array/len_array_multidim.uxb"
 check len_array_param 5 "$root/../tests/r2_len_array/len_array_param.uxb"
 check len_array_redim 5 "$root/../tests/r2_len_array/len_array_redim.uxb"
-for name in shift dynamic local_resize; do
+for name in shift dynamic local_resize integers scope; do
     suite="$root/../tests/elf_arrays"
     expected=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
     check "$name" "$expected" "$suite/$name.uxb"

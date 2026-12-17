@@ -4,6 +4,7 @@
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
 Type UxbElfSlot
+    elementId As Integer
     literalText As String
     key As String
     carrier As Integer
@@ -159,6 +160,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         used += 1
         slots(used).key = UCase(Trim(model.functions(fn).paramVars(j-1)))
         slots(used).carrier = routines(fn).argType(j)
+        slots(used).elementId = routines(fn).elementId(j)
         slots(used).addressable = 1
         slots(used).indirect = routines(fn).indirect(j)
         If slots(used).carrier = UXB_TID_F64 Then

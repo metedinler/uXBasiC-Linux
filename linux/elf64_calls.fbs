@@ -5,6 +5,7 @@ Type UxbElfRoutine
     startIdx As Integer
     arity As Integer
     carrier As Integer
+    elementId(Any) As Integer
     argType(Any) As Integer
     indirect(Any) As Integer
     key As String
@@ -91,6 +92,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         With routines(count)
             If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 Then Return 0
             If .arity > 0 Then
+                ReDim .elementId(1 To .arity)
                 ReDim .argType(1 To .arity)
                 ReDim .indirect(1 To .arity)
             End If
@@ -101,7 +103,9 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                 .argType(j) = UXBMIRTypeId(model.functions(count).paramVarTypes(j-1))
                 If .argType(j) = UXB_TID_ARRAY Then
                     Dim arrayType As String = Trim(model.functions(count).paramVarTypes(j-1))
-                    If Len(arrayType) < 3 OrElse UXBMIRTypeId(Left(arrayType, Len(arrayType)-2)) <> UXB_TID_I32 Then Return 0
+                    If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
+                    .elementId(j) = UXBMIRTypeId(Left(arrayType, Len(arrayType)-2))
+                    If ElfArrayWidth(.elementId(j)) = 0 Then Return 0
                 ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
                     Return 0
                 End If
@@ -140,6 +144,7 @@ Private Function ElfUserCall(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, r
         For argPosition As Integer = 1 To routines(j).arity
             Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
             If slot = 0 Then Return 0
+            If slots(slot).elementId <> routines(j).elementId(argPosition) Then Return 0
             If (slots(slot).carrier = UXB_TID_ARRAY) <> (routines(j).argType(argPosition) = UXB_TID_ARRAY) Then Return 0
             If slots(slot).carrier <> UXB_TID_ARRAY AndAlso ElfScalar(slots(slot).carrier) = 0 Then Return 0
             If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0

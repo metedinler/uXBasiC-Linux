@@ -14,7 +14,7 @@ static void fail(const char *message) {
     exit(1);
 }
 
-void uxb_resize_i32(UxbArray *array, int64_t lo, int64_t hi, int mode) {
+void uxb_resize_integer(UxbArray *array, int64_t lo, int64_t hi, int mode) {
     // mode 2 represents DIM a(), the only permitted empty declaration.
     if (!array || lo < INT32_MIN || lo > INT32_MAX ||
         hi < INT32_MIN || hi > INT32_MAX ||

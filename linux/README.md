@@ -213,7 +213,7 @@ karşılaştırılır.
 
 Üretici MAIN ve EVENT girişlerinden doğrudan çağrılan yordamları izler.
 Kullanılmayan bir bildirimde dizi parametresi bulunması artık bu programın
-derlenmesini engellemez. Tek boyutlu I32 dizileri I32[] parametrelerine adresle
+derlenmesini engellemez. Tek boyutlu I8, U8, I16, U16, I32, U32 ve I64 dizileri aynı türdeki dizi parametrelerine adresle
 aktarılır. LEN eleman sayısını döndürür. LBOUND ve UBOUND geçerli sınırları
 okur. DIM a(), değişken sınırlar ve REDIM desteklenir. REDIM PRESERVE
 eski ve yeni indis aralıklarının kesişimini korur. Yeni elemanlar sıfırdır.

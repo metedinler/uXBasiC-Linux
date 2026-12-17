@@ -39,7 +39,7 @@ libs=()
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then
     libs=(-L"$out/lib" -luxcollections -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
-if grep -qx "call uxb_resize_i32" "$tmp/main.s"; then
+if grep -qx "call uxb_resize_integer" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_array_runtime.c")
 fi
 "${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -o "$tmp/program"
