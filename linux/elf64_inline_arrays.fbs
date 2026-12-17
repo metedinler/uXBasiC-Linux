@@ -73,7 +73,7 @@ Private Function ElfBindInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResu
             For k As Integer = 0 To .operandCount-1
                 If UCase(.operands(k)) = key Then
                     Dim consumer As Integer = UXBMIRCanonicalId(m.instructions(j))
-                    If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE) Then Return 0
+                    If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE AndAlso consumer <> UXB_OPID_MIR_STORE_LOCAL) Then Return 0
                     needsSlot = 1
                 End If
                 If .operands(k) = refNode->resultName OrElse (initial AndAlso .operands(k) = init->operands(0)) Then Return 0
@@ -93,5 +93,35 @@ Private Function ElfBindInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResu
     If slots(target).borrowedField = 0 OrElse slots(target).elementId <> slots(source).elementId Then Return 0
     code &= "mov rax, " & ElfDirect(slots(), source) & Chr(10)
     code &= "mov " & ElfDirect(slots(), target) & ", rax" & Chr(10)
+    Return 1
+End Function
+
+' A copied REF borrows the descriptor selected at this point in time.
+Private Function ElfCopyInlineRef(ByRef m As UXBSemanticToCanonicalMIRBridgeResult, ByVal pc As Integer, ByVal stopAt As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByRef code As String) As Integer
+    If pc+2 >= stopAt OrElse used >= UBound(slots) Then Return 0
+    Dim init As MIRIRInstruction Ptr = @m.instructions(pc+1)
+    Dim st As MIRIRInstruction Ptr = @m.instructions(pc+2)
+    If UXBMIRCanonicalId(*init) <> UXB_OPID_MIR_STORE_LOCAL OrElse init->operandCount <> 1 OrElse init->operands(0) <> m.instructions(pc).resultName Then Return 0
+    If UXBMIRCanonicalId(*st) <> UXB_OPID_MIR_STORE_LOCAL OrElse st->operandCount <> 1 OrElse UCase(st->resultName) <> UCase(init->resultName) Then Return 0
+    Dim source As Integer = ElfFind(slots(), used, st->operands(0))
+    If source = 0 OrElse slots(source).borrowedField = 0 OrElse ElfFind(slots(), used, st->resultName) <> 0 Then Return 0
+    Dim key As String = UCase(st->resultName)
+    For j As Integer = pc+3 To stopAt-1
+        With m.instructions(j)
+            If UCase(.resultName) = key Then Return 0
+            For k As Integer = 0 To .operandCount-1
+                If UCase(.operands(k)) <> key Then Continue For
+                Dim consumer As Integer = UXBMIRCanonicalId(m.instructions(j))
+                If k <> 0 OrElse (consumer <> UXB_OPID_MIR_ARRAY_LOAD AndAlso consumer <> UXB_OPID_MIR_ARRAY_STORE) Then Return 0
+            Next
+        End With
+    Next
+    used += 1
+    slots(used).key = key
+    slots(used).carrier = UXB_TID_ARRAY
+    slots(used).elementId = slots(source).elementId
+    slots(used).borrowedField = 1
+    code &= "mov rax, " & ElfDirect(slots(), source) & Chr(10)
+    code &= "mov " & ElfDirect(slots(), used) & ", rax" & Chr(10)
     Return 1
 End Function

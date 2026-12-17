@@ -236,6 +236,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             i += 3
             Continue For
         End If
+        If opId = UXB_OPID_MIR_LOAD_CONST AndAlso argc = 1 AndAlso ins->operands(0) = "0" AndAlso ElfCopyInlineRef(m, i, endIdx, slots(), used, code) Then
+            i += 2
+            Continue For
+        End If
         If opId = UXB_OPID_MIR_INLINE_FIELD_ARRAY_REF AndAlso ElfBindInlineRef(m, i, endIdx, slots(), used, code) Then
             i += 1
             Continue For

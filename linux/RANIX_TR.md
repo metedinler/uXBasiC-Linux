@@ -3,8 +3,21 @@
 Ranix 0.9.3 üzerinde ilk uXBasic uyumluluk testleri geçti. QEMU içinde önyüklenen Ranix, Linux x86-64 ortamında derlenen uXBasic'i ve ürettiği örnekleri çalıştırdı.
 
 - AST ve MIR yorumlayıcıları aynı programı çalıştırdı.
-- On iki ELF örneği geçti. Örnekler arasında altı argümanlı çağrı, BYREF ile aynı değişkene birden fazla başvuru, faktöriyel ve Fibonacci var.
+- On iki temel ELF örneği geçti. Örnekler arasında altı argümanlı çağrı, BYREF ile aynı değişkene birden fazla başvuru, faktöriyel ve Fibonacci var.
 - Paylaşımlı kütüphane testi libuxclz.so üzerinden 42 değerini döndürdü.
+
+## REF denetimleri
+
+Betik tests/iterators/expected/array_parity.list içinden inline_ref_
+ile başlayan örnekleri seçer. Linux üzerinde üretilen ELF dosyasıyla
+Ranix içinde çalışan AST ve MIR yorumlayıcıları aynı beklenen çıktıyı
+kullanır. Böylece bir motordaki yanlış sonuç diğerine referans olmaz.
+
+Bu grupta değişken alt sınırlar, üç boyutlu diziler, koşullu bağlama,
+döngüde sahip değiştirme, STRING alanları ve kopyalanan başvurular
+denetlenir. Her örneğin üç sonucu seri çıkışta ayrı satırlarda görünür.
+QEMU süre sınırı varsayılan olarak 180 saniyedir. Daha yavaş bir
+makinede UXB_RANIX_TIMEOUT değişkeniyle artırılabilir.
 
 ## Tekrar denemek için
 

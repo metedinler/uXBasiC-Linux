@@ -8,7 +8,7 @@ if [[ ${2:-} == --bounds ]]; then
 elif [[ ${2:-} == --iterator-lifetime ]]; then
     cases=(iterators/dynamic_each_{return,exit,throw,nested,call_throw,finally_throw,relay} iterators/{managed_record_each,dynamic_managed_record,managed_record_exit,static_managed_record})
 elif [[ ${2:-} == --iterator-bounds ]]; then
-    cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds})
+    cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds,inline_ref_multi_bounds})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")
