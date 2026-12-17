@@ -21,6 +21,12 @@ check() {
     done
     echo "PASS $1"
 }
+suite="$root/../tests/elf_text"
+for src in "$suite"/*.uxb; do
+    name=$(basename "$src" .uxb)
+    expected=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[sys.argv[2]]["output"])' "$suite/cases.json" "$name")
+    check "$name" "$expected" "$src"
+done
 check product 42
 check hello $'Merhaba\n3'
 check loop $'0\n1\n2'

@@ -103,7 +103,18 @@ MIR CALL kaydının ilk alanı çağrı hedefidir. İlk sekiz alan kayıt içind
 yalnızca gerektiğinde ayrılan dizide saklanır. tests/long_calls altında
 17, 24, 33, 64 ve 100 argümanlı FUNCTION ve SUB çağrıları sınanır. GCC ile derlenen C
 yordamlarıyla çağrılar her iki yönde de sınanır. Değer olarak I8/U8, I16/U16 ve U32 de
-aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir. Metin sahipliği ve BYREF metin henüz desteklenmiyor.
+aktarılabilir. Metin sabitleri salt okunur adresleriyle iletilir.
+
+Skaler STRING için atama, PRINT, LEN, iki metni + ile birleştirme ve altı
+karşılaştırma işlemi desteklenir. LEN UTF-8 baytlarını sayar. Değer
+parametresi çağrı başında kopyalanır. BYREF parametresi çağıranın metin
+yuvasına erişir. Dönüş değeri bağımsız bir kopyadır. Yerel kopyalar ve
+geçici değerler yordam çıkışında serbest bırakılır.
+linux/run_uxb.sh gerektiğinde elf64_text_runtime.c dosyasını bağlar.
+Bu sürümde STRING verisi sıfır baytıyla sonlanır. İçinde sıfır baytı
+olan metinler ve STRING dizileri bu ELF64 kapsamının dışındadır.
+linux/tests/check_text.sh GCC AddressSanitizer ve UndefinedBehaviorSanitizer
+ile sekiz örneği çalıştırır ve web hedeflerinin yerel çağrı tanılarını sınar.
 
 `byref_forward.uxb` yerel bir değişkenin iki çağrıdan sonra güncellenmesini,
 `byref_pair.uxb` iki ayrı adresi, `byref_alias.uxb` iki parametrenin aynı
