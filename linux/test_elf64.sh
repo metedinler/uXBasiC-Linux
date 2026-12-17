@@ -120,9 +120,8 @@ done
 for name in axis_read axis_write axis_cancel; do
     check_error "$name" 'array index out of bounds' '' <"$suite/negative/$name.uxb"
 done
-for name in type_array_snapshot type_array_each_probe type_array_nested type_array_mixed \
-    array_each array_each_float array_each_single array_each_string array_each_text_mutation \
-    array_snapshot_live_mutation dynamic_array_each dynamic_array_do_each; do
+mapfile -t array_cases < "$root/../tests/iterators/expected/array_parity.list"
+for name in "${array_cases[@]}"; do
     check "$name" "$(cat "$root/../tests/iterators/expected/$name.txt")" "$root/../tests/iterators/$name.uxb"
 done
 check_error type_array_each_oob_negative 'array index out of bounds' '' <"$root/../tests/iterators/type_array_each_oob_negative.uxb"

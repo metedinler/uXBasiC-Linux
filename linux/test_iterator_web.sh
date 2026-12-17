@@ -12,10 +12,7 @@ import sys
 suite = Path('tests/iterators')
 work = Path(sys.argv[1])
 cases = {}
-for name in ('array_each_text_mutation', 'type_array_mixed', 'type_array_nested',
-             'type_array_snapshot', 'type_array_each_probe', 'array_snapshot_live_mutation',
-             'array_each', 'array_each_float', 'array_each_single', 'array_each_string',
-             'dynamic_array_do_each', 'dynamic_array_each'):
+for name in (suite / 'expected' / 'array_parity.list').read_text().split():
     source = suite / (name + '.uxb')
     (work / source.name).write_bytes(source.read_bytes())
     expected = (suite / 'expected' / (name + '.txt')).read_text(encoding='utf-8-sig')
