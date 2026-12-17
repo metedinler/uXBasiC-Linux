@@ -65,6 +65,7 @@ End Function
 ' Keep borrowed object handles distinct from owning STRING values and raw PTR.
 Private Function ElfArrayElement(ByRef model As MIRModule, ByVal spelling As String) As Integer
     Dim tid As Integer = UXBMIRTypeId(spelling)
+    tid = ElfTextCarrier(tid)
     If tid = UXB_TID_NAMED AndAlso ElfReferenceCarrier(model, tid, spelling) <> UXB_TID_PTR Then Return UXB_TID_INVALID
     Return tid
 End Function

@@ -72,7 +72,7 @@ Private Function ElfDeclareArray(ByRef model As MIRModule, ByRef ins As MIRIRIns
 End Function
 
 Private Function ElfArrayAccess(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal arr As Integer, ByVal idx As Integer, ByRef code As String) As Integer
-    If arr = 0 OrElse idx = 0 OrElse slots(arr).recordId <> 0 OrElse ins.resultTypeId <> slots(arr).elementId Then Return 0
+    If arr = 0 OrElse idx = 0 OrElse slots(arr).recordId <> 0 OrElse ElfTextCarrier(ins.resultTypeId) <> slots(arr).elementId Then Return 0
     If slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(idx).carrier) = 0 Then Return 0
     Dim nl As String = Chr(10)
     code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
