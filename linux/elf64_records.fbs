@@ -15,7 +15,8 @@ Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
     If arr = 0 OrElse subIdx = 0 OrElse slots(arr).carrier <> UXB_TID_ARRAY OrElse ElfSigned(slots(subIdx).carrier) = 0 Then Return 0
     Dim ti As Integer = slots(arr).recordId - 1
     Dim putValue As Integer = IIf(UXBMIRCanonicalId(ins) = UXB_OPID_MIR_ARRAY_FIELD_STORE, 1, 0)
-    If ti < 0 OrElse ins.operandCount <> 6 + putValue Then Return 0
+    Dim cellArg As Integer = 6 + putValue
+    If ti < 0 OrElse (ins.operandCount <> cellArg AndAlso ins.operandCount <> cellArg+4) Then Return 0
     If UCase(ins.operands(3+putValue)) <> gTypeLayouts(ti).typeName Then Return 0
     Dim nl As String = Chr(10)
     Dim leaves() As UXBNumericLeaf, leafCount As Integer = 0
@@ -28,6 +29,15 @@ Private Function ElfRecordAccess(ByRef ins As MIRIRInstruction, slots() As UxbEl
             code &= "mov rdx, " & ElfDirect(slots(), arr) & nl & "test rdx, rdx" & nl & "jz .Larray_bounds" & nl
             code &= "mov rcx, " & ElfOperand(slots(), subIdx, "r11") & nl & "sub rcx, [rdx]" & nl & "cmp rcx, [rdx+8]" & nl & "jae .Larray_bounds" & nl
             code &= "imul rcx, " & ElfNum(gTypeLayouts(ti).sizeBytes) & nl & "mov rdx, [rdx+16]" & nl & "add rdx, rcx" & nl
+            If ins.operandCount = cellArg+4 Then
+                If .arrayField = "" OrElse .cellIndex <> 0 Then Return 0
+                If ins.operands(cellArg+1) <> ElfNum(.cellLower) OrElse ins.operands(cellArg+2) <> ElfNum(.cellCount) OrElse ins.operands(cellArg+3) <> ElfNum(.cellStride) Then Return 0
+                Dim cellSlot As Integer = ElfFind(slots(), used, ins.operands(cellArg))
+                If cellSlot = 0 OrElse ElfSigned(slots(cellSlot).carrier) = 0 Then Return 0
+                code &= ElfLoadBits(slots(), cellSlot, "r11", "rcx")
+                code &= "sub rcx, " & ElfNum(.cellLower) & nl & "cmp rcx, " & ElfNum(.cellCount) & nl & "jae .Larray_bounds" & nl
+                code &= "imul rcx, " & ElfNum(.cellStride) & nl & "add rdx, rcx" & nl
+            End If
             If tid = UXB_TID_STRING Then
                 If putValue = 0 Then
                     code &= "mov rax, [rdx+" & ElfNum(.offsetBytes) & "]" & nl

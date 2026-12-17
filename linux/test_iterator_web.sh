@@ -19,6 +19,10 @@ for name in (suite / 'expected' / 'array_parity.list').read_text().split():
     cases[name] = dict(engines=['AST', 'MIR', 'JS', 'WASM'], output=expected.rstrip('\r\n'))
     if "\n\n" in expected:
         cases[name]["raw_stdout"] = expected
+name = "record_array_bounds"
+source = suite / (name + ".uxb")
+(work / source.name).write_bytes(source.read_bytes())
+cases[name] = dict(engines=["AST", "MIR", "JS", "WASM"], error="index out of bounds")
 (work / 'cases.json').write_text(json.dumps(cases))
 PY
 python3 tests/turkce_ad/run_tests.py --uxb linux/run_uxb.sh --test-root "$work" \
