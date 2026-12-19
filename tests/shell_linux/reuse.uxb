@@ -1,0 +1,11 @@
+DIM cmd AS STRING = "printf hello"
+DIM other AS STRING = "old"
+DIM status AS I32 = 42
+DIM i AS I32
+FOR i = 1 TO 3
+    SHELL cmd OUTVAR cmd ERRVAR other CODEVAR status
+    PRINT cmd
+    PRINT LEN(other)
+    PRINT status
+    cmd = "printf again"
+NEXT

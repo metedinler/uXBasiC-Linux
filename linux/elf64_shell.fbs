@@ -1,0 +1,43 @@
+' Options belong to the current MIR statement. Keep indices per routine and
+' pass a fresh SysV stack record to the POSIX adapter on each execution.
+Private Function ElfShellCall(ByVal service As Integer, ByRef ins As MIRIRInstruction, opts() As Integer, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10)
+    If service = UXB_MIR_SHELL_NOWAIT Then
+        If ins.operandCount <> 1 Then Return 0
+        opts(service) = 1
+        Return 1
+    End If
+    If ins.operandCount <> 2 Then Return 0
+    Dim item As Integer = ElfFind(slots(), used, ins.operands(1))
+    If item = 0 Then Return 0
+    Select Case service
+    Case UXB_MIR_SHELL_TIMEOUT, UXB_MIR_SHELL_CODEVAR
+        If ElfArrayWidth(slots(item).carrier) = 0 OrElse ElfIsFloat(slots(item).carrier) Then Return 0
+    Case Else
+        If slots(item).carrier <> UXB_TID_STRING Then Return 0
+    End Select
+    opts(service) = item
+    If service <> UXB_MIR_SHELL Then Return 1
+    code &= "sub rsp, 64" & nl
+    For k As Integer = UXB_MIR_SHELL To UXB_MIR_SHELL_ERRVAR
+        Dim idx As Integer = opts(k)
+        If k = UXB_MIR_SHELL_NOWAIT OrElse idx = 0 Then
+            code &= "mov eax, " & ElfNum(idx) & nl
+        Else
+            code &= ElfResolve(slots(), idx, "r10")
+            If k >= UXB_MIR_SHELL_OUTVAR Then
+                code &= "lea rax, " & ElfOperand(slots(), idx, "r10") & nl
+            Else
+                code &= ElfLoadBits(slots(), idx, "r10", "rax")
+            End If
+        End If
+        code &= "mov [rsp+" & ElfNum(8*(k-UXB_MIR_SHELL)) & "], rax" & nl
+    Next
+    code &= "mov rdi, rsp" & nl & "call uxb_shell_dispatch" & nl & "add rsp, 64" & nl
+    item = opts(UXB_MIR_SHELL_CODEVAR)
+    If item Then code &= ElfResolve(slots(), item, "r10") & ElfStoreBits(slots(), item)
+    For k As Integer = UXB_MIR_SHELL To UXB_MIR_SHELL_CODEVAR
+        opts(k) = 0
+    Next
+    Return 1
+End Function

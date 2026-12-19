@@ -13989,3 +13989,19 @@ Ayrı çalıştırılan Linux DATA koşusunda 15 olumlu, 10 çalışma zamanı
 hatası ve 20 derleme hatası beklenen sonuçla geçti. Ana koşu 4795/4795,
 bağımsız ELF64 379/379 ve paket REF 55/55 geçti. Linux 366 R2 tablosu
 değişmedi. KAPSAM-217 açık.
+
+### KAPSAM-217 — Linux 368 ELF64 geçti, JS ve WASM açık
+
+ELF64, sayısal MIR SHELL seçeneklerini çağrıya özel System V yığın
+kaydından libuxb_runtime.so sağlayıcısına aktarıyor. AST, MIR ve ELF64
+ile capture, RUNPATH, TIMEOUT, NOWAIT, çıkış kodları, dosya yönlendirme,
+alt süreç temizliği ve aynı değişkeni komut ve çıktı için döngüde kullanma
+testleri geçti. Paket kopyasıyla da doğrulandı. Ayrı tür denetiminde
+yedi seçenek için beş motorda beklenen tanılar alındı (35/35).
+
+Node çalıştırmasında UXB host binding missing ve WASM üretiminde
+UXB_WASM_CALL_TARGET_UNBOUND ilk SHELL_OUTVAR seçeneğinde gözlendi.
+R2_LINUX_368.tsv içinde SHELL ve yedi seçenek bu iki hedefte açık.
+AST, MIR ve ELF64 için 57, JS ve WASM için 65 satır eşleştirilmedi.
+Ortak koşu 4795/4795, ELF64 379/379, DATA 45/45, paket REF 55/55
+ve sayısal IR geçti. Linux 367 ile karşılaştırmada gerileme görülmedi.

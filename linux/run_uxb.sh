@@ -72,7 +72,7 @@ if grep -q "^call uxb_extended_" "$tmp/main.s"; then libs+=("$root/linux/elf64_e
 if grep -q "^call uxb_big_" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_big_runtime.c" -L"$out/lib" -luxb_bigfp -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
-if grep -Eq "^call uxb_(vm_|text_|object_|each_|string_each_|big_)" "$tmp/main.s"; then
+if grep -Eq "^call uxb_(shell_|vm_|text_|object_|each_|string_each_|big_)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_text_runtime.c")
 fi
 if grep -qx "call uxb_print_float" "$tmp/main.s"; then
@@ -84,6 +84,9 @@ if grep -Eqx "call uxb_(resize_(integer|text|record)|each_open)" "$tmp/main.s"; 
 fi
 if grep -q "^call uxb_unicode_" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_unicode_runtime.c" -L"$out/lib" -luxb_runtime -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
+fi
+if grep -q "^call uxb_shell_" "$tmp/main.s"; then
+    libs+=("$root/linux/elf64_shell_runtime.c" -L"$out/lib" -luxb_runtime -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
 "${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -lm -o "$tmp/program"
 mv -fT -- "$tmp/program" "$dest"

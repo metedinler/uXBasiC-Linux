@@ -1,5 +1,8 @@
-"""Linux synchronous SHELL contract, including timeout of a child process group."""
+"""Linux SHELL capture, process group timeout and asynchronous launch."""
 import concurrent.futures
+import os
+import hashlib
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -11,6 +14,19 @@ runner = Path(sys.argv[1]).resolve()
 
 
 def run(mode, case, cwd, out):
+    if mode == 'ELF64':
+        log = cwd / (case + '.log')
+        program = cwd / (case + '.elf')
+        build = subprocess.run([runner, 'elf64', suite / case, '-o', program], cwd=cwd,
+                               env=dict(os.environ, UXB_ELF64_LOG=str(log)),
+                               capture_output=True, timeout=30)
+        if build.returncode:
+            if log.exists():
+                build.stderr += log.read_bytes()
+            return build
+        result = subprocess.run([program], cwd=cwd, capture_output=True, timeout=8)
+        (cwd / out).write_bytes(result.stdout)
+        return result
     return subprocess.run([runner, 'run', suite / case, '--interpreter-backend', mode,
                            '--console-mode', 'CAPTURE', '--program-output-out', out],
                           cwd=cwd, capture_output=True, timeout=8)
@@ -35,6 +51,9 @@ def check(mode):
             actual = (cwd / name).read_bytes()
             if actual != expected:
                 raise AssertionError((mode, name, actual, expected))
+        reuse = run(mode, 'reuse.uxb', cwd, 'reuse.txt')
+        if reuse.returncode or (cwd / 'reuse.txt').read_bytes() != b'hello\n0\n0\nagain\n0\n0\nagain\n0\n0\n':
+            raise AssertionError((mode, reuse.stdout, reuse.stderr))
         bad = run(mode, 'duplicate.uxb', cwd, 'bad.txt')
         if not 0 < bad.returncode < 124 or b'duplicate SHELL option: TIMEOUT' not in bad.stdout + bad.stderr:
             raise AssertionError((bad.returncode, bad.stdout, bad.stderr))
@@ -76,7 +95,21 @@ def check_nowait(mode):
         print('PASS', mode, 'NOWAIT launch, literal paths, output, invalid combinations')
 
 
+def identity():
+    compiler = Path(os.getenv('UXB') or runner.parent / 'out/uxbasic')
+    return dict(compiler=str(runner), compilerSha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+                linuxCompilerSha256=hashlib.sha256(compiler.read_bytes()).hexdigest())
+
+
 if __name__ == '__main__':
-    with concurrent.futures.ThreadPoolExecutor(2) as workers:
-        list(workers.map(check, ('AST', 'MIR')))
-        list(workers.map(check_nowait, ('AST', 'MIR')))
+    report = identity()
+    modes = ('AST', 'MIR', 'ELF64')
+    with concurrent.futures.ThreadPoolExecutor(3) as workers:
+        list(workers.map(check, modes))
+        list(workers.map(check_nowait, modes))
+    if report != identity():
+        raise ValueError('Compiler changed')
+    if len(sys.argv) > 2:
+        report['checks'] = [dict(name='shell_linux/' + mode, passed=True) for mode in modes]
+        with Path(sys.argv[2]).open('x') as stream:
+            json.dump(report, stream, indent=2)

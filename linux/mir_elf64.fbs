@@ -2,6 +2,7 @@
 #ifndef UXB_LINUX_ELF64
 #define UXB_LINUX_ELF64
 #include once "../src/mir/mir_file_service.bi"
+#include once "../src/mir/mir_shell_service.bi"
 #include once "../src/mir/mir_rational_service.bi"
 Const ELF_RATIONAL As Integer = -1001
 #include once "../src/mir/mir_print_service.bi"
@@ -216,6 +217,7 @@ End Function
 #include once "elf64_address.fbs"
 #include once "elf64_rational.fbs"
 
+#include once "elf64_shell.fbs"
 Private Function ElfDataCall(ByVal dataId As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
     If ins.operandCount < 2 Then Return 0
@@ -250,6 +252,7 @@ End Function
 
 Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
     Dim firstIdx As Integer = routines(fn).startIdx
+    Dim shellOpts(UXB_MIR_SHELL To UXB_MIR_SHELL_CODEVAR) As Integer
     Dim endIdx As Integer = routines(fn+1).startIdx
     Dim span As Integer = endIdx-firstIdx
     Dim taskRoutine As Integer = Left(routines(fn).key, 11) = "__SLOTLANE_"
@@ -605,6 +608,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             If opId <> UXB_OPID_MIR_MEMORY_READ_SEQUENCE AndAlso opId <> UXB_OPID_MIR_VARPTR AndAlso opId <> UXB_OPID_MIR_MEMORY_LOAD Then Continue For
         Case UXB_OPID_MIR_CALL
             Dim builtinId As Integer = UXBExactOpcodeId(ins->operands(0))
+            Dim shellId As Integer = UXBMIRShellServiceByKey(builtinId)
+            If shellId Then
+                If ElfShellCall(shellId, *ins, shellOpts(), slots(), used, code) = 0 Then Return 0
+                Continue For
+            End If
             Dim dataId As Integer = UXBMIRDataServiceByKey(builtinId)
             If dataId <> 0 Then
                 If ElfDataCall(dataId, *ins, slots(), used, i, ro, code) = 0 Then Return 0

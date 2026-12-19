@@ -87,6 +87,12 @@ def read_checks(directory):
             stem, _, engine = item["name"].rpartition("_")
             if engine in ENGINES and stem.startswith(("reject_entry_", "reject_include_")):
                 data["checks"].append({"name": stem + "/" + engine, "passed": item["passed"]})
+    shell = directory / "shell.json"
+    if shell.exists():
+        report = json.loads(shell.read_text(encoding="utf-8"))
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        check_file_compiler(report, main)
+        data["checks"].extend(report["checks"])
     addresses = directory / "code_addresses/results.json"
     if addresses.exists():
         report = json.loads(addresses.read_text(encoding="utf-8"))
@@ -166,6 +172,8 @@ def write_coverage(directory):
     probes.update(dict.fromkeys(flow, "flow"))
     probes.update(dict.fromkeys(TYPES, "types"))
     probes.update({name: keys[0] for name, keys in SYNTAX.items()})
+    if "ELF64" in engines and (directory / "shell.json").is_file():
+        probes.update(dict.fromkeys("SHELL TIMEOUT RUNPATH OUTPATH ERRPATH OUTVAR ERRVAR CODEVAR".split(), "shell_linux"))
     addresses = {}
     if "ELF64" in engines and (directory / "code_addresses/results.json").is_file():
         addresses = {"CODEPTR": "codeptr_routines", "LPTR": "lptr_label"}
@@ -191,6 +199,10 @@ def write_coverage(directory):
                 if name in retired:
                     rejected = checks.get(f"{stem}/{engine}")
                     status = "INCOMPLETE" if rejected is None else ("REMOVED_PASS" if rejected else "FAIL")
+                elif stem == "shell_linux":
+                    if engine in ("AST", "MIR", "ELF64"):
+                        passed = checks.get(f"{stem}/{engine}")
+                        status = "INCOMPLETE" if passed is None else "SAMPLE_PASS" if passed else "FAIL"
                 elif name in addresses:
                     result = checks.get(f"{stem}/{engine}")
                     expected = "SAMPLE_PASS" if engine == "ELF64" else "PROFILE_REJECT"
