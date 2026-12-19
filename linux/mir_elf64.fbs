@@ -500,6 +500,26 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             End If
             If argc <> 0 Then Return 0
             code &= "xor eax, eax" & nl
+        Case UXB_OPID_MIR_CODEPTR, UXB_OPID_MIR_LPTR
+            If argc <> 1 OrElse destType <> UXB_TID_PTR Then Return 0
+            Dim addressKey As String = UCase(Trim(ins->operands(0)))
+            Dim addressLabel As String
+            If opId = UXB_OPID_MIR_LPTR Then
+                Dim labelSlot As Integer = ElfFind(labels(), labelCount, addressKey)
+                If labelSlot > 0 Then addressLabel = blockPrefix & ElfNum(labelSlot)
+            End If
+            If addressLabel = "" Then
+                For calleeIdx As Integer = 1 To m.functionCount-1
+                    If routines(calleeIdx).key <> addressKey OrElse routines(calleeIdx).reachable = 0 Then Continue For
+                    addressLabel = ".Lfn" & ElfNum(calleeIdx)
+                    Exit For
+                Next
+            End If
+            If addressLabel = "" Then
+                why = "ELF64 " & ins->opcode & " unresolved code target: " & addressKey
+                Return 0
+            End If
+            code &= "lea rax, [rip+" & addressLabel & "]" & nl
         Case UXB_OPID_MIR_GOSUB
             If argc <> 1 OrElse gosubDepth = 0 Then Return 0
             Dim subLabel As Integer = ElfFind(labels(), labelCount, ins->operands(0))

@@ -22,6 +22,7 @@ python3 -B "$files/run_tests.py" --compiler "$compiler" --out "$out/filetypes" \
     --runtime-dir linux/out/lib --linux || status=1
 python3 -B "$files/check_artifacts.py" "$compiler" "$out/exports" --linux || status=1
 python3 -B "$files/check_linux_imports.py" "$out/tools" || status=1
+python3 -B "$numeric/check_code_addresses.py" "$out/code_addresses" || status=1
 sha256sum --check <<<"$fingerprint"
 python3 -B "$numeric/coverage.py" "$out" --linux
 exit "$status"

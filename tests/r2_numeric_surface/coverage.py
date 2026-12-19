@@ -87,6 +87,12 @@ def read_checks(directory):
             stem, _, engine = item["name"].rpartition("_")
             if engine in ENGINES and stem.startswith(("reject_entry_", "reject_include_")):
                 data["checks"].append({"name": stem + "/" + engine, "passed": item["passed"]})
+    addresses = directory / "code_addresses/results.json"
+    if addresses.exists():
+        report = json.loads(addresses.read_text(encoding="utf-8"))
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        check_file_compiler(report, main)
+        data["checks"].extend(report["checks"])
     tools = directory / "tools/results.json"
     if tools.exists():
         report = json.loads(tools.read_text(encoding="utf-8"))
@@ -160,6 +166,10 @@ def write_coverage(directory):
     probes.update(dict.fromkeys(flow, "flow"))
     probes.update(dict.fromkeys(TYPES, "types"))
     probes.update({name: keys[0] for name, keys in SYNTAX.items()})
+    addresses = {}
+    if "ELF64" in engines and (directory / "code_addresses/results.json").is_file():
+        addresses = {"CODEPTR": "codeptr_routines", "LPTR": "lptr_label"}
+        probes.update(addresses)
     tool_roles = {}
     if "ELF64" in engines and (directory / "tools/results.json").is_file():
         tool_roles = {"." + ext.upper(): "tool_" + ext for ext in ("asm", "nasm", "h")}
@@ -181,6 +191,10 @@ def write_coverage(directory):
                 if name in retired:
                     rejected = checks.get(f"{stem}/{engine}")
                     status = "INCOMPLETE" if rejected is None else ("REMOVED_PASS" if rejected else "FAIL")
+                elif name in addresses:
+                    result = checks.get(f"{stem}/{engine}")
+                    expected = "SAMPLE_PASS" if engine == "ELF64" else "PROFILE_REJECT"
+                    status = "INCOMPLETE" if result is None else expected if result else "FAIL"
                 elif name in tool_roles:
                     role = checks.get(f"{stem}/{engine}")
                     status = "INCOMPLETE" if role is None else ("TOOL_PASS" if role else "FAIL")

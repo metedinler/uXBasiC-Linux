@@ -13957,3 +13957,24 @@ bir bilinmeyen üye beş motorda beklenen tanıyla reddedildi (35/35).
 AST, MIR, JS, WASM ve ELF64 için 959'ar kontrol geçti (4795/4795).
 Linux 363'e göre kayıp ve gerileme yok. Bağımsız ELF64 379/379,
 paket REF 55/55 ve sayısal IR denetimleri geçti. R2 eşlemesi değişmedi.
+
+### KAPSAM-216 — Linux 366 S-076 kod adresleri
+
+ELF64 artık CODEPTR ile kullanılan rutinleri erişilebilir tutuyor ve LPTR
+için önce geçerli rutindeki etiketi arıyor. Aynı ve farklı rutinlerin
+adresleri, yerel etiket ve DECLARE ile ileri bildirim üç ELF64 programında
+sınandı. İki bilinmeyen hedef için beklenen hata alındı ve çıktı oluşmadı.
+AST ve MIR çalıştırması, Node üzerinde JS yürütmesi ve WASM üretimi iki
+işlemi de beklenen tanıyla reddetti. R2_LINUX_366.tsv bu sekiz sonucu
+PROFILE_REJECT olarak ayırır. ELF64 için 407 örnek, 15 kaldırılmış öğe,
+3 araç denetimi ve eşleştirilmemiş 65 satır var. Beş motorun ortak
+4795 kontrolünde Linux 365'e göre gerileme yok.
+Bağımsız ELF64 tekrar koşusu 379/379, paket REF 55/55 ve sayısal IR geçti.
+
+### KAPSAM-217 — Açık — Linux SHELL sağlayıcısı
+
+Linux 366 ile tests/shell_linux/check.py AST ve MIR için eşzamanlı ve
+NOWAIT kontrollerini geçti. Aynı dizindeki capture.uxb ELF64 üretiminde
+MIR 9 üzerindeki MIR_CALL için reddediliyor. Seçenekler ve sonuç
+değişkenleri yerel çalışma zamanı ile bağlanmalı. JS ve WASM için hedefin
+sağlayıcı sözleşmesi ayrıca doğrulanmalı. Bu satırlar R2'de açık kaldı.

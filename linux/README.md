@@ -709,3 +709,16 @@ dizinden `sh` ile çalıştırın. Nesneler için bağlantı girdisi olarak
 `@.../import_link_args.rsp` kullanılır. Linux planı PATH üzerindeki
 `cc`, `c++` ve `nasm -f elf64` araçlarını kullanır. Bu adım tek başına
 uXBasic ana programına otomatik bağlantı sağlamaz.
+
+### S-076 kod adresleri
+
+Linux ELF64, CODEPTR ile rutinin, LPTR ile yerel etiketin adresini
+RIP göreli olarak üretir. Yalnız adresi alınan rutinler de çıktıya girer.
+R2 tablosunda bu iki satırdaki PROFILE_REJECT, AST ve MIR yorumlayıcılarının,
+Node üzerinde çalıştırılan JS çıktısının ve WASM üreticisinin yerel kod
+adresini desteklemediklerini bildirdiğini gösterir. Bu durum başarılı
+bir adres üretimi olarak sayılmaz. Örnekler için bağımsız kontrolü çalıştırın.
+
+```sh
+python3 -B tests/r2_numeric_surface/check_code_addresses.py /tmp/uxb-s076-new
+```

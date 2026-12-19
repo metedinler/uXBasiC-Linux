@@ -80,6 +80,10 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
             Dim item As MIRIRInstruction Ptr = @m.instructions(pc)
             Dim callee As String
             Select Case UXBMIRCanonicalId(*item)
+            Case UXB_OPID_MIR_CODEPTR, UXB_OPID_MIR_LPTR
+                ' An address can be the only use of a routine in the module.
+                If item->operandCount <> 1 Then Return 0
+                callee = UCase(Trim(item->operands(0)))
             Case UXB_OPID_MIR_VIRTUAL_CALL
                 Dim slotId As Integer = ElfVirtualSlot(*item)
                 If slotId < 0 Then Return 0
