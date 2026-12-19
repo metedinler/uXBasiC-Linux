@@ -14024,3 +14024,24 @@ Linux 368'e göre ortak 4795 kontrolde kayıp veya gerileme yok.
 Bağımsız ELF64 379/379, DATA 45/45, REF 55/55 ve sayısal IR geçti.
 R2_LINUX_370.tsv içinde her profilde 57 satır eşleştirilmemiş durumda.
 RUN, EXEC ve EXECS bu kayıtla doğrulanmış sayılmadı.
+
+### KAPSAM-219 — Linux 371 uxmath yerinde hesaplama düzeltildi
+
+MatMul, MatTranspose ve MatVecMul aynı tanıtıcıyı okurken henüz
+kullanılmamış veriyi değiştirebiliyordu. PolyDerivativeCoeff girdi
+uzunluğunu sıfırlıyor, PolyIntegralCoeff büyüyen çıktı üzerinde
+yinelemeye devam ediyordu. Başlangıç uzunluğu korunuyor. Gerektiğinde
+geçici sonuç kullanılıyor. 128 MiB ile sınırlandırılan alt süreçte
+370 integral örneği başarısız oldu, 371 geçti. Boyut 1–8 karşılaştırmaları,
+iki uXBasic programının AST, MIR, ELF64 çıktıları ve 42 dışa aktarım
+pakette ve çalışma dizininde doğrulandı. Derleyici ikilisi 370 ile aynı.
+Güncellenen dosya libuxmath.so. Ortak 4795, ELF64 379 ve dosya rolleri
+173 kontrolü geçti. Kompakt dosya rolü koşusu JSON kanıtlarını koruyor.
+
+### KAPSAM-220 — Açık — R2 MATH modül sözleşmesi
+
+Mevcut uxmath.uxbh başlığı CALL(DLL) kullanıyor. JS ve WASM iki örneği
+de NATIVE_ONLY_UNSUPPORTED_ON_JS ve NATIVE_ONLY_UNSUPPORTED_ON_WASM
+ile reddediyor. UXB-SURFACE-154 içindeki IMPORT "math" AS math biçimi
+de ayrıştırıcıda reddediliyor. Sağlayıcı ve ad alanı eşliği sağlanmadan
+MATH işaretlenmedi. R2_LINUX_370.tsv değişmedi.

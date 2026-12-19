@@ -8,6 +8,7 @@ import argparse
 import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 
@@ -57,6 +58,9 @@ def main():
     def tag(ext):
         return 'upper_' + ext.lower() if ext.isupper() else ext
 
+    compact = os.environ.get('UXB_R2_COMPACT') == '1'
+    report['compact'] = compact
+
     def check(name, argv, *, output=None, error=None, artifact=None, content=None):
         folder = out / name
         folder.mkdir()
@@ -87,6 +91,10 @@ def main():
                          expectedError=error, artifact=str(artifact) if artifact else None,
                          actual=actual, stages=[result]))
         save()
+        # Only this invocation's fresh scratch tree. Keep requested artifacts
+        # and all failed runs. The stage record and diagnostics are in JSON.
+        if compact and passed and (artifact is None or artifact.parent != folder):
+            shutil.rmtree(folder)
         print(f"{'PASS' if passed else 'FAIL'} {name}", flush=True)
         if not passed:
             print(actual[:1200], flush=True)
@@ -109,7 +117,7 @@ def main():
     parity_out = out / 'six_engines'
     result = support.run([sys.executable, ROOT / 'tests/support/run_six_engine_parity.py',
                           '--compiler', compiler, '--suite', positive, '--out', parity_out,
-                          '--timeout', str(args.timeout), '--engines', *engines, '--only', *program_names], ROOT, 1800)
+                          '--timeout', str(args.timeout), '--engines', *engines, '--only', *program_names, *(['--compact'] if compact else [])], ROOT, 1800)
     (out / 'six_engines.log').write_text(result['stdout'] + result['stderr'], encoding='utf8')
     if (parity_out / 'results.json').is_file():
         parity = json.loads((parity_out / 'results.json').read_text(encoding='utf8'))

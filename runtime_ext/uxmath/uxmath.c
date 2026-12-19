@@ -3,6 +3,7 @@
 #include <string.h>
 #include <math.h>
 #include <float.h>
+#include <limits.h>
 
 #ifndef UX_PI
 #define UX_PI 3.141592653589793238462643383279502884
@@ -27,7 +28,10 @@ static int ensure_vec(UxVec* v, int need) {
     if (!v) return 0;
     if (need <= v->cap) return 1;
     int nc = v->cap > 0 ? v->cap : 8;
-    while (nc < need) nc *= 2;
+    while (nc < need) {
+        if (nc > INT_MAX / 2) { nc = need; break; }
+        nc *= 2;
+    }
     double* nd = (double*)realloc(v->data, sizeof(double) * (size_t)nc);
     if (!nd) return 0;
     v->data = nd;
@@ -62,7 +66,7 @@ UXMATH_API void uxmath_vec_free(void* h) {
 UXMATH_API int uxmath_vec_push(void* h, double val) {
     UxVec* v = as_vec(h);
     if (!v) return 0;
-    if (!ensure_vec(v, v->n + 1)) return 0;
+    if (v->n == INT_MAX || !ensure_vec(v, v->n + 1)) return 0;
     v->data[v->n++] = val;
     return 1;
 }
@@ -70,7 +74,7 @@ UXMATH_API int uxmath_vec_push(void* h, double val) {
 UXMATH_API int uxmath_vec_set(void* h, int idx, double val) {
     UxVec* v = as_vec(h);
     if (!v || idx < 0) return 0;
-    if (!ensure_vec(v, idx + 1)) return 0;
+    if (idx == INT_MAX || !ensure_vec(v, idx + 1)) return 0;
     v->data[idx] = val;
     if (idx >= v->n) v->n = idx + 1;
     return 1;
@@ -134,9 +138,11 @@ UXMATH_API int uxmath_poly_derivative_coeff(void* coeffs, void* out_coeffs) {
     UxVec* c = as_vec(coeffs);
     UxVec* o = as_vec(out_coeffs);
     if (!c || !o) return 0;
-    o->n = 0;
-    if (c->n <= 1) return uxmath_vec_push(o, 0.0);
-    for (int i = 1; i < c->n; ++i) if (!uxmath_vec_push(o, c->data[i] * (double)i)) return 0;
+    const int n = c->n;
+    if (!ensure_vec(o, n > 1 ? n - 1 : 1)) return 0;
+    if (n <= 1) o->data[0] = 0.0;
+    for (int i = 1; i < n; ++i) o->data[i-1] = c->data[i] * (double)i;
+    o->n = n > 1 ? n - 1 : 1;
     return 1;
 }
 
@@ -144,9 +150,12 @@ UXMATH_API int uxmath_poly_integral_coeff(void* coeffs, void* out_coeffs, double
     UxVec* c = as_vec(coeffs);
     UxVec* o = as_vec(out_coeffs);
     if (!c || !o) return 0;
-    o->n = 0;
-    if (!uxmath_vec_push(o, c0)) return 0;
-    for (int i = 0; i < c->n; ++i) if (!uxmath_vec_push(o, c->data[i] / (double)(i + 1))) return 0;
+    const int n = c->n;
+    if (n == INT_MAX || !ensure_vec(o, n + 1)) return 0;
+    /* Shift backwards so in-place integration keeps unread coefficients. */
+    for (int i = n; i > 0; --i) o->data[i] = c->data[i-1] / (double)i;
+    o->data[0] = c0;
+    o->n = n + 1;
     return 1;
 }
 
@@ -254,7 +263,7 @@ UXMATH_API int uxmath_vec_softmax(void* src, void* dst) {
 }
 
 UXMATH_API void* uxmath_mat_create(int rows, int cols) {
-    if (rows < 1 || cols < 1) return NULL;
+    if (rows < 1 || cols < 1 || rows > INT_MAX / cols) return NULL;
     UxMat* m = (UxMat*)calloc(1, sizeof(UxMat));
     if (!m) return NULL;
     m->rows = rows; m->cols = cols;
@@ -311,6 +320,14 @@ UXMATH_API int uxmath_mat_sub(void* a_, void* b_, void* out_) {
 UXMATH_API int uxmath_mat_mul(void* a_, void* b_, void* out_) {
     UxMat* a=as_mat(a_), *b=as_mat(b_), *o=as_mat(out_);
     if (!a||!b||!o||a->cols!=b->rows||o->rows!=a->rows||o->cols!=b->cols) return 0;
+    if (o == a || o == b) {
+        UxMat *tmp = uxmath_mat_create(o->rows, o->cols);
+        if (!tmp) return 0;
+        int ok = uxmath_mat_mul(a, b, tmp);
+        if (ok) memcpy(o->data, tmp->data, (size_t)o->rows * o->cols * sizeof(double));
+        uxmath_mat_free(tmp);
+        return ok;
+    }
     for (int r=0;r<o->rows;++r) {
         for (int c=0;c<o->cols;++c) {
             double s=0.0;
@@ -323,6 +340,14 @@ UXMATH_API int uxmath_mat_mul(void* a_, void* b_, void* out_) {
 UXMATH_API int uxmath_mat_transpose(void* a_, void* out_) {
     UxMat* a=as_mat(a_), *o=as_mat(out_);
     if (!a||!o||o->rows!=a->cols||o->cols!=a->rows) return 0;
+    if (a == o) {
+        for (int r=0; r<a->rows; ++r) for (int c=0; c<r; ++c) {
+            double t = a->data[mat_index(a, r, c)];
+            a->data[mat_index(a, r, c)] = a->data[mat_index(a, c, r)];
+            a->data[mat_index(a, c, r)] = t;
+        }
+        return 1;
+    }
     for (int r=0;r<a->rows;++r) for (int c=0;c<a->cols;++c) o->data[c*o->cols+r]=a->data[r*a->cols+c];
     return 1;
 }
@@ -344,11 +369,17 @@ UXMATH_API int uxmath_mat_vec_mul(void* m_, void* v_, void* out_) {
     UxVec* o=as_vec(out_);
     if (!m||!v||!o||m->cols!=v->n) return 0;
     if (!ensure_vec(o, m->rows)) return 0;
+    double *dst = o == v ? malloc((size_t)m->rows * sizeof(double)) : o->data;
+    if (!dst) return 0;
     o->n = m->rows;
     for (int r=0;r<m->rows;++r) {
         double s=0.0;
         for (int c=0;c<m->cols;++c) s += m->data[r*m->cols+c]*v->data[c];
-        o->data[r]=s;
+        dst[r]=s;
+    }
+    if (dst != o->data) {
+        memcpy(o->data, dst, (size_t)m->rows * sizeof(double));
+        free(dst);
     }
     return 1;
 }

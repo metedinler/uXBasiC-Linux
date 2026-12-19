@@ -746,3 +746,21 @@ başlatmayı bekler. Diğer çağrılar tamamlanana veya TIMEOUT süresi dolana
 kadar Node iş parçacığını bekletir. Çıktılar UTF-8 metin olarak taşınır.
 `tests/shell_linux/check.py` beş motoru, sağlayıcısız çalışmayı ve gerçek
 dosya etkilerini denetler. WASM testi için PATH üzerinde wat2wasm gerekir.
+
+### uxmath ile yerinde hesaplama
+
+`INCLUDE "include/modules/uxmath.uxbh"` ile açılan sağlayıcıda MatMul,
+MatTranspose, MatVecMul, PolyDerivativeCoeff ve PolyIntegralCoeff
+çıktısı girişle aynı tanıtıcı olabilir. Boyut koşulları değişmez.
+MatMul iki girdiyle de aynı çıktıyı destekler. MatTranspose aynı
+tanıtıcıyı yalnız kare matrislerde kabul eder.
+
+```sh
+python3 -B tests/elf_numeric/check_math.py linux/run_uxb.sh /tmp/uxmath-yeni
+```
+
+Yeni bir sonuç dizini seçin. Denetim, kitaplığın 42 dışa aktarımını
+ELF64 programının kullandığı sembollerle karşılaştırır. AST, MIR ve
+ELF64 çıktıları beklenen değerlerle sınanır. JS ve WASM için yerel DLL
+çağrısının reddi ayrıca doğrulanır. Bu son iki kontrol matematik
+işlevlerinin web hedeflerinde çalıştığını göstermez.
