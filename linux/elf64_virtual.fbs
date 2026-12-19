@@ -1,0 +1,33 @@
+#include once "../src/mir/mir_memory_mode.bi"
+
+' The VM uses 32-bit byte addresses. Parse decimal sizes without floating point.
+Private Function ElfVmSize(ByVal sizeText As String, ByRef bytes As LongInt) As Integer
+    sizeText = UCase(Trim(sizeText))
+    Dim scale As LongInt = 1
+    Select Case Right(sizeText,1)
+    Case "K": scale = 1024
+    Case "M": scale = 1048576
+    Case "G": scale = 1073741824
+    End Select
+    If scale > 1 Then sizeText = Trim(Left(sizeText,Len(sizeText)-1))
+    If Len(sizeText) = 0 Then Return 0
+    bytes = 0
+    For i As Integer = 1 To Len(sizeText)
+        Dim digit As Integer = Asc(sizeText,i)-48
+        If digit < 0 OrElse digit > 9 Then Return 0
+        bytes = bytes * 10 + digit
+        If bytes > 4294967296LL \ scale Then Return 0
+    Next
+    bytes *= scale
+    Return 1
+End Function
+
+Private Function ElfVmInit(ByRef ins As MIRIRInstruction, ByRef code As String) As Integer
+    Dim ram As LongInt, disk As LongInt
+    If ins.operandCount <> 2 Then Return 0
+    If ElfVmSize(ins.operands(0), ram) = 0 OrElse ElfVmSize(ins.operands(1), disk) = 0 Then Return 0
+    If ram < 65536 Then ram = 65536
+    If ram + disk > 4294967296LL Then Return 0
+    code &= "mov rdi, " & ElfNum(ram) & Chr(10) & "mov rsi, " & ElfNum(disk) & Chr(10) & "call uxb_vm_init" & Chr(10)
+    Return 1
+End Function

@@ -1,3 +1,4 @@
+#include once "src/mir/mir_memory_mode.bi"
 #include once "src/mir/mir_round_mode.bi"
 #include once "src/mir/mir_file_service.bi"
 #include once "src/mir/mir_print_service.bi"
@@ -290,4 +291,8 @@ If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_3C3E) <> "OP_NE" Then End 131
 If UXBClassOperatorSuffix(UXB_OPID_INVALID) <> "" Then End 132
 If UXBClassOperatorSuffix(UXB_OPID_SQR) <> "" Then End 133
 
+If UXBMIRMemoryMode(" auto ") <> UXB_MEM_AUTO Then End 151
+If UXBMIRMemoryMode("VIRTUAL") <> UXB_MEM_VIRTUAL Then End 152
+If UXBMIRMemoryMode("Native") <> UXB_MEM_NATIVE Then End 153
+If UXBMIRMemoryMode("bad") <> UXB_MEM_INVALID Then End 154
 Print "PASS numeric IR"

@@ -15,13 +15,7 @@ Dim Shared gUXBRuntimeMemoryCellCount As Integer
 Dim Shared gUXBRuntimeVirtualMemory(0 To 1048575) As UByte
 Const UXB_RUNTIME_VMEM_SIZE As ULongInt = 1048576
 
-Private Function UXBRuntimeMemoryMode(ByVal modeText As String) As Integer
-    Select Case UCase(Trim(modeText))
-    Case "VIRTUAL": Return 1
-    Case "NATIVE": Return 2
-    Case Else: Return 0
-    End Select
-End Function
+#include once "../../mir/mir_memory_mode.bi"
 
 Private Function UXBRuntimeVirtualLoad(ByVal addr As ULongInt, ByVal widthBytes As Integer, ByRef valueOut As LongInt) As Integer
     If addr > &hFFFFFFFFULL Then Return 0
@@ -86,9 +80,9 @@ End Function
 
 Function UXBRuntimeMemoryLoadWidth(ByVal modeText As String, ByVal addr As ULongInt, ByVal widthBytes As Integer, ByRef okOut As Integer) As LongInt
     okOut = 0
-    Dim modeId As Integer = UXBRuntimeMemoryMode(modeText)
+    Dim modeId As Integer = UXBMIRMemoryMode(modeText)
     If widthBytes <> 1 And widthBytes <> 2 And widthBytes <> 4 And widthBytes <> 8 Then Return 0
-    If modeId = 2 Then
+    If modeId = UXB_MEM_NATIVE Then
         If UXBRuntimeNativeAddrReadable(addr, CULngInt(widthBytes)) = 0 Then Return 0
         Dim np As UByte Ptr = CPtr(UByte Ptr, addr)
         Dim nv As ULongInt = 0
@@ -106,9 +100,9 @@ Function UXBRuntimeMemoryLoadWidth(ByVal modeText As String, ByVal addr As ULong
 End Function
 
 Function UXBRuntimeMemoryStoreWidth(ByVal modeText As String, ByVal addr As ULongInt, ByVal value As LongInt, ByVal widthBytes As Integer) As Integer
-    Dim modeId As Integer = UXBRuntimeMemoryMode(modeText)
+    Dim modeId As Integer = UXBMIRMemoryMode(modeText)
     If widthBytes <> 1 And widthBytes <> 2 And widthBytes <> 4 And widthBytes <> 8 Then Return 0
-    If modeId = 2 Then
+    If modeId = UXB_MEM_NATIVE Then
         If UXBRuntimeNativeAddrWritable(addr, CULngInt(widthBytes)) = 0 Then Return 0
         Dim np As UByte Ptr = CPtr(UByte Ptr, addr)
         Dim nv As ULongInt = CULngInt(value)
@@ -130,7 +124,7 @@ End Function
 
 Function UXBRuntimeMemoryCopyMode(ByVal modeText As String, ByVal srcAddr As ULongInt, ByVal dstAddr As ULongInt, ByVal byteCount As ULongInt) As Integer
     If byteCount = 0 Then Return 1
-    If UXBRuntimeMemoryMode(modeText) = 2 Then
+    If UXBMIRMemoryMode(modeText) = UXB_MEM_NATIVE Then
         If UXBRuntimeNativeAddrReadable(srcAddr, byteCount) = 0 Then Return 0
         If UXBRuntimeNativeAddrWritable(dstAddr, byteCount) = 0 Then Return 0
         Dim ns As UByte Ptr = CPtr(UByte Ptr, srcAddr)
@@ -158,7 +152,7 @@ Function UXBRuntimeMemoryFillMode(ByVal modeText As String, ByVal dstAddr As ULo
     If widthBytes <> 1 And widthBytes <> 2 And widthBytes <> 4 And widthBytes <> 8 Then Return 0
     Dim totalBytes As ULongInt = countValue * CULngInt(widthBytes)
     If countValue <> 0 And totalBytes \ CULngInt(widthBytes) <> countValue Then Return 0
-    If UXBRuntimeMemoryMode(modeText) = 2 Then
+    If UXBMIRMemoryMode(modeText) = UXB_MEM_NATIVE Then
         If countValue = 0 Then Return 1
         If UXBRuntimeNativeAddrWritable(dstAddr, totalBytes) = 0 Then Return 0
         ' S-069 follow-up: this NATIVE branch used to validate the address and
@@ -220,7 +214,7 @@ End Function
 ' Mirrors UXBRuntimeMemoryCopyMode's real-native-pointer-loop pattern.
 Function UXBRuntimeMemoryReadSequence(ByVal modeText As String, ByVal addr As ULongInt, ByVal lengthValue As ULongInt, ByRef okOut As Integer) As String
     okOut = 0
-    If UXBRuntimeMemoryMode(modeText) = 2 Then
+    If UXBMIRMemoryMode(modeText) = UXB_MEM_NATIVE Then
         If lengthValue > 0 AndAlso UXBRuntimeNativeAddrReadable(addr, lengthValue) = 0 Then Return ""
         Dim nativeOut As String = String(CLng(lengthValue), Chr(0))
         Dim np As UByte Ptr = CPtr(UByte Ptr, addr)
@@ -244,7 +238,7 @@ End Function
 
 Function UXBRuntimeMemoryWriteSequence(ByVal modeText As String, ByVal addr As ULongInt, ByVal sourceText As String, ByVal lengthValue As ULongInt) As Integer
     If lengthValue > CULngInt(Len(sourceText)) Then Return 0
-    If UXBRuntimeMemoryMode(modeText) = 2 Then
+    If UXBMIRMemoryMode(modeText) = UXB_MEM_NATIVE Then
         If lengthValue > 0 AndAlso UXBRuntimeNativeAddrWritable(addr, lengthValue) = 0 Then Return 0
         Dim np As UByte Ptr = CPtr(UByte Ptr, addr)
         Dim ni As ULongInt

@@ -13529,3 +13529,31 @@ parçacıkları arasında paylaşım için kapsam tamamlanmadı. Adres uzaklığ
 32 bit ile sınırlı. Hata tanılarının diğer motorlarla eşitliği açık.
 
 Bağımsız ELF64 koşusu 379 PASS. Dağıtım paketi ile aynı derleyici kullanıldı.
+
+### KAPSAM-190 • Linux 328 • Kısmi ilerleme
+
+[490 R2 öğesi](../docs/analiz/R2_LINUX_328.tsv) için 4480 kontrolün
+4401'i geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 896/896.
+ELF64 817/896. 603 derleme reddi ve 293 yürütmenin 214'ü geçti.
+325'e göre 17 düzelen ve 5 yeni geçen kontrol var. Gerileme yok.
+ELF64 sütunu 279 SAMPLE_PASS, 15 REMOVED_PASS, 103 FAIL,
+23 INCOMPLETE ve 70 UNMAPPED içeriyor. Bir örnek birden fazla
+öğeyi kapsayabiliyor.
+
+### KAPSAM-196 • Linux VIRTUAL ve SETNEWOFFSET • Kısmi
+
+S-036/S-049 kapsamında ELF64 RAM ve geçici dosya uzantısını tek bir
+bayt alanında eşliyor. Yeni virtual_cross örneği iki alanın sınırından
+geçen dört baytı ve yeniden başlatmayı denetliyor. PEEK/POKE,
+MEMFILL/MEMCOPY, PEEKS/POKES, iç içe UNSAFE ve SETNEWOFFSET için
+18 örnek beş yürütme yolunda geçti. ELF64 ayrıca üç geçersiz işlemi
+beklenen hatayla durdurdu. Bağımsız C testi sayfa sınırına denk gelmeyen
+RAM boyutunu, iki yönlü örtüşen kopyayı ve gömülü NUL içeren metni sınadı.
+
+Ortak bellek kipleri sayısal. MIR bellek doğrulayıcısının ana akışta
+çağrısı bulunamadı. Doğrudan test geçerli 8 baytı kabul etti, hatalı
+kip ve genişliği reddetti. Ana akışa bağlama, sanal ekran yansıtması,
+eşzamanlı yeniden başlatma ve negatif çalışma zamanı tanılarının bütün
+motorlarda eşitliği açık. ELF64 en çok 4 GiB sanal alan destekliyor.
+
+Bağımsız ELF64 koşusu 379 PASS. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.

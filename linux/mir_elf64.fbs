@@ -172,6 +172,7 @@ End Sub
 #include once "elf64_text.fbs"
 #include once "elf64_collections.fbs"
 #include once "elf64_file.fbs"
+#include once "elf64_virtual.fbs"
 #include once "elf64_address.fbs"
 #include once "elf64_rational.fbs"
 
@@ -436,9 +437,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Case UXB_OPID_MIR_FIELD_LOAD, UXB_OPID_MIR_FIELD_STORE
             If ElfObjectField(model, *ins, slots(), used, lhs, code) = 0 Then Return 0
             If opId = UXB_OPID_MIR_FIELD_STORE Then Continue For
-        Case UXB_OPID_MIR_VARPTR, UXB_OPID_MIR_MEMORY_LOAD, UXB_OPID_MIR_MEMORY_STORE, UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEMORY_FILL
+        Case UXB_OPID_MIR_VIRTUAL_INIT
+            If ElfVmInit(*ins, code) = 0 Then Return 0
+            Continue For
+        Case UXB_OPID_MIR_MEMORY_READ_SEQUENCE, UXB_OPID_MIR_MEMORY_WRITE_SEQUENCE, UXB_OPID_MIR_VARPTR, UXB_OPID_MIR_MEMORY_LOAD, UXB_OPID_MIR_MEMORY_STORE, UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEMORY_FILL
             If ElfAddressOp(opId, *ins, slots(), used, code) = 0 Then Return 0
-            If opId <> UXB_OPID_MIR_VARPTR AndAlso opId <> UXB_OPID_MIR_MEMORY_LOAD Then Continue For
+            If opId <> UXB_OPID_MIR_MEMORY_READ_SEQUENCE AndAlso opId <> UXB_OPID_MIR_VARPTR AndAlso opId <> UXB_OPID_MIR_MEMORY_LOAD Then Continue For
         Case UXB_OPID_MIR_CALL
             Select Case ins->operands(0)
             Case "__UXB_DATA_APPEND", "__UXB_DATA_RESTORE", "__UXB_DATA_READ"
@@ -745,7 +749,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         ElseIf destType = UXB_TID_STRING Then
             If slots(slot).staticText Then Return 0
             code &= ElfResolve(slots(), slot, "r10") & "lea rdi, " & ElfOperand(slots(), slot, "r10") & nl
-            code &= "mov rsi, rax" & nl & "mov edx, " & IIf(opId = UXB_OPID_MIR_ADD OrElse opId = UXB_OPID_MIR_CALL OrElse opId = UXB_OPID_MIR_METHOD_CALL OrElse opId = UXB_OPID_MIR_VIRTUAL_CALL, "1", "0") & nl
+            code &= "mov rsi, rax" & nl & "mov edx, " & IIf(opId = UXB_OPID_MIR_MEMORY_READ_SEQUENCE OrElse opId = UXB_OPID_MIR_ADD OrElse opId = UXB_OPID_MIR_CALL OrElse opId = UXB_OPID_MIR_METHOD_CALL OrElse opId = UXB_OPID_MIR_VIRTUAL_CALL, "1", "0") & nl
             code &= "call uxb_text_store" & nl
             Continue For
         End If

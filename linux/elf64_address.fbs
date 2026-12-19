@@ -27,30 +27,49 @@ Private Function ElfAddressOp(ByVal op As Integer, ByRef ins As MIRIRInstruction
         Return 1
     End If
     Dim count As Integer, action As String
+    If ins.operandCount < 3 Then Return 0
+    Dim modeId As Integer = UXBMIRMemoryMode(ins.operands(0))
+    If modeId = UXB_MEM_INVALID Then Return 0
+    Dim vm As Integer = (modeId <> UXB_MEM_NATIVE)
+    Dim sequenceOp As Integer = 0
     Select Case op
+    Case UXB_OPID_MIR_MEMORY_READ_SEQUENCE: count = 2: action = "read_text": sequenceOp = 1
+    Case UXB_OPID_MIR_MEMORY_WRITE_SEQUENCE: count = 3: action = "write_text": sequenceOp = 1
     Case UXB_OPID_MIR_MEMORY_LOAD: count = 1: action = "read"
     Case UXB_OPID_MIR_MEMORY_STORE: count = 2: action = "write"
     Case UXB_OPID_MIR_MEMORY_COPY: count = 3: action = "copy"
     Case UXB_OPID_MIR_MEMORY_FILL: count = 3: action = "fill"
     Case Else: Return 0
     End Select
-    If ins.operandCount <> count+2 OrElse ins.operands(0) <> "NATIVE" Then Return 0
-    Dim bytes As Integer = ValInt(ins.operands(count+1))
-    Select Case bytes
-    Case 1, 2, 4, 8
-    Case Else: Return 0
-    End Select
+    Dim bytes As Integer
+    If sequenceOp Then
+        If vm = 0 OrElse ins.operandCount <> count+1 Then Return 0
+    Else
+        If ins.operandCount <> count+2 Then Return 0
+        bytes = ValInt(ins.operands(count+1))
+        Select Case bytes
+        Case 1, 2, 4, 8
+        Case Else: Return 0
+        End Select
+    End If
     Dim regs(1 To 4) As String = {"rdi","rsi","rdx","rcx"}
     For j As Integer = 1 To count
         Dim arg As Integer = ElfFind(slots(), used, ins.operands(j))
         If arg <= 0 Then Return 0
-        If j = 1 OrElse (j = 2 AndAlso op = UXB_OPID_MIR_MEMORY_COPY) Then
-            If slots(arg).carrier <> UXB_TID_PTR Then Return 0
+        If j = 2 AndAlso op = UXB_OPID_MIR_MEMORY_WRITE_SEQUENCE Then
+            If slots(arg).carrier <> UXB_TID_STRING Then Return 0
+        ElseIf j = 1 OrElse (j = 2 AndAlso op = UXB_OPID_MIR_MEMORY_COPY) Then
+            If vm Then
+                If ElfArrayWidth(slots(arg).carrier) = 0 OrElse ElfIsFloat(slots(arg).carrier) Then Return 0
+            Else
+                If slots(arg).carrier <> UXB_TID_PTR Then Return 0
+            End If
         ElseIf ElfArrayWidth(slots(arg).carrier) = 0 OrElse ElfIsFloat(slots(arg).carrier) Then
             Return 0
         End If
         code &= ElfResolve(slots(), arg, "r10") & ElfLoadBits(slots(), arg, "r10", regs(j))
     Next
-    code &= "mov " & regs(count+1) & ", " & ElfNum(bytes) & nl & "call uxb_addr_" & action & nl
+    If sequenceOp = 0 Then code &= "mov " & regs(count+1) & ", " & ElfNum(bytes) & nl
+    code &= IIf(vm, "call uxb_vm_", "call uxb_addr_") & action & nl
     Return 1
 End Function

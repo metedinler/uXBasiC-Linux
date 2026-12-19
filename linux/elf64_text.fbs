@@ -59,7 +59,9 @@ Private Function ElfTextService(ByVal service As Integer, ByRef ins As MIRIRInst
     End If
     Dim textOperand As Integer = 1
     Dim lengthCall As String
-    If service = UXB_OPID_LEN AndAlso argc = 3 Then
+    If service = UXB_OPID_LEN AndAlso argc = 2 Then
+        lengthCall = "uxb_text_length"
+    ElseIf service = UXB_OPID_LEN AndAlso argc = 3 Then
         textOperand = 2
         arg = ElfFind(slots(), used, ins.operands(2))
         Select Case UXBLenModeId(ins.operands(1))
@@ -104,9 +106,9 @@ Private Function ElfTextService(ByVal service As Integer, ByRef ins As MIRIRInst
         ' Pass the NUL-terminated payload to the same parser as Win64. Preserve NULL.
         code &= "lea rax, [rdi+8]" & nl & "test rdi, rdi" & nl & "cmovnz rdi, rax" & nl
         code &= "call __uxb_rt_val_f64" & nl & "movq rax, xmm0" & nl
-    Case UXB_OPID_ASC, UXB_OPID_LEN
+    Case UXB_OPID_ASC
         If argc <> 2 OrElse ins.resultTypeId <> UXB_TID_I32 Then Return 0
-        code &= IIf(service = UXB_OPID_ASC, "call uxb_text_asc", "call uxb_text_length") & nl
+        code &= "call uxb_text_asc" & nl
     Case UXB_OPID_MID, UXB_OPID_LEFT, UXB_OPID_RIGHT
         If argc < 3 OrElse argc > 4 OrElse ins.resultTypeId <> UXB_TID_STRING Then Return 0
         If ElfTextIndex(slots(), ElfFind(slots(), used, ins.operands(2)), "rsi", code) = 0 Then Return 0

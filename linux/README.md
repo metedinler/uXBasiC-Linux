@@ -559,3 +559,27 @@ NONE tabanlı işaretçi aritmetiğinde işaretli 32 bit uzaklık desteklenir,
 bu uzaklıktan veri okunamaz. Birden çok iş parçacığı arasında adres
 aktarma, ödünç alınan dizi ve BYREF parametrelerinin adresini alma
 bu uygulamanın dışında kalır.
+
+### VIRTUAL ve SETNEWOFFSET
+
+`linux/test_virtual.sh` bellek genişliklerini, PEEKS/POKES, çakışmayan
+blok işlemlerini, tekrarlı VIRTUAL ve özyinelemeli SETNEWOFFSET örneklerini
+beş yürütme yolunda karşılaştırır. Linux'a özgü negatif örneklerde tanıyı,
+çıkış kodunu ve sonraki PRINT komutuna ulaşılmadığını kontrol eder.
+
+ELF64 sanal belleği Linux'ta önce sıfırlanmış bir RAM alanı, ardından
+isteğe bağlı geçici dosya eşlemesiyle kurar. RAM en az 64 KiB, toplam
+kapasite en çok 4 GiB'dir. Disk alanı başlatma sırasında ayrılır.
+Yeniden başlatma önceki içeriği bırakır. AUTO ve VIRTUAL uzaklıkları
+aynı alanda çalışır. NATIVE adresleri ayrı kayıtlarda tutulur.
+Sanal metin ekranına otomatik yansıtma ve eşzamanlı yeniden başlatma
+henüz desteklenmez.
+
+Sayfa sınırına denk gelmeyen RAM, örtüşen aralıklar ve gömülü sıfır
+içeren metinler için bağımsız Linux testi aşağıdaki gibi çalıştırılır.
+
+```sh
+gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections \
+  linux/tests/check_virtual_runtime.c linux/elf64_text_runtime.c -o /tmp/check_vm
+/tmp/check_vm
+```

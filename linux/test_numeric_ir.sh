@@ -14,6 +14,8 @@ cc=${UXB_HOST_CC:-$(command -v clang || command -v clang-19 || command -v gcc)}
 python3 tools/audit_numeric_ir.py --strict --archive-baseline
 "${fbc[@]}" -i . -exx tests/compiler_consolidation/numeric_ir.bas -x "$work/numeric"
 "$work/numeric"
+"${fbc[@]}" -p "$out/shim" -i . -exx tests/compiler_consolidation/memory_verifier.bas -x "$work/memory"
+"$work/memory"
 opts=(-O0 -std=gnu11 -fno-strict-aliasing -fwrapv -frounding-math -fno-math-errno -masm=intel)
 if "$cc" --version | grep -qi clang; then
     opts+=(-Wno-error=implicit-function-declaration -Wno-error=int-conversion

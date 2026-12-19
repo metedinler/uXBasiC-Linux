@@ -367,6 +367,8 @@ for suffix in ("B", "W", "D", "Q", ""):
             REJECTIONS[reject] = (f"PRINT {name}(VIRTUAL, )", "expression expected")
         else:
             REJECTIONS[reject] = (f"{name} VIRTUAL, 64", f"{name}: missing comma")
+SYNTAX["PEEKD"] += ("virtual_cross",)
+SYNTAX["POKED"] += ("virtual_cross",)
 SYNTAX["PEEKS"] = ("virtual_string", "virtual_saved", "invalid_PEEKS", "reject_peeks_number")
 SYNTAX["POKES"] = ("virtual_string", "invalid_POKES")
 REJECTIONS["invalid_PEEKS"] = ("PRINT PEEKS(VIRTUAL, )", "expression expected")
