@@ -1,30 +1,14 @@
-#ifndef UXB_WEB_ATOMIC_BI
-#define UXB_WEB_ATOMIC_BI
-Enum UXBWebAtomicOp
-    UXB_WEB_ATOMIC_NONE
-    UXB_WEB_ATOMIC_LOAD
-    UXB_WEB_ATOMIC_STORE
-    UXB_WEB_ATOMIC_ADD
-    UXB_WEB_ATOMIC_SUB
-    UXB_WEB_ATOMIC_EXCHANGE
-    UXB_WEB_ATOMIC_CAS
-End Enum
-
+#include once "../mir/mir_atomic_service.bi"
+Const UXB_WEB_ATOMIC_NONE = UXB_MIR_ATOMIC_NONE
+Const UXB_WEB_ATOMIC_LOAD = UXB_MIR_ATOMIC_LOAD
+Const UXB_WEB_ATOMIC_STORE = UXB_MIR_ATOMIC_STORE
+Const UXB_WEB_ATOMIC_ADD = UXB_MIR_ATOMIC_ADD
+Const UXB_WEB_ATOMIC_SUB = UXB_MIR_ATOMIC_SUB
+Const UXB_WEB_ATOMIC_EXCHANGE = UXB_MIR_ATOMIC_EXCHANGE
+Const UXB_WEB_ATOMIC_CAS = UXB_MIR_ATOMIC_CAS
 Private Function UXBWebAtomicService(ByRef nameText As String) As Integer
-    Select Case nameText
-    Case "ATOMIC_LOAD": Return UXB_WEB_ATOMIC_LOAD
-    Case "ATOMIC_STORE": Return UXB_WEB_ATOMIC_STORE
-    Case "ATOMIC_ADD": Return UXB_WEB_ATOMIC_ADD
-    Case "ATOMIC_SUB": Return UXB_WEB_ATOMIC_SUB
-    Case "ATOMIC_EXCHANGE": Return UXB_WEB_ATOMIC_EXCHANGE
-    Case "ATOMIC_CAS": Return UXB_WEB_ATOMIC_CAS
-    End Select
-    Return UXB_WEB_ATOMIC_NONE
+    Return UXBMIRAtomicService(nameText)
 End Function
-
 Private Function UXBWebAtomicOperandCount(ByVal service As Integer) As Integer
-    If service = UXB_WEB_ATOMIC_LOAD Then Return 2
-    If service = UXB_WEB_ATOMIC_CAS Then Return 4
-    Return 3
+    Return UXBMIRAtomicOperandCount(service)
 End Function
-#endif

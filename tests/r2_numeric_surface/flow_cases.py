@@ -795,3 +795,4 @@ for fp_kind, examples in (
 SYNTAX["GOSUB"] += ("nested_sub", "empty_return")
 SYNTAX["RETURN"] += ("nested_sub", "empty_return", "bare_return_no_gosub")
 REJECTIONS["bare_return_no_gosub"] = ("RETURN", "RETURN used without GOSUB (9301)")
+SYNTAX["/="] += ("divide_signed",)

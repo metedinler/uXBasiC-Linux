@@ -653,3 +653,9 @@ Run `linux/test_console.sh` for cursor position, Unicode text, comma
 zones and INKEY. Linux terminal controls are sent only on a terminal.
 Redirected output retains logical row and column tracking. The extra
 native input check uses two preloaded bytes to avoid a producer race.
+
+### Atomic methods
+
+Run `linux/test_atomic.sh` to compare the six atomic methods and signed
+compound division across five engines. Native methods operate on aligned
+scalar slots. This test checks method semantics in a single thread.

@@ -1,0 +1,6 @@
+DIM n AS I32 = 7
+n /= 2
+PRINT n
+n = -7
+n /= 2
+PRINT n

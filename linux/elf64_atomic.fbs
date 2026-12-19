@@ -1,0 +1,57 @@
+' Native scalar slots are aligned qwords, including sign-extended I32
+' and F32 values rounded and widened to double. Do not use this for BYREF.
+Private Function ElfAtomicCall(ByVal id As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String, ByRef dest As Integer) As Integer
+    If ins.operandCount <> UXBMIRAtomicOperandCount(id) Then Return 0
+    Dim idx As Integer = ElfFind(slots(), used, ins.operands(1))
+    If idx <= 0 OrElse slots(idx).indirect Then Return 0
+    Dim t As Integer = slots(idx).carrier, nl As String = Chr(10)
+    If ElfArrayWidth(t) = 0 AndAlso t <> UXB_TID_BOOL Then Return 0
+    If t = UXB_TID_PTR OrElse t = UXB_TID_STRING Then Return 0
+    dest = IIf(id = UXB_MIR_ATOMIC_CAS, UXB_TID_BOOL, t)
+    Dim mem As String = ElfDirect(slots(), idx)
+    For j As Integer = 2 To ins.operandCount-1
+        Dim arg As Integer = ElfFind(slots(), used, ins.operands(j))
+        If arg <= 0 Then Return 0
+        Dim a As Integer = slots(arg).carrier
+        If ElfArrayWidth(a) = 0 AndAlso a <> UXB_TID_BOOL Then Return 0
+        If a = UXB_TID_PTR OrElse a = UXB_TID_STRING Then Return 0
+        code &= ElfResolve(slots(), arg, "r10") & ElfLoadBits(slots(), arg, "r10", "rax")
+        If ElfIsFloat(t) Then
+            If ElfAsDouble(a, "rax", "xmm0", code) = 0 Then Return 0
+            code &= "movq rax, xmm0" & nl
+        ElseIf ElfIsFloat(a) Then
+            Return 0
+        End If
+        code &= ElfExtend(t) & IIf(j = 2, "mov r8, rax", "mov r9, rax") & nl
+    Next
+    Select Case id
+    Case UXB_MIR_ATOMIC_LOAD
+        code &= "mov rax, " & mem & nl
+    Case UXB_MIR_ATOMIC_STORE, UXB_MIR_ATOMIC_EXCHANGE
+        code &= "mov rax, r8" & nl & "xchg " & mem & ", rax" & nl
+        If id = UXB_MIR_ATOMIC_STORE Then code &= "mov rax, r8" & nl
+    Case UXB_MIR_ATOMIC_CAS
+        ' Use numeric equality for signed zero and NaN, then commit the
+        ' observed bits only if no concurrent store intervened.
+        code &= "mov rax, " & mem & nl & "2:" & nl
+        If ElfIsFloat(t) Then
+            code &= "movq xmm0, rax" & nl & "movq xmm1, r8" & nl & "ucomisd xmm0, xmm1" & nl & "jp 3f" & nl
+        Else
+            code &= "cmp rax, r8" & nl
+        End If
+        code &= "jne 3f" & nl & "lock cmpxchg " & mem & ", r9" & nl & "jne 2b" & nl
+        code &= "mov rax, -1" & nl & "jmp 4f" & nl & "3: xor eax, eax" & nl & "4:" & nl
+    Case UXB_MIR_ATOMIC_ADD, UXB_MIR_ATOMIC_SUB
+        code &= "mov rax, " & mem & nl & "2: mov rdx, rax" & nl
+        If ElfIsFloat(t) Then
+            code &= "movq xmm0, rax" & nl & "movq xmm1, r8" & nl
+            code &= IIf(id = UXB_MIR_ATOMIC_ADD, "addsd", "subsd") & " xmm0, xmm1" & nl & "movq rax, xmm0" & nl
+        Else
+            code &= IIf(id = UXB_MIR_ATOMIC_ADD, "add", "sub") & " rax, r8" & nl
+        End If
+        code &= ElfExtend(t) & "mov rcx, rax" & nl & "mov rax, rdx" & nl
+        code &= "lock cmpxchg " & mem & ", rcx" & nl & "jne 2b" & nl & "mov rax, rcx" & nl
+    Case Else: Return 0
+    End Select
+    Return 1
+End Function

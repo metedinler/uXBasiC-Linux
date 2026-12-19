@@ -178,6 +178,8 @@ End Function
 #include once "elf64_records.fbs"
 #include once "elf64_tasks.fbs"
 #include once "elf64_console.fbs"
+#include once "../src/mir/mir_atomic_service.bi"
+#include once "elf64_atomic.fbs"
 #include once "../src/mir/mir_lock_service.bi"
 #include once "elf64_locks.fbs"
 #include once "elf64_ffi.fbs"
@@ -524,7 +526,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             Dim lockId As Integer = UXBMIRLockService(ins->operands(0))
             Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
             If consoleCall < 0 Then Return 0
-            If consoleCall Then
+            Dim atomicId As Integer = UXBMIRAtomicService(ins->operands(0))
+            If atomicId Then
+                If ElfAtomicCall(atomicId, *ins, slots(), used, code, destType) = 0 Then Return 0
+                If ins->resultName = "" Then Continue For
+            ElseIf consoleCall Then
                 If ins->resultName = "" Then Continue For
             ElseIf lockId Then
                 If ElfLockService(lockId, *ins, slots(), used, code, ro, destType) = 0 Then Return 0
@@ -727,6 +733,14 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             If argc <> 2 OrElse lhs = 0 OrElse rhs = 0 Then Return 0
             If slots(lhs).carrier = UXB_TID_ARRAY OrElse slots(rhs).carrier = UXB_TID_ARRAY Then Return 0
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & ElfLoadBits(slots(), rhs, "r11", "rcx")
+            If opId = UXB_OPID_MIR_DIV Then
+                Dim realDivision As Integer = ElfIsFloat(slots(lhs).carrier) OrElse ElfIsFloat(slots(rhs).carrier)
+                If destType = UXB_TID_INFERRED_NUMERIC Then destType = IIf(realDivision, UXB_TID_F64, UXB_TID_I64)
+                If ElfIsFloat(destType) = 0 AndAlso realDivision = 0 Then
+                    If ElfArrayWidth(destType) = 0 Then Return 0
+                    opId = IIf(destType = UXB_TID_U64, UXB_OPID_MIR_UIDIV, UXB_OPID_MIR_IDIV)
+                End If
+            End If
             If opId = UXB_OPID_MIR_POW AndAlso destType = UXB_TID_INFERRED_NUMERIC Then
                 ' Compound **= emits an inferred intermediate before the destination cast.
                 If ElfArrayWidth(slots(lhs).carrier) = 0 OrElse ElfArrayWidth(slots(rhs).carrier) = 0 Then Return 0

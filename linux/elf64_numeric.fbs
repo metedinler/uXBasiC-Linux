@@ -91,7 +91,7 @@ Private Function ElfFloatArithmetic(ByVal opId As Integer, ByVal a As Integer, B
     Case UXB_OPID_MIR_FADD: mnemonic = "addsd"
     Case UXB_OPID_MIR_FSUB: mnemonic = "subsd"
     Case UXB_OPID_MIR_FMUL: mnemonic = "mulsd"
-    Case UXB_OPID_MIR_FDIV: mnemonic = "divsd"
+    Case UXB_OPID_MIR_DIV, UXB_OPID_MIR_FDIV: mnemonic = "divsd"
     Case Else: Return 0
     End Select
     code &= mnemonic & " xmm0, xmm1" & Chr(10) & "movq rax, xmm0" & Chr(10)

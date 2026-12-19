@@ -46,7 +46,7 @@ def main():
     manifest = ROOT / "manifests/library_types/uxmath/rational.library_type.json"
     (positive / manifest.name).write_bytes(manifest.read_bytes())
     positives = ["radix", "radix_signed", "radix_wide", "unary", "edges", "text", "conversions", "special", "select", "flow", "types", "round", "round_ties", "each", "static_each", "cplen", "lengths", "bounds", "find", "find_bytes", "find_nul", "val", "valn", "branches", "named", "routines", "void_call", "space", "tipn", "grapheme", "list", "dict", "set",
-                 "typed_list", "typed_set", "typed_dict", "conditional", "steps", "labels", "nested_sub", "inline",
+                 "typed_list", "typed_set", "typed_dict", "conditional", "steps", "divide_signed", "labels", "nested_sub", "inline",
                  "catch_full", "catch_short", "catch_range", "catch_fields", "catch_filters", "catch_scalar", "catch_nested",
                  "layout", "records", "rotations", "rotation_widths", "assertions", "optional", "bigi", "bigi_ops", "bigi_boundary", "bigi_initializer", "bigi_zero",
                  "contracts", "f80", "f128", "brackets", "literal_nested", "literal_dict", "literal_set",
