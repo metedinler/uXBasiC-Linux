@@ -1,0 +1,2 @@
+DIM startAt AS I32 = 0
+PRINT INSTR(startAt, "abc", "a")

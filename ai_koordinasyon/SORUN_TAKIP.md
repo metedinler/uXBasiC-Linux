@@ -13588,3 +13588,30 @@ için bellek ve arama maliyeti, dış kütüphane etkileşimi ve diğer
 motorlarla hata tanısı eşitliği henüz kapsamlı doğrulanmadı.
 
 Bağımsız ELF64 379 PASS. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+### KAPSAM-190 • Linux 332 • Kısmi ilerleme
+
+[490 R2 öğesi](../docs/analiz/R2_LINUX_332.tsv) için 4500 kontrolden
+4439'u geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 900/900.
+ELF64 839/900. 603 derleme reddi ve 297 yürütmenin 236'sı geçti.
+330 ile karşılaştırmada 7 düzelme var, 20 yeni kontrol geçti. Kayıp
+ve gerileme yok. ELF64 sütununda 290 SAMPLE_PASS, 15 REMOVED_PASS,
+92 FAIL, 23 INCOMPLETE ve 70 UNMAPPED var. Öğe ve örnek sayıları farklı.
+
+### KAPSAM-198 • Linux sayı işlevleri ve INSTR • Kısmi
+
+RANDOMIZE, RND ve TIMER çağrıları System V üzerinden mevcut Linux
+çalışma zamanına bağlandı. Tamsayı tohumlarının 53 bit üstündeki
+farkı korundu. ROUND ailesi ortak kipleri kullanıyor. S-292 kapsamında
+INSTR için ilk konum 1 ve birim bayt. JS daha önce çabc metninde a
+için 2 döndürüyordu. UTF-8 konumu olan 3 artık beş yolda aynı.
+Bulunamayan veya boş arama metni, gömülü NUL, geçersiz başlangıç,
+negatif yarım sayılar ve tohum tekrarı dahil 55 karşılaştırma geçti.
+
+TIMER() için saat aralığı, süre farkı için sabit sonuç doğrulandı.
+Farklı çalıştırmalarda duvar saati eşitliği beklenmiyor. Kayan nokta
+RANDOMIZE tohumu ve harici kodun yuvarlama kipini değiştirmesi kapsam
+dışında kaldı. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik
+kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+Bağımsız ELF64 koşusu 379 PASS. Paket derleyicisi R2 koşusunda kullanılan ikiliyle aynı.

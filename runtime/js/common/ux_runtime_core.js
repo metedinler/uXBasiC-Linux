@@ -705,12 +705,22 @@ function uxbGraphemeCount(value) {
         case "INSTR": {
           // INSTR(metin, aranan) ya da INSTR(baslangic, metin, aranan); S-247: baslangic eskiden metin sanilip yok sayiliyordu.
           const instrHasStart = a.length >= 3;
-          const instrFrom = instrHasStart ? Math.max(1, Number(a[0] || 1)) : 1;
-          const instrHay = String(a[instrHasStart ? 1 : 0] ?? "");
-          const instrNeedle = String(a[instrHasStart ? 2 : 1] ?? "");
-          // S-292: bos aranan baslangicta eslesir, baslangic > LEN+1 ise 0 (src/common/uxb_text_instr.fbs sozlesmesi).
-          if (instrNeedle === "") return instrFrom <= instrHay.length + 1 ? instrFrom : 0;
-          return instrHay.indexOf(instrNeedle, instrFrom - 1) + 1;
+          const instrFrom = instrHasStart ? Math.max(1, Math.trunc(Number(a[0] || 1))) : 1;
+          // S-292: positions and lengths count UTF-8 bytes, including embedded NULs.
+          const encoder = new TextEncoder();
+          const hay = encoder.encode(String(a[instrHasStart ? 1 : 0] ?? ""));
+          const needle = encoder.encode(String(a[instrHasStart ? 2 : 1] ?? ""));
+          if (!needle.length) return instrFrom <= hay.length + 1 ? instrFrom : 0;
+          let pos = instrFrom - 1;
+          while (pos <= hay.length - needle.length) {
+            pos = hay.indexOf(needle[0], pos);
+            if (pos < 0 || pos > hay.length - needle.length) return 0;
+            let j = 1;
+            while (j < needle.length && hay[pos + j] === needle[j]) ++j;
+            if (j === needle.length) return pos + 1;
+            ++pos;
+          }
+          return 0;
         }
         case "LCASE": return String(a[0] ?? "").toLowerCase();
         case "UCASE": return String(a[0] ?? "").toUpperCase();

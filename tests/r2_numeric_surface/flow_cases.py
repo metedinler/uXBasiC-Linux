@@ -32,7 +32,7 @@ SYNTAX = {
     "(": ("round", "open_group"),
     ")": ("round", "extra_close"),
     ",": ("round", "comma"),
-    "ROUND": ("round", "round_empty", "round_extra", "round_mode", "round_text"),
+    "ROUND": ("round", "round_ties", "round_empty", "round_extra", "round_mode", "round_text"),
     "FOR EACH": ("each", "each_next"),
     "EACH": ("each", "each_name"),
     "IN": ("each", "each_in"),
@@ -62,7 +62,7 @@ SYNTAX.update({
     "REDIM": ("bounds", "redim_upper"),
     "LBOUND": ("bounds", "lbound_empty", "lbound_extra", "lbound_scalar"),
     "UBOUND": ("bounds", "ubound_empty", "ubound_extra", "ubound_scalar"),
-    "INSTR": ("find", "instr_start", "instr_missing", "instr_extra"),
+    "INSTR": ("find", "find_bytes", "find_nul", "find_start", "instr_start", "instr_missing", "instr_extra"),
 })
 REJECTIONS.update({
     "redim_upper": ("DIM a() AS I32\nREDIM a(1 TO ) AS I32", "upper bound expected after TO"),

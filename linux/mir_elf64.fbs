@@ -163,6 +163,7 @@ End Sub
 #include once "elf64_storage.fbs"
 #include once "elf64_calls.fbs"
 #include once "elf64_numeric.fbs"
+#include once "elf64_builtin.fbs"
 #include once "elf64_objects.fbs"
 #include once "elf64_arrays.fbs"
 #include once "elf64_inline_arrays.fbs"
@@ -462,7 +463,13 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
             Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
             Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
-            If builtinId = UXB_OPID_SADD OrElse builtinId = UXB_OPID_STRPTR OrElse builtinId = UXB_OPID_WSTRPTR Then
+            Dim roundId As Integer = UXBRoundModeId(ins->operands(0))
+            If builtinId = UXB_OPID_INSTR Then
+                If ElfInStrCall(*ins, slots(), used, code) = 0 Then Return 0
+            ElseIf roundId <> UXB_ROUND_UNKNOWN OrElse builtinId = UXB_OPID_RANDOMIZE OrElse builtinId = UXB_OPID_RND OrElse builtinId = UXB_OPID_TIMER Then
+                If ElfScalarBuiltin(builtinId, roundId, *ins, slots(), used, code) = 0 Then Return 0
+                If ins->resultName = "" Then Continue For
+            ElseIf builtinId = UXB_OPID_SADD OrElse builtinId = UXB_OPID_STRPTR OrElse builtinId = UXB_OPID_WSTRPTR Then
                 textAddressResult = 1
                 If argc <> 2 OrElse rhs <= 0 OrElse slots(rhs).carrier <> UXB_TID_STRING Then Return 0
                 destType = UXB_TID_PTR

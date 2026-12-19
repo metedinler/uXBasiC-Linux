@@ -1,0 +1,5 @@
+DIM s AS STRING = "a" + CHR(0) + "bc"
+PRINT INSTR(s, "bc")
+PRINT INSTR(s, CHR(0))
+PRINT INSTR(3, s, "b")
+PRINT INSTR(6, s, "")

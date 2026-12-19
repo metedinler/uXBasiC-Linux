@@ -1,3 +1,6 @@
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -281,4 +284,17 @@ Text *uxb_text_from_bytes(const char *bytes, size_t count) {
     Text *result = allocate(count);
     if (count) memcpy(result->bytes, bytes, count);
     return result;
+}
+
+// INSTR positions are one-based byte offsets. Keep embedded NULs searchable.
+int64_t uxb_text_instr(const Text *text, const Text *needle, int64_t start) {
+    const size_t length = uxb_text_length(text);
+    const size_t count = uxb_text_length(needle);
+    if (start < 1) fail("INSTR start must be >= 1");
+    size_t offset = (size_t)(start - 1);
+    if (offset > length || count > length - offset) return 0;
+    if (!count) return start;
+    const unsigned char *p = memmem(text->bytes + offset, length - offset,
+                                    needle->bytes, count);
+    return p ? (p - text->bytes) + 1 : 0;
 }

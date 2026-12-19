@@ -1,0 +1,75 @@
+#include once "../src/mir/mir_round_mode.bi"
+
+' SysV maintains independent integer and floating-point argument registers.
+Private Function ElfScalarBuiltin(ByVal service As Integer, ByVal roundId As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10), argc As Integer = ins.operandCount
+    If service = UXB_OPID_TIMER Then
+        If argc <> 1 Then Return 0
+        code &= "call __uxb_rt_timer_f64" & nl & "movq rax, xmm0" & nl
+        Return 1
+    End If
+    Dim arg As Integer = 0
+    If argc >= 2 Then
+        arg = ElfFind(slots(), used, ins.operands(1))
+        If arg <= 0 Then Return 0
+        code &= ElfResolve(slots(), arg, "r10") & ElfLoadBits(slots(), arg, "r10", "rax")
+    End If
+    If roundId <> UXB_ROUND_UNKNOWN Then
+        ' Contextual ROUND has already selected its canonical target in MIR.
+        If argc < 2 OrElse argc > 3 Then Return 0
+        If ElfAsDouble(slots(arg).carrier, "rax", "xmm0", code) = 0 Then Return 0
+        Select Case roundId
+        Case UXB_ROUND_EVEN: code &= "call nearbyint@PLT" & nl
+        Case UXB_ROUND_AWAY: code &= "call round@PLT" & nl
+        Case UXB_ROUND_TRUNC: code &= "call trunc@PLT" & nl
+        Case UXB_ROUND_FLOOR: code &= "call floor@PLT" & nl
+        Case UXB_ROUND_CEIL: code &= "call ceil@PLT" & nl
+        Case Else: Return 0
+        End Select
+    Else
+        If argc < 1 OrElse argc > 2 Then Return 0
+        code &= "mov edi, " & ElfNum(argc-1) & nl
+        Select Case service
+        Case UXB_OPID_RANDOMIZE
+            If arg Then
+                ' Never round an integer seed through F64 (S-163).
+                If ElfIsFloat(slots(arg).carrier) OrElse ElfArrayWidth(slots(arg).carrier) = 0 Then Return 0
+                code &= "mov rsi, rax" & nl
+            Else
+                code &= "xor esi, esi" & nl
+            End If
+            code &= "call __uxb_rt_randomize_seed" & nl
+            Return 1
+        Case UXB_OPID_RND
+            If arg Then
+                If ElfAsDouble(slots(arg).carrier, "rax", "xmm0", code) = 0 Then Return 0
+            Else
+                code &= "xorpd xmm0, xmm0" & nl
+            End If
+            code &= "call __uxb_rt_rnd_f64" & nl
+        Case Else: Return 0
+        End Select
+    End If
+    code &= "movq rax, xmm0" & nl
+    Return 1
+End Function
+
+Private Function ElfInStrCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10)
+    If ins.operandCount < 3 OrElse ins.operandCount > 4 Then Return 0
+    If ins.operandCount = 4 Then
+        Dim startArg As Integer = ElfFind(slots(), used, ins.operands(1))
+        If startArg <= 0 OrElse ElfArrayWidth(slots(startArg).carrier) = 0 OrElse ElfIsFloat(slots(startArg).carrier) Then Return 0
+        code &= ElfResolve(slots(), startArg, "r10") & ElfLoadBits(slots(), startArg, "r10", "rdx")
+    Else
+        code &= "mov edx, 1" & nl
+    End If
+    For j As Integer = 0 To 1
+        Dim item As Integer = ElfFind(slots(), used, ins.operands(ins.operandCount-2+j))
+        If item <= 0 OrElse slots(item).carrier <> UXB_TID_STRING Then Return 0
+        Dim reg As String = IIf(j, "rsi", "rdi")
+        code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", reg)
+    Next
+    code &= "call uxb_text_instr" & nl
+    Return 1
+End Function

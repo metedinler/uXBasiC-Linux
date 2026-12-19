@@ -605,3 +605,16 @@ Gömülü NUL ve yeniden atama için ek Linux testi aşağıdaki gibi çalışt�
 gcc -std=c11 -O2 -pthread linux/tests/check_text_address.c -o /tmp/check_text_address
 /tmp/check_text_address
 ```
+
+### RND, RANDOMIZE, TIMER, ROUND ve INSTR
+
+`linux/test_scalar_builtins.sh` bu işlevleri AST, MIR, JS, WASM ve ELF64
+yollarında çalıştırır. RANDOMIZE tamsayı tohumunu doğrudan Linux çalışma
+zamanına iletir. Böylece 9007199254740992 ve 9007199254740993 farklı
+tohumlar olarak kalır. RND(0) son değeri döndürür. TIMER testi gün
+içindeki saniye aralığını ve sabit iki zamanın milisaniye farkını sınar.
+
+ROUND için ortak MIR kipleri kullanılır. Çift sayıya yuvarlama Linux
+sürecinin varsayılan en yakına yuvarlama kipini kullanır. INSTR, S-292
+uyarınca UTF-8 baytlarını birden başlayarak sayar. Boş arama metni,
+gömülü NUL ve çalışma anında geçersiz başlangıç değeri pakette sınanır.
