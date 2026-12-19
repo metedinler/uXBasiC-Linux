@@ -1,6 +1,7 @@
 #include once "../mir/mir_opcode_id.fbs"
 #ifndef UXB_PREPROCESS_ENGINE_FBS
 #define UXB_PREPROCESS_ENGINE_FBS
+#include once "preprocess_package_paths.bi"
 #include once "../common/file_type_registry.fbs"
 
 #include once "preprocess_meta_model.fbs"

@@ -182,6 +182,8 @@ def write_coverage(directory):
                         keys.extend(("edges", "text_SQR"))
                     if name in flow:
                         keys = [stem, flow[name]]
+                    if name in ("ROL", "ROR"):
+                        keys = [*keys, "rotation_widths"]
                     results = [checks.get(f"{key}/{engine}") for key in keys]
                     status = "FAIL" if False in results else "SAMPLE_PASS" if all(results) else "INCOMPLETE"
                 statuses.append(status)

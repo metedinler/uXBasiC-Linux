@@ -61,5 +61,8 @@ if grep -qx "call uxb_each_open" "$tmp/main.s"; then libs+=(-DUXB_ELF_EACH); fi
 if grep -Eqx "call uxb_(resize_(integer|text|record)|each_open)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_array_runtime.c")
 fi
+if grep -q "^call uxb_unicode_" "$tmp/main.s"; then
+    libs+=("$root/linux/elf64_unicode_runtime.c" -L"$out/lib" -luxb_runtime -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
+fi
 "${CC:-gcc}" -fPIE -pie "$tmp/main.s" "${libs[@]}" -lm -o "$tmp/program"
 mv -fT -- "$tmp/program" "$dest"

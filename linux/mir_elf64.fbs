@@ -599,6 +599,19 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 If ElfAsDouble(slots(rhs).carrier, "rcx", "xmm1", code) = 0 Then Return 0
                 If ElfFloatCompare(opId, code) = 0 Then Return 0
+            ElseIf opId = UXB_OPID_MIR_ROL OrElse opId = UXB_OPID_MIR_ROR Then
+                ' x86 masks CL modulo the operand width for rotations.
+                Dim rotation As String = IIf(opId = UXB_OPID_MIR_ROL, "rol ", "ror ")
+                Select Case destType
+                Case UXB_TID_I8: code &= rotation & "al, cl" & nl & "movsx rax, al" & nl
+                Case UXB_TID_U8: code &= rotation & "al, cl" & nl & "movzx eax, al" & nl
+                Case UXB_TID_I16: code &= rotation & "ax, cl" & nl & "movsx rax, ax" & nl
+                Case UXB_TID_U16: code &= rotation & "ax, cl" & nl & "movzx eax, ax" & nl
+                Case UXB_TID_I32: code &= rotation & "eax, cl" & nl & "movsxd rax, eax" & nl
+                Case UXB_TID_U32: code &= rotation & "eax, cl" & nl & "mov eax, eax" & nl
+                Case UXB_TID_I64, UXB_TID_U64: code &= rotation & "rax, cl" & nl
+                Case Else: Return 0
+                End Select
             ElseIf ElfBinary(opId, code) = 0 Then
                 Return 0
             End If

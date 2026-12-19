@@ -25,7 +25,7 @@ check() {
     done
     echo "PASS $1"
 }
-for case_name in arg_div arg_fraction; do
+for case_name in arg_div arg_fraction rotations rotation_widths cplen grapheme lengths; do
     suite="$root/../tests/r2_numeric_surface"
     check "$case_name" "$(cat "$suite/expected/$case_name.txt")" "$suite/$case_name.uxb"
 done

@@ -13392,3 +13392,30 @@ doğrulanana kadar genel yaşam süresi maddesi açık kalıyor.
   Bir vaka birden çok satıra karşılık gelebilir. ELF64 sütununda 207 örnek geçti,
   15 kaldırılmış öğe reddedildi, 175 başarısız, 23 eksik, 70 eşlenmemiş.
   Önceki Windows raporları Linux doğrulaması sayılmadı.
+
+### KAPSAM-190 • Linux 312 • Kısmi ilerleme
+
+[490 satırlık R2 koşumu](../docs/analiz/R2_LINUX_312.tsv) için 4435 kontrolde
+4278 başarı, 157 ELF64 başarısızlığı var. 603 olumsuz örneğin tamamı beş
+hedefte geçti. 284 çalıştırma örneğinde AST, MIR, JS ve WASM 284/284,
+ELF64 127/284. Önceki 4430 kontrolün hiçbirinde gerileme yok. Altı ELF64
+örneği düzeldi. Bunlar cplen, lengths, grapheme, rotations, operator_rol
+ve operator_ror. Yeni rotation_widths kontrolü beş hedefte geçti.
+
+- ROL/ROR için AST ve MIR aynı sayısal genişlik ve döndürme hesabını kullanır.
+  ELF64 işlem genişliğini sonuç türünden alır. Bileşik atama, aşırı ve negatif
+  adım, işaretli ve işaretsiz türler, eski tür adları denetlendi.
+- LEN seçiminde mevcut UXBLenModeId kullanılır. ELF64 dizelerinin içindeki
+  sıfır baytı veri olarak sayılır. Kod noktası genişliği bayt konumundan okunur.
+  linux/test_rotate_unicode.sh ile 30/30, linux/test_ref_generation.sh ile
+  55/55 dağıtım paketinden tekrarlandı. linux/test_elf64.sh 355/355 geçti.
+- ELF64 matrisinde 211 SAMPLE_PASS, 15 REMOVED_PASS, 171 FAIL, 23 INCOMPLETE,
+  70 UNMAPPED var. Örnek başarısı tam dil kapsamı anlamına gelmez.
+
+### KAPSAM-191 • Bağımsız önişlemci derlemesi • Düzeltildi
+
+Daybreak CONFIG_FILE değişikliğinden sonra bağımsız testlerde UXBPkgDirOf ve
+UXBPkgJoin tanımsız kalıyordu. Paket ve önişlemci aynı preprocess_package_paths.bi
+dosyasını içeriyor. linux/test_numeric_ir.sh sayısal IR (218 AST, 762 MIR),
+FFI çağrı üretimi ve iki semantik testi geçti. Derleyici ikilisi bu kaynak
+taşımasından önce ve sonra bayt bayt aynı. 13 Daybreak derleyici kontrolü geçti.

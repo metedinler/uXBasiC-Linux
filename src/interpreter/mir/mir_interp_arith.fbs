@@ -80,37 +80,7 @@ End Function
 ' S-219: ROL/ROR use a 64-bit scratch register but their MIR result type
 ' carries the source width.  Apply that type before the value re-enters the
 ' normal interpreter state.
-Private Function UXBMIRInterpRotateResult(ByRef ins As UXBMIRInstructionRecord, ByVal rawBits As ULongInt) As UXBInterpValue
-    Dim t As String = UCase(Trim(ins.resultType))
-    If Left(t, 5) = "TYPE_" Then t = Mid(t, 6)
-    Select Case t
-    Case "U8", "UBYTE", "U16", "USHORT", "U32", "UINTEGER", "UINT", "ULONG", "U64", "ULONGINT", _
-         "I8", "BYTE", "SBYTE", "I16", "SHORT", "I32", "INTEGER", "INT", "LONG", "I64", "LONGINT"
-        Return UXBInterpApplyDeclaredType(UXBInterpValueUInt(rawBits), t)
-    End Select
-    Return UXBMIRInterpIntResult(ins, CLngInt(rawBits))
-End Function
-
-Private Function UXBMIRInterpRotateByWidth(ByRef ins As UXBMIRInstructionRecord, ByRef sourceValue As UXBInterpValue, ByVal countValue As LongInt, ByVal rotateRight As Integer) As ULongInt
-    Dim t As String = UCase(Trim(ins.resultType))
-    If Left(t, 5) = "TYPE_" Then t = Mid(t, 6)
-    Dim widthBits As Integer = 64
-    Select Case t
-    Case "U8", "UBYTE", "I8", "BYTE", "SBYTE": widthBits = 8
-    Case "U16", "USHORT", "I16", "SHORT": widthBits = 16
-    Case "U32", "UINTEGER", "UINT", "ULONG", "I32", "INTEGER", "INT", "LONG": widthBits = 32
-    End Select
-    Dim sourceBits As ULongInt = UXBMIRInterpUnsignedBits(sourceValue)
-    Dim mask As ULongInt = &hFFFFFFFFFFFFFFFFULL
-    If widthBits = 8 Then mask = &hFFULL
-    If widthBits = 16 Then mask = &hFFFFULL
-    If widthBits = 32 Then mask = &hFFFFFFFFULL
-    sourceBits And= mask
-    Dim shiftBits As Integer = countValue And (widthBits - 1)
-    If shiftBits = 0 Then Return sourceBits
-    If rotateRight = 0 Then Return ((sourceBits Shl shiftBits) Or (sourceBits Shr (widthBits - shiftBits))) And mask
-    Return ((sourceBits Shr shiftBits) Or (sourceBits Shl (widthBits - shiftBits))) And mask
-End Function
+#include once "../common/interp_rotate.fbs"
 
 Private Function UXBMIRInterpArithmeticShr64(ByVal value As LongInt, ByVal countValue As LongInt) As LongInt
     Dim shiftBits As Integer = countValue And 63
@@ -288,12 +258,8 @@ Function UXBMIRInterpExecArith(ByRef ins As UXBMIRInstructionRecord, ByRef ctx A
         Return UXBInterpValueInt(UXBMIRInterpArithmeticShr64(UXBMIRInterpAsInt(leftValue), UXBMIRInterpAsInt(rightValue)))
     Case UXB_OPID_MIR_USHR
         Return UXBInterpValueUInt(CULngInt(UXBMIRInterpAsInt(leftValue)) Shr (UXBMIRInterpAsInt(rightValue) And 63))
-    Case UXB_OPID_MIR_ROL
-        Dim rolResult As ULongInt = UXBMIRInterpRotateByWidth(ins, leftValue, UXBMIRInterpAsInt(rightValue), 0)
-        Return UXBMIRInterpRotateResult(ins, rolResult)
-    Case UXB_OPID_MIR_ROR
-        Dim rorResult As ULongInt = UXBMIRInterpRotateByWidth(ins, leftValue, UXBMIRInterpAsInt(rightValue), 1)
-        Return UXBMIRInterpRotateResult(ins, rorResult)
+    Case UXB_OPID_MIR_ROL, UXB_OPID_MIR_ROR
+        Return UXBInterpRotate(ins.resultTypeId, UXBMIRInterpUnsignedBits(leftValue), UXBMIRInterpAsInt(rightValue), dispatchId = UXB_OPID_MIR_ROR)
     Case UXB_OPID_MIR_CAST, UXB_OPID_MIR_COERCE
         Return UXBInterpApplyDeclaredType(leftValue, ins.resultType)
     Case UXB_OPID_MIR_CODEPTR, UXB_OPID_MIR_LPTR

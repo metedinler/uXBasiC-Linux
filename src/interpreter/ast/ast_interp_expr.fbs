@@ -1,3 +1,4 @@
+#include once "../../common/uxb_len_mode.bi"
 #include once "../../mir/mir_opcode_id.fbs"
 #ifndef UXB_AST_INTERP_EXPR_FBS
 #define UXB_AST_INTERP_EXPR_FBS
@@ -81,37 +82,12 @@ End Function
 ' S-219: rotate in a 64-bit scratch value, then restore the declared width
 ' and signedness of the left operand.  ROL/ROR are width-preserving, unlike
 ' the old fixed-64-bit interpreter implementation.
-Private Function UXBAstInterpRotateResult(ByRef sourceValue As UXBInterpValue, ByVal rawBits As ULongInt) As UXBInterpValue
-    Dim t As String = UCase(Trim(sourceValue.typeName))
-    If Left(t, 5) = "TYPE_" Then t = Mid(t, 6)
-    Select Case t
-    Case "U8", "UBYTE", "U16", "USHORT", "U32", "UINTEGER", "UINT", "ULONG", "U64", "ULONGINT", _
-         "I8", "BYTE", "SBYTE", "I16", "SHORT", "I32", "INTEGER", "INT", "LONG", "I64", "LONGINT"
-        Return UXBInterpApplyDeclaredType(UXBInterpValueUInt(rawBits), t)
-    End Select
-    Return UXBInterpValueInt(CLngInt(rawBits))
-End Function
+#include once "../common/interp_rotate.fbs"
 
-Private Function UXBAstInterpRotateByWidth(ByRef sourceValue As UXBInterpValue, ByVal countValue As LongInt, ByVal rotateRight As Integer) As ULongInt
-    Dim t As String = UCase(Trim(sourceValue.typeName))
-    If Left(t, 5) = "TYPE_" Then t = Mid(t, 6)
-    Dim widthBits As Integer = 64
-    Select Case t
-    Case "U8", "UBYTE", "I8", "BYTE", "SBYTE": widthBits = 8
-    Case "U16", "USHORT", "I16", "SHORT": widthBits = 16
-    Case "U32", "UINTEGER", "UINT", "ULONG", "I32", "INTEGER", "INT", "LONG": widthBits = 32
-    End Select
-    Dim sourceBits As ULongInt
-    If sourceValue.kind = UXB_VAL_U32 Or sourceValue.kind = UXB_VAL_U64 Then sourceBits = sourceValue.uintValue Else sourceBits = CULngInt(sourceValue.intValue)
-    Dim mask As ULongInt = &hFFFFFFFFFFFFFFFFULL
-    If widthBits = 8 Then mask = &hFFULL
-    If widthBits = 16 Then mask = &hFFFFULL
-    If widthBits = 32 Then mask = &hFFFFFFFFULL
-    sourceBits And= mask
-    Dim shiftBits As Integer = countValue And (widthBits - 1)
-    If shiftBits = 0 Then Return sourceBits
-    If rotateRight = 0 Then Return ((sourceBits Shl shiftBits) Or (sourceBits Shr (widthBits - shiftBits))) And mask
-    Return ((sourceBits Shr shiftBits) Or (sourceBits Shl (widthBits - shiftBits))) And mask
+Private Function UXBAstInterpRotate(ByRef v As UXBInterpValue, ByVal countValue As LongInt, ByVal rotateRight As Integer) As UXBInterpValue
+    Dim bits As ULongInt = CULngInt(v.intValue)
+    If v.kind = UXB_VAL_U32 OrElse v.kind = UXB_VAL_U64 Then bits = v.uintValue
+    Return UXBInterpRotate(UXBMIRTypeId(UXBStep3TypeCanonical(v.typeName)), bits, countValue, rotateRight)
 End Function
 
 Private Function UXBAstInterpIntegerPow(ByVal baseValue As LongInt, ByVal exponentValue As LongInt) As UXBInterpValue
@@ -186,8 +162,8 @@ Private Function UXBAstInterpBinary(ByVal opText As String, ByRef l As UXBInterp
     Case UXB_OPID_SHR, UXB_OPID_SYMBOL_3E3E
         If UXBAstInterpIsUnsignedInteger(l) <> 0 Then Return UXBInterpValueUInt(l.uintValue Shr (r.intValue And 63))
         Return UXBInterpValueInt(UXBAstInterpArithmeticShr64(l.intValue, r.intValue))
-    Case UXB_OPID_ROL: Return UXBAstInterpRotateResult(l, UXBAstInterpRotateByWidth(l, r.intValue, 0))
-    Case UXB_OPID_ROR: Return UXBAstInterpRotateResult(l, UXBAstInterpRotateByWidth(l, r.intValue, 1))
+    Case UXB_OPID_ROL: Return UXBAstInterpRotate(l, r.intValue, 0)
+    Case UXB_OPID_ROR: Return UXBAstInterpRotate(l, r.intValue, 1)
     End Select
     Return UXBInterpValueError(UXB_INTERP_ERR_NODE_NOT_EXECUTABLE, "binary operator not executable: " & opText)
 End Function
@@ -378,8 +354,8 @@ Function UXBAstInterpEvalExpr(ByRef ast As ASTPool, ByVal nodeIdx As Integer, By
         Dim identUpper As String
         identUpper = UCase(Trim(UXBAstInterpNodeName(ast, nodeIdx)))
         If n.parent >= 0 And n.parent < ast.count Then
-            If ast.nodes(n.parent).kindId = UXB_AST_KIND_CALL_EXPR And UCase(Trim(ast.nodes(n.parent).value)) = "LEN" Then
-                If identUpper = "UTF8" Or identUpper = "BYTES" Or identUpper = "UTF16" Or identUpper = "UTF32" Or identUpper = "CODEPOINT" Or identUpper = "GRAPHEME" Or identUpper = "ASCII" Then
+            If ast.nodes(n.parent).kindId = UXB_AST_KIND_CALL_EXPR AndAlso UXBExactOpcodeId(UCase(Trim(ast.nodes(n.parent).value))) = UXB_OPID_LEN Then
+                If UXBLenModeId(identUpper) <> UXB_LEN_INVALID Then
                     Return UXBInterpValueString(identUpper)
                 End If
             End If

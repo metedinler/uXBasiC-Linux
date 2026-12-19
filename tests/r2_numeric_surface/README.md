@@ -1,5 +1,20 @@
 # R2 sayı ve metin denetimi
 
+Linux üzerinde AST, MIR, JavaScript, WAT üzerinden WASM ve yerel ELF64 için
+Node.js, wat2wasm, GCC ve derlenmiş Linux çalışma zamanı kitaplıkları gerekir.
+Yeni bir çıktı dizini kullanın. Başarısız vaka varsa koşum hata kodu döndürür.
+Çıktı dizininde results.json varsa kapsam komutunu ayrı çalıştırabilirsiniz.
+
+```bash
+UXB_R2_COMPACT=1 python3 -B tests/r2_numeric_surface/run_tests.py linux/run_uxb.sh build/r2-linux --linux
+python3 -B tests/r2_numeric_surface/coverage.py build/r2-linux --linux
+```
+
+`rotation_widths` işaretli ve işaretsiz 8, 16, 32 ve 64 bit sayıları kapsar.
+`grapheme` iç sıfır baytından sonraki karakterlerin hesaba katılmasını da denetler.
+
+## Windows hedefini içeren eski profiller
+
 Windows üzerinde ilk komut altı motoru çalıştırır. Linux üzerinde ikinci komut
 aynı örneklere ELF64 ekler. Her çalıştırmaya yeni bir çıktı dizini verin.
 

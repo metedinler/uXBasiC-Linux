@@ -149,6 +149,11 @@ def main():
     report = {'compiler': str(compiler), 'compilerSha256': digest(compiler),
               'suite': str(suite), 'engines': opts.engines, 'positiveExecutionOnly': True,
               'cases': [], 'passed': 0, 'failed': 0}
+    if compiler == (ROOT / 'linux/run_uxb.sh').resolve():
+        # The wrapper can stay unchanged across many different compiler builds.
+        binary = Path(os.environ.get('UXB') or compiler.parent / 'out/uxbasic')
+        if binary.is_absolute() and binary.is_file():
+            report['linuxCompilerSha256'] = digest(binary)
     runtime_dir = os.environ.get('UXB_NATIVE_RUNTIME_DIR')
     runtime_dll = Path(runtime_dir).resolve() / 'uxb_runtime.dll' if runtime_dir else None
     if runtime_dll and any(e in opts.engines for e in ('MIR-x64', 'AST-x64')):

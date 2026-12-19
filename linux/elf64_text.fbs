@@ -1,6 +1,8 @@
+#include once "../src/common/uxb_len_mode.bi"
 Private Function ElfIsTextService(ByVal service As Integer, ByVal arg As Integer, slots() As UxbElfSlot) As Integer
     Select Case service
     Case UXB_OPID_STR: Return arg > 0 AndAlso ElfArrayWidth(slots(arg).carrier) <> 0 AndAlso ElfIsFloat(slots(arg).carrier) = 0
+    Case UXB_KEY_CALL_CPLEN: Return 1
     Case UXB_OPID_LEN
         Return arg = 0 OrElse slots(arg).carrier = UXB_TID_STRING
     Case UXB_OPID_VAL, UXB_OPID_HEX, UXB_OPID_OCT, UXB_OPID_BIN, _
@@ -55,12 +57,37 @@ Private Function ElfTextService(ByVal service As Integer, ByRef ins As MIRIRInst
         code &= IIf(service = UXB_OPID_CHR, "call uxb_text_chr", "call uxb_text_space") & nl
         Return 1
     End If
+    Dim textOperand As Integer = 1
+    Dim lengthCall As String
+    If service = UXB_OPID_LEN AndAlso argc = 3 Then
+        textOperand = 2
+        arg = ElfFind(slots(), used, ins.operands(2))
+        Select Case UXBLenModeId(ins.operands(1))
+        Case UXB_LEN_BYTES: lengthCall = "uxb_text_length"
+        Case UXB_LEN_UTF16: lengthCall = "uxb_unicode_utf16len"
+        Case UXB_LEN_SCALARS: lengthCall = "uxb_unicode_cplen"
+        Case UXB_LEN_ASCII: lengthCall = "uxb_unicode_asciilen"
+        Case UXB_LEN_GRAPHEME: lengthCall = "uxb_unicode_graphemes"
+        Case Else: Return 0
+        End Select
+    ElseIf service = UXB_KEY_CALL_CPLEN Then
+        If argc <> 2 AndAlso argc <> 3 Then Return 0
+        lengthCall = IIf(argc = 3, "uxb_unicode_cpwidth", "uxb_unicode_cplen")
+    End If
     If arg = 0 Then
-        If ElfLiteral(ins.operands(1), UXB_TID_STRING, idx, ro, code) = 0 Then Return 0
+        If ElfLiteral(ins.operands(textOperand), UXB_TID_STRING, idx, ro, code) = 0 Then Return 0
         code &= "mov rdi, rax" & nl
     Else
         If slots(arg).carrier <> UXB_TID_STRING Then Return 0
         code &= ElfLoadBits(slots(), arg, "r11", "rdi")
+    End If
+    If Len(lengthCall) Then
+        If ins.resultTypeId <> UXB_TID_I32 AndAlso ins.resultTypeId <> UXB_TID_I64 Then Return 0
+        If service = UXB_KEY_CALL_CPLEN AndAlso argc = 3 Then
+            If ElfTextIndex(slots(), ElfFind(slots(), used, ins.operands(2)), "rsi", code) = 0 Then Return 0
+        End If
+        code &= "call " & lengthCall & nl
+        Return 1
     End If
     Select Case service
     Case UXB_OPID_UCASE, UXB_OPID_LCASE, UXB_OPID_LTRIM, UXB_OPID_RTRIM, UXB_OPID_TRIM

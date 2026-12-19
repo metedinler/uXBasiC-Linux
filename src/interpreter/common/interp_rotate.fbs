@@ -1,0 +1,21 @@
+#include once "../../mir/mir_types.fbs"
+#include once "interp_value.fbs"
+
+Private Function UXBInterpRotate(ByVal carrier As Integer, ByVal sourceBits As ULongInt, ByVal countValue As LongInt, ByVal rotateRight As Integer) As UXBInterpValue
+    Dim widthBits As Integer = 64
+    Select Case carrier
+    Case UXB_TID_I8, UXB_TID_U8: widthBits = 8
+    Case UXB_TID_I16, UXB_TID_U16: widthBits = 16
+    Case UXB_TID_I32, UXB_TID_U32: widthBits = 32
+    End Select
+    Dim mask As ULongInt = &hFFFFFFFFFFFFFFFFULL Shr (64 - widthBits)
+    sourceBits And= mask
+    Dim shiftBits As Integer = countValue And (widthBits - 1)
+    If rotateRight Then shiftBits = (-shiftBits) And (widthBits - 1)
+    If shiftBits Then sourceBits = ((sourceBits Shl shiftBits) Or (sourceBits Shr (widthBits - shiftBits))) And mask
+    Select Case carrier
+    Case UXB_TID_I8 To UXB_TID_U64
+        Return UXBInterpApplyDeclaredType(UXBInterpValueUInt(sourceBits), UXBMIRTypeNameFromId(carrier))
+    End Select
+    Return UXBInterpValueInt(CLngInt(sourceBits))
+End Function
