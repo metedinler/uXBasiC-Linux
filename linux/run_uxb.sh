@@ -51,6 +51,7 @@ done
 if (( ${#libs[@]} )); then
     libs=(-L"$out/lib" "${libs[@]}" -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi
+if grep -q "^call uxb_addr_" "$tmp/main.s"; then libs+=("$root/linux/elf64_address_runtime.c"); fi
 if grep -Eq "^call uxb_(text_|object_|each_)" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_text_runtime.c")
 fi

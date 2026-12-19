@@ -172,6 +172,7 @@ End Sub
 #include once "elf64_text.fbs"
 #include once "elf64_collections.fbs"
 #include once "elf64_file.fbs"
+#include once "elf64_address.fbs"
 #include once "elf64_rational.fbs"
 
 Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
@@ -435,6 +436,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Case UXB_OPID_MIR_FIELD_LOAD, UXB_OPID_MIR_FIELD_STORE
             If ElfObjectField(model, *ins, slots(), used, lhs, code) = 0 Then Return 0
             If opId = UXB_OPID_MIR_FIELD_STORE Then Continue For
+        Case UXB_OPID_MIR_VARPTR, UXB_OPID_MIR_MEMORY_LOAD, UXB_OPID_MIR_MEMORY_STORE, UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEMORY_FILL
+            If ElfAddressOp(opId, *ins, slots(), used, code) = 0 Then Return 0
+            If opId <> UXB_OPID_MIR_VARPTR AndAlso opId <> UXB_OPID_MIR_MEMORY_LOAD Then Continue For
         Case UXB_OPID_MIR_CALL
             Select Case ins->operands(0)
             Case "__UXB_DATA_APPEND", "__UXB_DATA_RESTORE", "__UXB_DATA_READ"
@@ -637,11 +641,32 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             End If
             If opId = UXB_OPID_MIR_POW OrElse opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
+            Dim addressResult As Integer = 0
             If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
-                If slots(lhs).carrier <> UXB_TID_PTR OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0
-                If destType <> UXB_TID_BOOL OrElse (opId <> UXB_OPID_MIR_EQ AndAlso opId <> UXB_OPID_MIR_NE) Then Return 0
+                Dim reverseAdd As Integer = slots(lhs).carrier <> UXB_TID_PTR
+                If reverseAdd AndAlso opId <> UXB_OPID_MIR_ADD Then Return 0
+                Select Case opId
+                Case UXB_OPID_MIR_EQ, UXB_OPID_MIR_NE
+                    If destType <> UXB_TID_BOOL Then Return 0
+                    If slots(rhs).carrier <> UXB_TID_PTR AndAlso ElfSigned(slots(rhs).carrier) = 0 Then Return 0
+                Case UXB_OPID_MIR_ADD, UXB_OPID_MIR_SUB
+                    If reverseAdd Then code &= "xchg rax, rcx" & nl
+                    code &= "mov rdi, rax" & nl & "mov rsi, rcx" & nl
+                    Dim deltaType As Integer = slots(IIf(reverseAdd, lhs, rhs)).carrier
+                    If deltaType = UXB_TID_PTR Then
+                        If opId <> UXB_OPID_MIR_SUB OrElse destType <> UXB_TID_I64 Then Return 0
+                        code &= "call uxb_addr_diff" & nl
+                    Else
+                        If ElfSigned(deltaType) = 0 OrElse destType <> UXB_TID_PTR Then Return 0
+                        code &= "mov edx, " & IIf(opId = UXB_OPID_MIR_SUB,"1","0") & nl & "call uxb_addr_move" & nl
+                    End If
+                    addressResult = 1
+                Case Else: Return 0
+                End Select
             End If
-            If slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then
+            If addressResult Then
+                ' Already lowered through the checked address runtime.
+            ElseIf slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then
                 If slots(lhs).carrier <> UXB_TID_STRING OrElse slots(rhs).carrier <> UXB_TID_STRING Then Return 0
                 code &= "mov rdi, rax" & nl & "mov rsi, rcx" & nl
                 Select Case opId
@@ -733,6 +758,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         If slots(j).globalId = 0 AndAlso j > routines(fn).arity Then initCode &= "mov " & ElfMem(j) & ", 0" & nl
         cleanup &= "mov rdi, " & ElfDirect(slots(), j) & nl & "call free@PLT" & nl
     Next
+    If InStr(code, "call uxb_addr_bind") Then cleanup = "mov rdi, rbp" & nl & "call uxb_addr_release" & nl & cleanup
     If frameWords > used Then used = frameWords
     body &= "sub rsp, " & ElfNum(((used*8+15) And Not 15)) & nl & initCode & code
     If fn = 0 Then

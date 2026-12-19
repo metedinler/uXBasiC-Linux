@@ -13501,3 +13501,31 @@ için ELF64 çıkış kodu 1 ve takip eden PRINT çalışmadı.
 Açık konular arasında gömülü NUL, sayısal PRINT # öğeleri ve motorlar
 arası hata tanısı eşitliği var. GET için çalışma zamanı -1 dönüşünde
 geçerli değer ile kısa okumayı ayıramıyor. Tam dosya desteği açık kalıyor.
+
+### KAPSAM-190 • Linux 325 • Kısmi ilerleme
+
+[490 R2 öğesi](../docs/analiz/R2_LINUX_325.tsv) için 4475 kontrolden
+4379'u geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 895/895,
+ELF64 799/895. ELF64'te 603 derleme reddi ve 292 yürütmenin 196'sı geçti.
+323 ile aynı kontrol listesinde 28 düzelme var, gerileme yok. ELF64
+sütununda 255 SAMPLE_PASS, 15 REMOVED_PASS, 127 FAIL, 23 INCOMPLETE
+ve 70 UNMAPPED bulunuyor. Bir örnek birden fazla öğeyi kapsayabiliyor.
+Sayısal IR koşusu geçti. Tarama dispatch 0, arşiv 609, diğer 25 eşleşme.
+
+### KAPSAM-195 • ELF64 sayısal adresler • Kısmi
+
+S-330 ve S-081 örneklerinde VARPTR, @, PEEK, POKE, MEMCOPY, MEMFILL,
+CASTPTR ve PTR TO T için adres kimliği, kaynak türü genişliği, işaret,
+tek değerlendirme ve çakışan kopyalar sınandı. Paket içinde 95/95 adres
+ve 40/40 aritmetik kontrolü geçti. İlave dört ELF64 reddi eski dizi adresi,
+toplu yazma sınırı, genişlik farkı ve NONE tabanlı okuma için geçti.
+C birim testi kayıtların yordam sonunda bırakılmasını ve aynı çerçeve
+yeniden kullanıldığında kimliğin değişmesini doğruladı.
+
+VIRTUAL ve SETNEWOFFSET ayrı kapsamda açık. Adresler iş parçacığı ve
+yordam çerçevesine bağlı. Aynı globalin farklı yordamlardaki adres
+kimliği, BYREF parametreleri, yabancı kütüphanelere aktarım ve iş
+parçacıkları arasında paylaşım için kapsam tamamlanmadı. Adres uzaklığı
+32 bit ile sınırlı. Hata tanılarının diğer motorlarla eşitliği açık.
+
+Bağımsız ELF64 koşusu 379 PASS. Dağıtım paketi ile aynı derleyici kullanıldı.

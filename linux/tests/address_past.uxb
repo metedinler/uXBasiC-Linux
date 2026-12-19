@@ -1,0 +1,5 @@
+DIM a(1 TO 3) AS I32
+DIM p AS PTR
+p = @a(3)
+MEMFILLD p, 77, 2
+PRINT a(3)

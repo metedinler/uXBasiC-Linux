@@ -542,3 +542,20 @@ GET ve PUT yerel çalışma zamanında en çok dört baytlık tamsayı aktarır.
 INPUTF için dönen satır bir sonraki çağrıdan önce uXBasic metnine kopyalanır.
 PRINT # için bu sürüm metin öğelerini destekler. C dizgisi kullanan bu
 arayüzde gömülü NUL içeren veriler kayıpsız taşınamaz.
+
+### Sayısal adresler
+
+`linux/test_address.sh` ile adres kimliği, PEEK/POKE, MEMCOPY/MEMFILL
+ve PTR TO T işlemleri beş yürütme yolunda karşılaştırılır. Ek Linux
+testleri geçersiz adres, ömrü biten dizi, yanlış genişlik ve sınır aşımı
+için tanıyı, çıkış kodunu ve standart çıktıyı denetler.
+
+ELF64 sayısal değişkenleri ve sahipli tek boyutlu dizileri kaydeder.
+Adresin üst 32 biti kayıt numarası, alt 32 biti kaynak türünün bayt
+uzaklığıdır. Çalışma zamanı dizi sürümünü ve tüm aktarım aralığını
+denetler. Aynı iş parçacığındaki kayıtlar yordamdan çıkışta kaldırılır.
+Bu adresler C kütüphanelerine verilebilen gerçek adresler değildir.
+NONE tabanlı işaretçi aritmetiğinde işaretli 32 bit uzaklık desteklenir,
+bu uzaklıktan veri okunamaz. Birden çok iş parçacığı arasında adres
+aktarma, ödünç alınan dizi ve BYREF parametrelerinin adresini alma
+bu uygulamanın dışında kalır.

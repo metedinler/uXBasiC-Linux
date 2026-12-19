@@ -1,0 +1,2 @@
+DIM x AS I16 = 2
+PRINT PEEKD(@x)
