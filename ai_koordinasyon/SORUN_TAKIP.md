@@ -13978,3 +13978,14 @@ NOWAIT kontrollerini geçti. Aynı dizindeki capture.uxb ELF64 üretiminde
 MIR 9 üzerindeki MIR_CALL için reddediliyor. Seçenekler ve sonuç
 değişkenleri yerel çalışma zamanı ile bağlanmalı. JS ve WASM için hedefin
 sağlayıcı sözleşmesi ayrıca doğrulanmalı. Bu satırlar R2'de açık kaldı.
+
+### KAPSAM-218 — Linux 367 DATA, READ ve RESTORE
+
+MIR yorumlayıcısı, ELF64, JS ve WASM üreticileri aynı üç sayısal servis
+kimliğini kullanıyor. Serileştirilmiş adlar ve WASM 160–162 çağrı
+numaraları korundu. Sayısal IR testinde dört yeni kontrol var.
+DATA testlerine Linux profili eklendi ve ana koşucuya bağlandı.
+Ayrı çalıştırılan Linux DATA koşusunda 15 olumlu, 10 çalışma zamanı
+hatası ve 20 derleme hatası beklenen sonuçla geçti. Ana koşu 4795/4795,
+bağımsız ELF64 379/379 ve paket REF 55/55 geçti. Linux 366 R2 tablosu
+değişmedi. KAPSAM-217 açık.

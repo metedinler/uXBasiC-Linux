@@ -14,6 +14,7 @@ def main():
     parser.add_argument("compiler", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--elf64", action="store_true")
+    parser.add_argument("--linux", action="store_true", help="AST, MIR, JS, WASM and native ELF64")
     args = parser.parse_args()
     compiler = args.compiler.resolve()
     out = args.out.resolve()
@@ -21,7 +22,9 @@ def main():
     routes = {"AST": ["run", "-e", "ast"], "MIR": ["run", "-e", "mir"],
               "AST-x64": ["asm", "-x", "ast"], "MIR-x64": ["asm", "-x", "mir"],
               "JS": ["jsw"], "WASM": ["wat"]}
-    if args.elf64:
+    if args.linux:
+        del routes["AST-x64"], routes["MIR-x64"]
+    if args.elf64 or args.linux:
         routes["ELF64"] = ["elf64"]
     programs = ["data_read_restore", "rewind", "chunk", "negative_unknown_restore",
                 "negative_runtime_exhausted"]

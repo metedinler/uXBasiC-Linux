@@ -5,7 +5,7 @@ Depo kökünde yeni bir sonuç dizini seçin. Araç ve DLL ayarları
 Linux ELF64 için önce linux/build_runtime.sh çalıştırın.
 
 ```sh
-python3 tests/r2_data_read_restore/run_tests.py linux/run_uxb.sh build/data-check --elf64
+python3 tests/r2_data_read_restore/run_tests.py linux/run_uxb.sh build/data-check --linux
 ```
 
 Windows üzerinde son seçeneği kaldırın ve derleyici olarak bin/uxb.exe

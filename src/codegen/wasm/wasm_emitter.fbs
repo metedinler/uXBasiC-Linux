@@ -1,3 +1,4 @@
+#include once "../../mir/mir_data_service.bi"
 #include once "../../common/virtual_size.bi"
 #ifndef UXB_WASM_EMITTER_FBS
 #define UXB_WASM_EMITTER_FBS
@@ -26,24 +27,24 @@ Declare Function UXBWatDefaultMemory() As String
 Private Function UXBWasmTryEmitDataCall(ByRef ins As MIRIRInstruction, ByRef handled As Integer, ByRef errText As String) As String
     handled = 0
     If ins.operandCount < 1 Then Return ""
-    Dim target As String = UCase(Trim(ins.operands(0)))
-    If target <> "__UXB_DATA_APPEND" AndAlso target <> "__UXB_DATA_READ" AndAlso target <> "__UXB_DATA_RESTORE" Then Return ""
+    Dim target As Integer = UXBMIRDataService(ins.operands(0))
+    If target = 0 Then Return ""
     handled = 1
     Dim outText As String
-    If target = "__UXB_DATA_APPEND" Then
+    If target = UXB_MIR_DATA_APPEND Then
         If ins.operandCount < 3 Then errText = "WASM DATA append operands missing": Return ""
         Dim i As Integer
         For i = 2 To ins.operandCount - 1
-            outText &= "      i32.const 160" & Chr(10)
+            outText &= "      i32.const " & Str(target) & Chr(10)
             If Trim(ins.operands(1)) = "" Then outText &= "      i32.const 0" & Chr(10) Else outText &= UXBWasmTypedValue(ins.operands(1), "I32")
             outText &= UXBWasmTypedValue(ins.operands(i), "I32")
             outText &= "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      call $uxb_host_call4" & Chr(10) & "      drop" & Chr(10)
         Next i
         Return outText
     End If
-    If target = "__UXB_DATA_RESTORE" Then
+    If target = UXB_MIR_DATA_RESTORE Then
         If ins.operandCount < 2 Then errText = "WASM RESTORE label missing": Return ""
-        outText &= "      i32.const 162" & Chr(10)
+        outText &= "      i32.const " & Str(target) & Chr(10)
         If ins.operands(1) = "" Then
             outText &= "      i32.const 0" & Chr(10)
         Else
@@ -55,7 +56,7 @@ Private Function UXBWasmTryEmitDataCall(ByRef ins As MIRIRInstruction, ByRef han
     If ins.operandCount < 2 Then errText = "WASM READ target missing": Return ""
     Dim j As Integer
     For j = 1 To ins.operandCount - 1
-        outText &= "      i32.const 161" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10)
+        outText &= "      i32.const " & Str(target) & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10)
         outText &= "      call $uxb_host_call4" & Chr(10) & UXBWasmEmitVarSet(ins.operands(j))
     Next j
     Return outText

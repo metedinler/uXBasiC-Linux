@@ -9,6 +9,7 @@
 #include once "src/mir/mir_slot_service.bi"
 #include once "src/mir/mir_task_service.bi"
 #include once "src/mir/mir_shell_service.bi"
+#include once "src/mir/mir_data_service.bi"
 #include once "src/parser/ast.fbs"
 #include once "src/mir/mir_memory_width.bi"
 #include once "src/parser/ast_node_kind_id.fbs"
@@ -224,6 +225,10 @@ If UXBMIRClassService("INSTANCEOF") <> 119 OrElse UXBMIRClassService("INSTANCEOF
 If UXBMIRCollectionService("SETMEMBERAT") <> 136 Then End 159
 If UXBMIRSlotService(" slot_on ") <> 183 OrElse UXBMIRSlotServiceByKey(UXB_KEY_CALL_SLOT_OFF) <> 184 Then End 160
 If UXBMIRShellService("SHELL_TIMEOUT") <> 202 Then End 161
+If UXBMIRDataService(" __uxb_data_append ") <> 160 Then End 171
+If UXBMIRDataService("__UXB_DATA_READ") <> 161 Then End 172
+If UXBMIRDataService("__UXB_DATA_RESTORE") <> 162 Then End 173
+If UXBMIRDataService("__UXB_DATA_UNKNOWN") <> 0 Then End 174
 If UXBMIRPrintServiceByKey(UXB_KEY_CALL_CONSOLE_PRINT) <> 0 Then End 162
 If UXBMIRPrintServiceByKey(UXB_KEY_CALL_CONSOLE_PRINT, 1) <> 1 Then End 163
 If UXBMIRFileServiceByKey(UXB_KEY_CALL_FILE_PRINT_END) <> 60 Then End 164

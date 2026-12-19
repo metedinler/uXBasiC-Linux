@@ -1,3 +1,4 @@
+#include once "../src/mir/mir_data_service.bi"
 #ifndef UXB_LINUX_ELF64
 #define UXB_LINUX_ELF64
 #include once "../src/mir/mir_file_service.bi"
@@ -215,10 +216,10 @@ End Function
 #include once "elf64_address.fbs"
 #include once "elf64_rational.fbs"
 
-Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
+Private Function ElfDataCall(ByVal dataId As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
     If ins.operandCount < 2 Then Return 0
-    Dim isRead As Integer = (ins.operands(0) = "__UXB_DATA_READ")
+    Dim isRead As Integer = (dataId = UXB_MIR_DATA_READ)
     Dim labelArg As String = "xor edi, edi" & nl
     If isRead = 0 Then
         If ins.operands(1) <> "" Then
@@ -226,7 +227,7 @@ Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlo
             If ElfLiteral(ins.operands(1), UXB_TID_STRING, idx, ro, labelArg) = 0 Then Return 0
             labelArg &= "lea rdi, [rax+8]" & nl
         End If
-        If ins.operands(0) = "__UXB_DATA_RESTORE" Then
+        If dataId = UXB_MIR_DATA_RESTORE Then
             If ins.operandCount <> 2 Then Return 0
             code &= labelArg & "call __uxb_rt_data_restore" & nl
             Return 1
@@ -603,17 +604,17 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             If ElfAddressOp(opId, *ins, slots(), used, code) = 0 Then Return 0
             If opId <> UXB_OPID_MIR_MEMORY_READ_SEQUENCE AndAlso opId <> UXB_OPID_MIR_VARPTR AndAlso opId <> UXB_OPID_MIR_MEMORY_LOAD Then Continue For
         Case UXB_OPID_MIR_CALL
-            Select Case ins->operands(0)
-            Case "__UXB_DATA_APPEND", "__UXB_DATA_RESTORE", "__UXB_DATA_READ"
-                If ElfDataCall(*ins, slots(), used, i, ro, code) = 0 Then Return 0
+            Dim builtinId As Integer = UXBExactOpcodeId(ins->operands(0))
+            Dim dataId As Integer = UXBMIRDataServiceByKey(builtinId)
+            If dataId <> 0 Then
+                If ElfDataCall(dataId, *ins, slots(), used, i, ro, code) = 0 Then Return 0
                 Continue For
-            End Select
+            End If
             Dim service As Integer = UXBMIRSlotService(ins->operands(0))
             If service <> 0 Then
                 If ElfTaskService(service, *ins, slots(), used, routines(), code) = 0 Then Return 0
                 Continue For
             End If
-            Dim builtinId As Integer = UXBExactOpcodeId(ins->operands(0))
             Dim printId As Integer = UXBMIRPrintServiceByKey(builtinId)
             Dim collId As Integer = UXBMIRCollectionServiceByKey(builtinId)
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For

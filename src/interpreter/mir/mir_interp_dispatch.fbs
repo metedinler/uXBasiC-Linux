@@ -1,3 +1,4 @@
+#include once "../../mir/mir_data_service.bi"
 #ifndef UXB_MIR_INTERP_DISPATCH_FBS
 #define UXB_MIR_INTERP_DISPATCH_FBS
 
@@ -735,8 +736,8 @@ End Function
 Function UXBMIRInterpExecRuntimeResolved(ByRef ins As UXBMIRInstructionRecord, ByRef ctx As UXBInterpContext, ByRef st As UXBMIRInterpState) As UXBInterpValue
     Dim firstOperand As String = ""
     If ins.operandCount > 0 Then firstOperand = ins.operands(0)
-    Dim dataOpA2 As String = UCase(Trim(firstOperand))
-    If dataOpA2 = "__UXB_DATA_APPEND" Then
+    Dim dataOpA2 As Integer = UXBMIRDataService(firstOperand)
+    If dataOpA2 = UXB_MIR_DATA_APPEND Then
         Dim labelA2 As String = ""
         If ins.operandCount > 1 Then labelA2 = UCase(Trim(ins.operands(1)))
         If Len(labelA2) >= 2 And Left(labelA2, 1) = Chr(34) And Right(labelA2, 1) = Chr(34) Then labelA2 = Mid(labelA2, 2, Len(labelA2) - 2)
@@ -753,7 +754,7 @@ Function UXBMIRInterpExecRuntimeResolved(ByRef ins As UXBMIRInstructionRecord, B
             ctx.dataCount += 1
         Next dataArgA2
         Return UXBInterpValueVoid()
-    ElseIf dataOpA2 = "__UXB_DATA_READ" Then
+    ElseIf dataOpA2 = UXB_MIR_DATA_READ Then
         ' Preflight the complete target list so an exhausted READ is atomic and
         ' never leaves a partially assigned MIR frame before returning its
         ' stable diagnostic.
@@ -765,7 +766,7 @@ Function UXBMIRInterpExecRuntimeResolved(ByRef ins As UXBMIRInstructionRecord, B
             ctx.dataCursor += 1
         Next readArgA2
         Return UXBInterpValueVoid()
-    ElseIf dataOpA2 = "__UXB_DATA_RESTORE" Then
+    ElseIf dataOpA2 = UXB_MIR_DATA_RESTORE Then
         Dim restoreA2 As String = ""
         If ins.operandCount > 1 Then restoreA2 = UCase(Trim(ins.operands(1)))
         If Len(restoreA2) >= 2 And Left(restoreA2, 1) = Chr(34) And Right(restoreA2, 1) = Chr(34) Then restoreA2 = Mid(restoreA2, 2, Len(restoreA2) - 2)

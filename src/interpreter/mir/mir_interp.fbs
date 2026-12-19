@@ -1,3 +1,4 @@
+#include once "../../mir/mir_data_service.bi"
 #include once "../../mir/mir_class_service.bi"
 #include once "../../mir/mir_file_service.bi"
 #include once "../../mir/mir_shell_service.bi"
@@ -313,9 +314,7 @@ Private Function UXBMIRInterpInvokeLabelCore( _
                 ' A2 DATA stream calls are canonical MIR carrier operations,
                 ' not user/library/task calls. Route them directly so generic
                 ' CALL probing cannot reinterpret READ target operands.
-                If UCase(Trim(instructions(pc).operands(0))) = "__UXB_DATA_APPEND" Or _
-                   UCase(Trim(instructions(pc).operands(0))) = "__UXB_DATA_READ" Or _
-                   UCase(Trim(instructions(pc).operands(0))) = "__UXB_DATA_RESTORE" Then
+                If UXBMIRDataService(instructions(pc).operands(0)) <> 0 Then
                     handled = 1
                     special = UXBMIRInterpExecRuntimeResolved(instructions(pc), ctx, st)
                 Else
