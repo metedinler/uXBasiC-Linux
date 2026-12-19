@@ -16,6 +16,7 @@ Type UxbElfSlot
     itemId As Integer
     elementId As Integer
     nullLiteral As Integer
+    emptyOnly As Integer
     collectionHandle As Integer
     textAddress As Integer
     staticText As Integer
@@ -26,6 +27,21 @@ Type UxbElfSlot
     globalId As Integer
     indirect As Integer
 End Type
+
+' OBJECT can carry a class handle. Unboxed ANY/OPTION/RESULT only
+' support absence here. Never reinterpret numeric zero as a missing value.
+Const ELF_PRESENCE_OBJECT = 1
+Const ELF_PRESENCE_EMPTY = 2
+Private Function ElfPresenceKind(ByVal tid As Integer, ByRef spelling As String) As Integer
+    If tid = UXB_TID_OBJECT Then Return ELF_PRESENCE_OBJECT
+    If tid = UXB_TID_ANY Then Return ELF_PRESENCE_EMPTY
+    If tid = UXB_TID_NAMED Then
+        Select Case UCase(Trim(spelling))
+        Case "OPTION", "RESULT": Return ELF_PRESENCE_EMPTY
+        End Select
+    End If
+    Return 0
+End Function
 
 Private Function ElfNum(ByVal n As Integer) As String
     Return LTrim(Str(n))
@@ -368,6 +384,20 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 Dim h As Integer = ElfFind(slots(), used, m.instructions(i+1).resultName)
                 If h > 0 AndAlso slots(h).collectionHandle AndAlso m.instructions(i+1).operands(0) = ins->resultName Then destType = UXB_TID_I64: isCollection = 1
             End If
+        End If
+        Dim presence As Integer = ElfPresenceKind(destType, ins->resultTypeSpelling)
+        If presence Then
+            Select Case opId
+            Case UXB_OPID_MIR_LOAD_CONST
+                If argc <> 1 OrElse ins->operands(0) <> "0" Then Return 0
+                destType = UXB_TID_PTR
+            Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL
+                If lhs <= 0 OrElse slots(lhs).carrier <> UXB_TID_PTR Then Return 0
+                If presence = ELF_PRESENCE_EMPTY AndAlso slots(lhs).nullLiteral = 0 AndAlso slots(lhs).emptyOnly = 0 Then Return 0
+                destType = UXB_TID_PTR
+            Case UXB_OPID_MIR_LOCAL_DECL
+                destType = UXB_TID_PTR
+            End Select
         End If
         Dim rhs As Integer = ElfFind(slots(), used, ins->operands(1))
         why = "ELF64 desteklenmeyen komut veya operand " & ins->opcode & " (MIR " & ElfNum(i) & ")"
@@ -859,6 +889,7 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If
+        slots(slot).emptyOnly = (presence = ELF_PRESENCE_EMPTY)
         slots(slot).collectionHandle = isCollection
         slots(slot).textAddress = textAddressResult
         slots(slot).eachId = eachLayout

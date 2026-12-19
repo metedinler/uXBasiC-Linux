@@ -75,6 +75,7 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
             End Select
             If coll Then carrier = UXB_TID_I64
         End If
+        If coll = 0 AndAlso ElfPresenceKind(carrier, model.globalVarTypes(g)) Then carrier = UXB_TID_PTR
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
             carrier = ElfArrayElement(model, model.globalVarTypes(g))
             If ElfElementWidth(carrier) = 0 Then

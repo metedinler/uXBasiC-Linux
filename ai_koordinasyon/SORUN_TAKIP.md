@@ -13800,3 +13800,20 @@ ikinci değişken üzerinden erişim dahil 15 karşılaştırma geçti.
 Sayısal IR, bellek, FFI ve iki semantik kontrol geçti. Tarama dispatch 0,
 arşiv 609 ve diğer 25 eşleşme bildirdi.
 Bağımsız ELF64 koşusu 379/379 geçti. R2 ve paket ikilileri aynı.
+
+### KAPSAM-190 • Linux 347 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_347.tsv) içinde ELF64 için 336 SAMPLE_PASS,
+15 REMOVED_PASS, 54 FAIL, 15 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4733/4760 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 952/952,
+ELF64 925/952. Linux 345 ile ortak kontrollerde kayıp veya gerileme yok.
+any_none, object ve optional düzeldi. Bağımsız ELF64 koşusu 379/379 geçti.
+
+### KAPSAM-206 • NONE ve nesne başvuruları • Kısmi
+
+OBJECT için sınıf nesnesi ve boş başvuru, ANY, OPTION ve RESULT için
+NONE ataması ve boş değer aktarımı sınandı. Bu üç tür için dolu değer
+taşıma veya genel kutulama desteği doğrulanmadı. Koleksiyon tutamaçları
+ayrı işleniyor. Paket koşusu 15/15 geçti. Sayısal IR, bellek, FFI ve
+iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25
+eşleşme bildirdi.
