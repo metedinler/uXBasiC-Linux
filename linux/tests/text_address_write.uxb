@@ -1,0 +1,4 @@
+DIM s AS STRING = "abc"
+DIM p AS PTR = SADD(s)
+POKEB p, 42
+PRINT s

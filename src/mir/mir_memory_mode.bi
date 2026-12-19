@@ -13,4 +13,13 @@ Private Function UXBMIRMemoryMode(ByRef spelling As String) As Integer
     End Select
     Return UXB_MEM_INVALID
 End Function
+
+Private Function UXBMIRMemoryWidth(ByRef spelling As String) As Integer
+    Dim value As String = Trim(spelling)
+    If Len(value) <> 1 Then Return 0
+    Select Case Asc(value) - 48
+    Case 1, 2, 4, 8: Return Asc(value) - 48
+    End Select
+    Return 0
+End Function
 #endif

@@ -16,6 +16,7 @@ Type UxbElfSlot
     elementId As Integer
     nullLiteral As Integer
     collectionHandle As Integer
+    textAddress As Integer
     staticText As Integer
     literalText As String
     key As String
@@ -288,6 +289,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         Dim argc As Integer = ins->operandCount
         Dim eachLayout As Integer = 0, itemLayout As Integer = 0
         Dim destType As Integer = ElfTextCarrier(ins->resultTypeId)
+        Dim textAddressResult As Integer = 0
         If opId = UXB_OPID_MIR_LOAD_CONST OrElse opId = UXB_OPID_MIR_LOAD_LOCAL OrElse opId = UXB_OPID_MIR_STORE_LOCAL Then
             Dim consumed As Integer = ElfBindArrayRef(m, i, endIdx, slots(), used, frameWords, code)
             If consumed Then i += consumed-1: Continue For
@@ -460,7 +462,14 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
             Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
             Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
-            If fileId Then
+            If builtinId = UXB_OPID_SADD OrElse builtinId = UXB_OPID_STRPTR OrElse builtinId = UXB_OPID_WSTRPTR Then
+                textAddressResult = 1
+                If argc <> 2 OrElse rhs <= 0 OrElse slots(rhs).carrier <> UXB_TID_STRING Then Return 0
+                destType = UXB_TID_PTR
+                code &= ElfResolve(slots(), rhs, "r11") & ElfLoadBits(slots(), rhs, "r11", "rdi")
+                code &= "mov esi, " & IIf(builtinId = UXB_OPID_WSTRPTR, "1", "0") & nl
+                code &= "call uxb_addr_text" & nl
+            ElseIf fileId Then
                 If ElfFileCall(fileId, *ins, slots(), used, code) = 0 Then Return 0
                 If fileId = UXB_MIR_FILE_GET Then destType = UXB_TID_I32
                 If ins->resultName = "" Then Continue For
@@ -657,6 +666,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                     If reverseAdd Then code &= "xchg rax, rcx" & nl
                     code &= "mov rdi, rax" & nl & "mov rsi, rcx" & nl
                     Dim deltaType As Integer = slots(IIf(reverseAdd, lhs, rhs)).carrier
+                    If slots(IIf(reverseAdd, rhs, lhs)).textAddress AndAlso deltaType <> UXB_TID_PTR Then
+                        ' STRPTR arithmetic may carry the source string type in legacy MIR.
+                        If destType = UXB_TID_STRING Then destType = UXB_TID_PTR
+                        textAddressResult = 1
+                    End If
                     If deltaType = UXB_TID_PTR Then
                         If opId <> UXB_OPID_MIR_SUB OrElse destType <> UXB_TID_I64 Then Return 0
                         code &= "call uxb_addr_diff" & nl
@@ -739,6 +753,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Return 0
         End If
         slots(slot).collectionHandle = isCollection
+        slots(slot).textAddress = textAddressResult
         slots(slot).eachId = eachLayout
         slots(slot).itemId = itemLayout
         If destType = UXB_TID_PTR Then slots(slot).nullLiteral = (opId = UXB_OPID_MIR_LOAD_CONST AndAlso ins->operands(0) = "0")

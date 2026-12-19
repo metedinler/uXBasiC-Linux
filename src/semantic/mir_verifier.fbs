@@ -2,6 +2,7 @@
 #define UXB_MIR_VERIFIER_FBS
 
 #include once "../mir/mir_registry.fbs"
+#include once "../mir/verify/mir_verify_memory.fbs"
 #include once "../common/number_literal.fbs"
 
 Type UXBMIRVerifyStats
@@ -103,6 +104,9 @@ Function UXBMIRVerifyModule(ByRef m As MIRModule, ByRef r As UXBMIRVerifyResult,
         UXBMIRVerifyAddError r, "MIR module has no function"
         Return 1
     End If
+
+    Dim memoryError As String
+    If UXBMIRStep4VerifyMemory(m, memoryError) = 0 Then UXBMIRVerifyAddError r, memoryError
 
     Dim fi As Integer
     For fi = 0 To m.functionCount - 1

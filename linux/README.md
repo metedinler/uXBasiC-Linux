@@ -583,3 +583,25 @@ gcc -std=c11 -O2 -ffunction-sections -Wl,--gc-sections \
   linux/tests/check_virtual_runtime.c linux/elf64_text_runtime.c -o /tmp/check_vm
 /tmp/check_vm
 ```
+
+### SADD, STRPTR ve WSTRPTR
+
+`linux/test_text_address.sh` metin adreslerini beş yürütme yolunda sınar.
+ELF64, SADD ve STRPTR için sonuna sıfır baytı eklenen UTF-8 verisini,
+WSTRPTR için iki sıfır baytıyla biten UTF-16LE verisini saklar. Aynı
+içerik ve kodlama aynı adresi verir. Değişken yeniden atandığında önceki
+adres okunabilir. PEEK işlemleri sonlandırıcı dahil kayıt sınırını denetler.
+Metin adreslerine POKE yazımı reddedilir.
+
+Bu uygulamada farklı metinlerin kopyaları süreç boyunca tutulur.
+Çok sayıda farklı metin için bellek kullanımı ve arama maliyeti büyür.
+Yabancı kütüphanelere adres aktarma ve metni dışarıdan değiştirme bu
+testlerin kapsamında değildir. Sayısal VARPTR kayıtları önceki bölümde
+anlatılan ayrı adresleme modelini kullanır.
+
+Gömülü NUL ve yeniden atama için ek Linux testi aşağıdaki gibi çalıştırılır.
+
+```sh
+gcc -std=c11 -O2 -pthread linux/tests/check_text_address.c -o /tmp/check_text_address
+/tmp/check_text_address
+```

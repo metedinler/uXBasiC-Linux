@@ -13557,3 +13557,34 @@ eşzamanlı yeniden başlatma ve negatif çalışma zamanı tanılarının büt�
 motorlarda eşitliği açık. ELF64 en çok 4 GiB sanal alan destekliyor.
 
 Bağımsız ELF64 koşusu 379 PASS. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+### KAPSAM-190 • Linux 330 • Kısmi ilerleme
+
+[490 R2 öğesi](../docs/analiz/R2_LINUX_330.tsv) için 4480 kontrolden
+4412'si geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 896/896.
+ELF64 828/896. 603 derleme reddi ve 293 yürütmenin 225'i geçti.
+328'e göre 11 düzelme var. Kayıp veya gerileme yok. ELF64 tablosunda
+282 SAMPLE_PASS, 15 REMOVED_PASS, 100 FAIL, 23 INCOMPLETE ve 70 UNMAPPED
+bulunuyor. Birden çok örnek aynı öğeyi, aynı örnek birden çok öğeyi sınayabiliyor.
+
+### KAPSAM-196 • Modül doğrulayıcısı
+
+UXBMIRVerifyModule artık bellek kipleri ve genişliklerini denetliyor.
+Okuma, yazma, kopyalama ve doldurma için ortak ayrıştırıcı yalnızca
+1, 2, 4 ve 8 değerlerini kabul ediyor. Modül düzeyinde 4bad reddedildi,
+aynı komut 4 ile geçti. Sanal bellek paketinin 90 karşılaştırması ve üç
+ELF64 ret testi geçti. Sanal ekran ve eşzamanlı başlatma kapsamı açık.
+
+### KAPSAM-197 • Metin adresleri • Kısmi
+
+SADD, STRPTR ve WSTRPTR örnekleri beş yürütme yolunda 55/55 geçti.
+ELF64 sonlandırıcıdan sonraki okumayı ve salt okunur metne yazmayı
+reddetti. C testi gömülü NUL, UTF-16LE ve yeniden atama ömrünü sınadı.
+STRPTR ile toplamada eski MIR sonuç türü STRING olabiliyor. ELF64
+üreticisi doğrudan metin adresinden türeyen sonucu PTR olarak işliyor.
+Ortak MIR tür bilgisinin kaynağında düzeltilmesi açık. Her farklı içerik
+ve kodlama süreç ömrü boyunca saklanıyor. Büyük sayıda farklı metin
+için bellek ve arama maliyeti, dış kütüphane etkileşimi ve diğer
+motorlarla hata tanısı eşitliği henüz kapsamlı doğrulanmadı.
+
+Bağımsız ELF64 379 PASS. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.

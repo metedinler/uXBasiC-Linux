@@ -46,11 +46,8 @@ Private Function ElfAddressOp(ByVal op As Integer, ByRef ins As MIRIRInstruction
         If vm = 0 OrElse ins.operandCount <> count+1 Then Return 0
     Else
         If ins.operandCount <> count+2 Then Return 0
-        bytes = ValInt(ins.operands(count+1))
-        Select Case bytes
-        Case 1, 2, 4, 8
-        Case Else: Return 0
-        End Select
+        bytes = UXBMIRMemoryWidth(ins.operands(count+1))
+        If bytes = 0 Then Return 0
     End If
     Dim regs(1 To 4) As String = {"rdi","rsi","rdx","rcx"}
     For j As Integer = 1 To count

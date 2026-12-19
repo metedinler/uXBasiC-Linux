@@ -1,0 +1,3 @@
+DIM s AS STRING = "abc"
+DIM p AS PTR = SADD(s)
+PRINT PEEKB(p + 4)

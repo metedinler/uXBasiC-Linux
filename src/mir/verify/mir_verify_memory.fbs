@@ -24,31 +24,19 @@ Function UXBMIRStep4VerifyMemory(ByRef m As MIRModule, ByRef errText As String) 
                     If UXBMIRMemoryMode(inst->operands(0)) = UXB_MEM_INVALID Then
                         errText = "step4 verify memory: invalid memory mode": Return 0
                     End If
-                    Dim loadWidth As Integer
-                    loadWidth = Val(Trim(inst->operands(2)))
-                    If loadWidth <> 1 And loadWidth <> 2 And loadWidth <> 4 And loadWidth <> 8 Then errText = "step4 verify memory: invalid load width": Return 0
+                    If UXBMIRMemoryWidth(inst->operands(2)) = 0 Then errText = "step4 verify memory: invalid load width": Return 0
                 Case UXB_OPID_MIR_MEMORY_STORE, UXB_OPID_MIR_MEM_STORE, UXB_OPID_MIR_POKE
                     If inst->operandCount <> 4 Then errText = "step4 verify memory: MEMORY_STORE requires mode,address,value,width": Return 0
                     If UXBMIRMemoryMode(inst->operands(0)) = UXB_MEM_INVALID Then errText = "step4 verify memory: invalid memory mode": Return 0
+                    If UXBMIRMemoryWidth(inst->operands(3)) = 0 Then errText = "step4 verify memory: invalid store width": Return 0
                 Case UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEM_COPY
                     If inst->operandCount <> 5 Then errText = "step4 verify memory: MEMORY_COPY requires mode,src,dst,count,width": Return 0
                     If UXBMIRMemoryMode(inst->operands(0)) = UXB_MEM_INVALID Then errText = "step4 verify memory: invalid memory mode": Return 0
-                    Dim copyWidth As Integer
-                    copyWidth = Val(Trim(inst->operands(4)))
-                    ' S-060: was missing 8 here even though MEMORY_LOAD/STORE
-                    ' both accept it and the real x64 emitter
-                    ' (MIRX64EmitCanonicalMemoryCopy) already handles it --
-                    ' this verifier is currently dead code (S-034), but keep
-                    ' it consistent with what actually runs so wiring it in
-                    ' later doesn't reintroduce a false rejection.
-                    If copyWidth <> 1 And copyWidth <> 2 And copyWidth <> 4 And copyWidth <> 8 Then errText = "step4 verify memory: invalid copy width": Return 0
+                    If UXBMIRMemoryWidth(inst->operands(4)) = 0 Then errText = "step4 verify memory: invalid copy width": Return 0
                 Case UXB_OPID_MIR_MEMORY_FILL, UXB_OPID_MIR_MEM_FILL
                     If inst->operandCount <> 5 Then errText = "step4 verify memory: MEMORY_FILL requires mode,dst,value,count,width": Return 0
                     If UXBMIRMemoryMode(inst->operands(0)) = UXB_MEM_INVALID Then errText = "step4 verify memory: invalid memory mode": Return 0
-                    Dim fillWidth As Integer
-                    fillWidth = Val(Trim(inst->operands(4)))
-                    ' S-060: same fix as copyWidth above.
-                    If fillWidth <> 1 And fillWidth <> 2 And fillWidth <> 4 And fillWidth <> 8 Then errText = "step4 verify memory: invalid fill width": Return 0
+                    If UXBMIRMemoryWidth(inst->operands(4)) = 0 Then errText = "step4 verify memory: invalid fill width": Return 0
                 Case UXB_OPID_MIR_MEMORY_READ_SEQUENCE
                     If inst->operandCount <> 3 Then errText = "step4 verify memory: MEMORY_READ_SEQUENCE requires mode,address,length": Return 0
                     If UXBMIRMemoryMode(inst->operands(0)) = UXB_MEM_INVALID Then errText = "step4 verify memory: invalid memory mode": Return 0

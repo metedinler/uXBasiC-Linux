@@ -26,6 +26,8 @@ static _Noreturn void fail(const char *msg) {
     exit(1);
 }
 
+#include "elf64_text_address.h"
+
 void uxb_addr_release(void *owner) {
     Binding **link = &bindings;
     while (*link) {
@@ -78,6 +80,12 @@ static uint64_t length(Binding *b) {
 }
 
 uint64_t uxb_addr_move(uint64_t p, int64_t delta, int subtract) {
+    TextAddress *t = text_at(p);
+    if (t) {
+        __int128 offset = (p - (uintptr_t)t->data) + (subtract ? -(__int128)delta : (__int128)delta);
+        if (offset < 0 || offset > t->size) fail("text address out of bounds");
+        return (uintptr_t)t->data + (uint64_t)offset;
+    }
     // PTR TO T based on NONE supports scaled differences, never dereference.
     // Reserve sign-extended 32-bit displacements outside the binding table.
     if ((int64_t)p == (int32_t)p) {
@@ -92,6 +100,11 @@ uint64_t uxb_addr_move(uint64_t p, int64_t delta, int subtract) {
 }
 
 int64_t uxb_addr_diff(uint64_t p, uint64_t q) {
+    TextAddress *t = text_at(p);
+    if (t) {
+        if (t != text_at(q)) fail("unrelated text addresses");
+        return (int64_t)p - (int64_t)q;
+    }
     if ((int64_t)p == (int32_t)p && (int64_t)q == (int32_t)q)
         return (int64_t)(int32_t)p - (int32_t)q;
     if (lookup(p) != lookup(q)) fail("unrelated numeric addresses");
@@ -100,6 +113,7 @@ int64_t uxb_addr_diff(uint64_t p, uint64_t q) {
 
 // Validate both complete spans before modifying the first destination cell.
 static unsigned char *span(uint64_t p, uint64_t n, unsigned width, Binding **out) {
+    if (text_at(p)) fail("read-only text address");
     Binding *b = *out = lookup(p);
     uint64_t offset = (uint32_t)p, size = length(b);
     if (width != b->width || offset % width) fail("numeric address width mismatch");
@@ -109,9 +123,17 @@ static unsigned char *span(uint64_t p, uint64_t n, unsigned width, Binding **out
 }
 
 uint64_t uxb_addr_read(uint64_t p, unsigned width) {
+    uint64_t bits = 0;
+    TextAddress *t = text_at(p);
+    if (t) {
+        size_t offset = p - (uintptr_t)t->data;
+        if ((width != 1 && width != 2 && width != 4 && width != 8) ||
+            width > t->size - offset) fail("text address out of bounds");
+        memcpy(&bits, t->data + offset, width);
+        return bits;
+    }
     Binding *b;
     unsigned char *cell = span(p, 1, width, &b);
-    uint64_t bits = 0;
     if ((b->flags & (ARRAY | FLOAT32)) == (ARRAY | FLOAT32)) {
         double value;
         memcpy(&value, cell, 8);
