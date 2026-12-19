@@ -515,3 +515,16 @@ Kapsama tür belirtilen ve belirtilmeyen örnekler, sabit koleksiyon ifadeleri,
 mantıksal dönüşler, geçersiz liste indisi ve eksik anahtar girer. Karma değerli
 koleksiyonda doğrudan PRINT için çalışma anındaki tür kullanılır. Bu denetim
 karma tür sonuçlarını başka ifadelere aktaran tüm dönüşümleri kapsamaz.
+
+### RATIONAL ve LIBTYPE
+
+`linux/build_runtime.sh` ve `linux/build_linux.sh` ile çalışma zamanını ve
+derleyiciyi birlikte güncelleyin. `linux/test_rational.sh` aynı 14 programı
+beş hedefte sınar. Son adımda G++ ile yerel taşma testi derlenir. Kesirlerin
+sayısal hizmet kimlikleri `src/mir/mir_rational_catalog.bi` içinde tanımlıdır.
+Bu dosya hem FreeBASIC hem de C++ derlemesi için gereklidir.
+
+ELF64 kesirleri çalışma zamanı kayıtlarıyla taşır. Tam sayıdan kesre
+atama yeni bir pay/payda çifti oluşturur. Yerel sağlayıcı hesap sırasında
+işaretli 128 bit ara değerler kullanır. Bu sınırı aşan çarpım veya toplam,
+sadeleşmiş sonuç daha küçük olsa bile taşma tanısı verebilir.

@@ -1,5 +1,7 @@
 #ifndef UXB_LINUX_ELF64
 #define UXB_LINUX_ELF64
+#include once "../src/mir/mir_rational_service.bi"
+Const ELF_RATIONAL As Integer = -1001
 #include once "../src/mir/mir_print_service.bi"
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
@@ -40,6 +42,7 @@ End Function
 
 Private Function ElfScalar(ByVal carrier As Integer) As Integer
     Select Case carrier
+    Case ELF_RATIONAL: Return 1
     Case UXB_TID_F32, UXB_TID_F64, UXB_TID_U64, UXB_TID_PTR, UXB_TID_I8, UXB_TID_U8, UXB_TID_I16, UXB_TID_U16, UXB_TID_I32, UXB_TID_U32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
         Return 1
     End Select
@@ -167,6 +170,7 @@ End Sub
 #include once "elf64_ffi.fbs"
 #include once "elf64_text.fbs"
 #include once "elf64_collections.fbs"
+#include once "elf64_rational.fbs"
 
 Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
@@ -444,7 +448,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim printId As Integer = UXBMIRPrintService(ins->operands(0))
             Dim collId As Integer = UXBMIRCollectionService(ins->operands(0))
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
-            If collId Then
+            Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
+            If ratId Then
+                If ElfRationalCall(ratId, *ins, slots(), used, destType, code) = 0 Then Return 0
+            ElseIf collId Then
                 Select Case collId
                 Case UXB_COLL_LIST_NEW, UXB_COLL_DICT_NEW, UXB_COLL_SET_NEW: isCollection = 1
                 End Select
@@ -466,6 +473,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
+                If slots(rhs).carrier = ELF_RATIONAL Then
+                    code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & "call __uxb_rt_print_rational" & nl
+                    Continue For
+                End If
                 If ElfIsFloat(slots(rhs).carrier) Then
                     code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
                     code &= "mov edi, " & IIf(slots(rhs).carrier = UXB_TID_F32, "7", "16") & nl
@@ -527,7 +538,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             If argc <> 1 OrElse lhs = 0 OrElse ElfIsFloat(destType) = 0 OrElse ElfIsFloat(slots(lhs).carrier) = 0 Then Return 0
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & "btc rax, 63" & nl
         Case UXB_OPID_MIR_LOAD_CONST
-            If argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then Return 0
+            If destType = ELF_RATIONAL Then
+                If argc <> 1 OrElse ElfLiteral(ins->operands(0), UXB_TID_I64, i, ro, code) = 0 Then Return 0
+                code &= ElfIntegerToRational()
+            ElseIf argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then
+                Return 0
+            End If
         Case UXB_OPID_MIR_CAST, UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_NEG, UXB_OPID_MIR_NOT, UXB_OPID_MIR_BNOT
             If opId = UXB_OPID_MIR_STORE_LOCAL AndAlso destType = UXB_TID_VOID AndAlso ins->resultName = "__result__" Then Continue For
             If argc <> 1 OrElse lhs = 0 Then Return 0
@@ -580,6 +596,15 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Else
                 If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
                 code &= ElfLoadBits(slots(), lhs, "r10", "rax")
+            End If
+            If destType = ELF_RATIONAL Then
+                If opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT Then Return 0
+                If slots(lhs).carrier <> ELF_RATIONAL Then
+                    If ElfArrayWidth(slots(lhs).carrier) = 0 Then Return 0
+                    code &= ElfIntegerToRational()
+                End If
+            ElseIf slots(lhs).carrier = ELF_RATIONAL Then
+                Return 0
             End If
             If ElfIsFloat(destType) AndAlso ElfIsFloat(slots(lhs).carrier) = 0 Then
                 If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0

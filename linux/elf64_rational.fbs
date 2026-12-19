@@ -1,0 +1,31 @@
+Private Function ElfIntegerToRational() As String
+    Dim nl As String = Chr(10)
+    Return "mov rsi, rax" & nl & "mov edi, " & ElfNum(UXB_RAT_FROM_I64) & nl & "xor edx, edx" & nl & "call __uxb_rt_rational" & nl
+End Function
+
+Private Function ElfRationalCall(ByVal service As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal dest As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10)
+    Dim args As Integer = IIf(service = UXB_RAT_FROM_I64, 1, 2)
+    If ins.operandCount <> args + 1 Then Return 0
+    Select Case service
+    Case UXB_RAT_FROM_I64 To UXB_RAT_DIV
+        If dest <> ELF_RATIONAL Then Return 0
+    Case UXB_RAT_EQ To UXB_RAT_LT, UXB_RAT_LE, UXB_RAT_GE
+        If dest <> UXB_TID_BOOL Then Return 0
+    Case Else: Return 0
+    End Select
+    code &= "xor edx, edx" & nl
+    For j As Integer = 1 To args
+        Dim arg As Integer = ElfFind(slots(), used, ins.operands(j))
+        If arg <= 0 Then Return 0
+        If service = UXB_RAT_FROM_I64 OrElse service = UXB_RAT_FROM_PAIR Then
+            If ElfArrayWidth(slots(arg).carrier) = 0 OrElse ElfIsFloat(slots(arg).carrier) Then Return 0
+        ElseIf slots(arg).carrier <> ELF_RATIONAL Then
+            Return 0
+        End If
+        Dim reg As String = IIf(j = 1, "rsi", "rdx")
+        code &= ElfResolve(slots(), arg, "r10") & ElfLoadBits(slots(), arg, "r10", reg)
+    Next
+    code &= "mov edi, " & ElfNum(service) & nl & "call __uxb_rt_rational" & nl
+    Return 1
+End Function

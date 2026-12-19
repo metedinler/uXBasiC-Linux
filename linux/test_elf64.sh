@@ -25,7 +25,7 @@ check() {
     done
     echo "PASS $1"
 }
-for case_name in arg_div arg_fraction list dict set typed_list typed_dict typed_set literal_set literal_dict brackets literal_nested collection_bool collection_payload collection_dynamic string_keys rotations rotation_widths cplen grapheme lengths; do
+for case_name in arg_div arg_fraction rational rational_sign list dict set typed_list typed_dict typed_set literal_set literal_dict brackets literal_nested collection_bool collection_payload collection_dynamic string_keys rotations rotation_widths cplen grapheme lengths; do
     suite="$root/../tests/r2_numeric_surface"
     check "$case_name" "$(cat "$suite/expected/$case_name.txt")" "$suite/$case_name.uxb"
 done

@@ -13454,3 +13454,28 @@ Sayısal IR testi 218 AST ve 762 MIR kaydını geçti. Tarama dispatch 0,
 diğer 25, arşiv 609. Daybreak 176–184 Linux testleri yeniden geçti.
 Bağımsız ELF64 regresyonu 369/369 geçti. Paket ayrı dizinde açıldı.
 Koleksiyon 80/80, döndürme ve Unicode 30/30, REF 55/55 geçti.
+
+### KAPSAM-190 • Linux 320 • Kısmi ilerleme
+
+[490 maddelik ölçüm](../docs/analiz/R2_LINUX_320.tsv) 4470 denetimden
+4336'sının geçtiğini gösteriyor. ELF64'te 134 başarısızlık kaldı. 319'daki
+4465 denetimde kayıp veya gerileme yok. 13 ELF64 örneği düzeldi. Yeni
+lib_collision örneği beş hedefte geçti. AST, MIR, JS ve WASM ayrı ayrı
+894/894, ELF64 760/894. Her hedefte 603 ret ve 291 yürütme vakası var.
+ELF64 sütununda 240 SAMPLE_PASS, 15 REMOVED_PASS, 142 FAIL, 23 INCOMPLETE
+ve 70 UNMAPPED bulunuyor. LIBTYPE ve RATIONAL satırları örnekleri geçti.
+
+### KAPSAM-193 • RATIONAL • Kısmi
+
+ELF64 ve WASM ortak MIR hizmet numaralarını kullanıyor. Linux çalışma zamanı
+__uxb_rt_rational üzerinden sayısal çağrı kabul ediyor. Tamsayı atamasında
+önce kesir oluşturuluyor. lib_collision mevcut bir kayıt numarasıyla aynı
+olan 4 değerinin tamsayı olarak korunmasını denetliyor. Dört işlem, sıralama,
+işaret, geniş tamsayı ve iki ayrı sıfıra bölme tanısı dahil 70/70 kontrol geçti.
+Yerel çalışma zamanı simge denetimi 175/175.
+
+Açık sınır: yerel sağlayıcının 128 bit ara çarpımı ve toplamı taşabilir.
+Kontrollü hata testi geçti. Çok büyük işlemlerde tüm motorlarda aynı sınır
+ve tanı henüz doğrulanmadı. Kayıt ömrü ve çok uzun döngüler ayrıca sınanmalı.
+
+Bağımsız ELF64 koşusu 371 PASS. Paketten kesir 70/70, koleksiyon 80/80, döndürme ve Unicode 30/30, REF 55 PASS. Paket derleyicisi test edilen ikiliyle bayt düzeyinde aynı.

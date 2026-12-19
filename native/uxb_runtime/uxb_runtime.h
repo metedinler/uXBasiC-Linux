@@ -273,6 +273,7 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_runtime_error_exit(const char* message)
 UXB_RT_API const char* UXB_RT_CDECL __uxb_rt_str_f64(double value);
 
 // Numeric conversion and rational output use the same public ABI as x64 code.
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_rational(int64_t service, int64_t a, int64_t b);
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_print_rational(int64_t handle);
 UXB_RT_API int32_t UXB_RT_CDECL __uxb_rt_parse_num(const char* text, int32_t kind, int32_t flags, uint64_t* bits);
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_parse_status(const char* text, int64_t kind, int64_t flags);

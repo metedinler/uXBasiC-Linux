@@ -252,7 +252,10 @@ SYNTAX["LISTGET"] += ("list_missing", "collection_payload", "collection_dynamic"
 SYNTAX["DICTGET"] += ("dict_missing", "collection_payload", "string_keys", "collection_dynamic")
 SYNTAX["DICT"] += ("literal_dict", "string_keys")
 SYNTAX["SET"] += ("literal_set", "string_keys")
-SYNTAX["RATIONAL"] = ("rational", "rational_sign", "rational_type", "rational_empty")
+SYNTAX["RATIONAL"] = ("rational", "rational_sign", "rational_type", "rational_empty",
+                      "lib_fraction", "lib_sub", "lib_mul", "lib_div", "lib_compare",
+                      "lib_implicit", "lib_nested", "lib_order", "lib_wide",
+                      "lib_collision", "lib_zero", "lib_divzero")
 REJECTIONS["list_unclosed"] = ("PRINT [1, 2", "missing ] in LIST literal")
 REJECTIONS["list_extra_close"] = ("PRINT [1, 2]]", "statement parse failed near OP(']')")
 REJECTIONS["rational_type"] = ('DIM r AS RATIONAL = "bad"', "assignment cannot convert TYPE_STRING to RATIONAL")

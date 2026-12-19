@@ -601,9 +601,10 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
             If ins.result <> "" Then Return s & UXBWasmConvert(slotType, UXBWasmValueType(ins.result)) & UXBWasmEmitVarSet(ins.result)
             Return s & "      drop" & nl
         End If
-        If callName = "RATIONAL.FROM_I64" OrElse callName = "RATIONAL.FROM_PAIR" Then
+        Dim ratService As Integer = UXBMIRRationalService(callName)
+        If ratService = UXB_RAT_FROM_I64 OrElse ratService = UXB_RAT_FROM_PAIR Then
             ' Two i32 lanes per signed integer, including sign extension for narrow operands.
-            Dim ratArity As Integer = IIf(callName = "RATIONAL.FROM_PAIR", 2, 1)
+            Dim ratArity As Integer = IIf(ratService = UXB_RAT_FROM_PAIR, 2, 1)
             If ins.operandCount <> ratArity + 1 Then errText = "WASM RATIONAL constructor arity": Return ""
             s = "      i32.const " & Str(UXBWasmHostCallId(callName)) & Chr(10)
             For ratIndex As Integer = 1 To ratArity
@@ -717,7 +718,7 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
                     "      call $uxb_host_call4" & Chr(10) & "      call $uxb_print_string" & Chr(10)
             End If
             If vType = "RATIONAL" Then
-                Return "      i32.const " & Str(UXB_WASM_RAT_PRINT) & Chr(10) & UXBWasmTypedValue(ins.operands(1), "I32") & _
+                Return "      i32.const " & Str(UXB_RAT_PRINT) & Chr(10) & UXBWasmTypedValue(ins.operands(1), "I32") & _
                     "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & _
                     "      call $uxb_host_call4" & Chr(10) & "      drop" & Chr(10)
             End If

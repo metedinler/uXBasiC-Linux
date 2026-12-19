@@ -1,0 +1,12 @@
+LIBTYPE "rational.library_type.json"
+DIM x AS RATIONAL
+DIM y AS RATIONAL
+DIM z AS RATIONAL
+x = RATIONAL(1, 3)
+y = 4
+z = x + y
+PRINT z
+IF x <= y THEN PRINT 1
+IF y >= z THEN PRINT 2
+IF z >= y THEN PRINT 3
+IF y <= y THEN PRINT 4

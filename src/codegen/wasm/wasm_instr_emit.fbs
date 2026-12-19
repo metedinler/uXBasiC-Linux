@@ -344,19 +344,9 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "__UXB_DATA_APPEND": Return 160
     Case "__UXB_DATA_READ": Return 161
     Case "__UXB_DATA_RESTORE": Return 162
-    Case "RATIONAL.FROM_I64": Return UXB_WASM_RAT_FROM_I64
-    Case "RATIONAL.FROM_PAIR": Return UXB_WASM_RAT_FROM_PAIR
-    Case "RATIONAL.ADD": Return UXB_WASM_RAT_ADD
-    Case "RATIONAL.SUB": Return UXB_WASM_RAT_SUB
-    Case "RATIONAL.MUL": Return UXB_WASM_RAT_MUL
-    Case "RATIONAL.DIV": Return UXB_WASM_RAT_DIV
-    Case "RATIONAL.EQ": Return UXB_WASM_RAT_EQ
-    Case "RATIONAL.GT": Return UXB_WASM_RAT_GT
-    Case "RATIONAL.NE": Return UXB_WASM_RAT_NE
-    Case "RATIONAL.LT": Return UXB_WASM_RAT_LT
-    Case "RATIONAL.LE": Return UXB_WASM_RAT_LE
-    Case "RATIONAL.GE": Return UXB_WASM_RAT_GE
     End Select
+    Dim rationalService As Integer = UXBMIRRationalService(n)
+    If rationalService <> 0 Then Return rationalService
     Return -1
 End Function
 

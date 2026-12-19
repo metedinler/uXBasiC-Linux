@@ -139,6 +139,26 @@ try:
 finally:
     call("uxb_bigfp", "uxb_bigf_free", None, [P], big)
 
+def check_rational():
+    def rat(service, a, b=0):
+        return call("uxb_runtime", "__uxb_rt_rational", c.c_int64, [c.c_int64] * 3, service, a, b)
+
+    # Public service numbers are also the WASM host contract.
+    half, third = rat(171, 2, 4), rat(171, -1, -3)
+    check(rat(176, rat(172, half, third), rat(171, 5, 6)), -1, "RATIONAL.ADD")
+    check(rat(176, rat(173, half, third), rat(171, 1, 6)), -1, "RATIONAL.SUB")
+    check(rat(176, rat(174, half, third), rat(171, 1, 6)), -1, "RATIONAL.MUL")
+    check(rat(176, rat(175, half, third), rat(171, 3, 2)), -1, "RATIONAL.DIV")
+    check(rat(177, rat(170, 1), half), -1, "RATIONAL.GT")
+    check(rat(178, half, third), -1, "RATIONAL.NE")
+    check(rat(179, half, third), 0, "RATIONAL.LT")
+    check(rat(185, half, half), -1, "RATIONAL.LE")
+    check(rat(186, third, half), 0, "RATIONAL.GE")
+
+
+check_rational()
+
+
 def check_unicode_and_negation():
     lib = "uxb_runtime"
     span = call(lib, "__uxb_rt_str_span", P, [S, H], b"a\0b", 3)

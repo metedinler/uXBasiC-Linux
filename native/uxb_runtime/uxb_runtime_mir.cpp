@@ -521,26 +521,10 @@ int64_t native_rational_call(const std::string& name, int64_t a, int64_t b) {
         rationals.erase(a);
         return 0;
     }
-    if (name == "RATIONAL.FROM_I64") return rational_new(static_cast<__int128>(a), 1);
-    if (name == "RATIONAL.FROM_PAIR") {
-        int64_t h = rational_new(static_cast<__int128>(a), static_cast<__int128>(b));
-        return h ? h : __uxb_rt_runtime_error_exit("RATIONAL.FROM_PAIR divide by zero");
-    }
-    UxbRational x{}, y{};
-    rational_operand(a, x); rational_operand(b, y);
-    if (name == "RATIONAL.ADD") return rational_new(x.num * y.den + y.num * x.den, x.den * y.den);
-    if (name == "RATIONAL.SUB") return rational_new(x.num * y.den - y.num * x.den, x.den * y.den);
-    if (name == "RATIONAL.MUL") return rational_new(x.num * y.num, x.den * y.den);
-    if (name == "RATIONAL.DIV") {
-        if (y.num == 0) return __uxb_rt_runtime_error_exit("RATIONAL.DIV divide by zero");
-        return rational_new(x.num * y.den, x.den * y.num);
-    }
-    if (name == "RATIONAL.EQ") return (x.num == y.num && x.den == y.den) ? -1 : 0;
-    if (name == "RATIONAL.NE") return (x.num != y.num || x.den != y.den) ? -1 : 0;
-    if (name == "RATIONAL.LT") return (x.num * y.den < y.num * x.den) ? -1 : 0;
-    if (name == "RATIONAL.LE") return (x.num * y.den <= y.num * x.den) ? -1 : 0;
-    if (name == "RATIONAL.GT") return (x.num * y.den > y.num * x.den) ? -1 : 0;
-    if (name == "RATIONAL.GE") return (x.num * y.den >= y.num * x.den) ? -1 : 0;
+    // The string entry point remains for existing host callers only.
+#define UXB_RAT(sym, id, spelling) if (name == spelling) return __uxb_rt_rational(id, a, b);
+#include "../../src/mir/mir_rational_catalog.bi"
+#undef UXB_RAT
     return __uxb_rt_runtime_error_exit((std::string("UXB_RUNTIME_HOST_UNBOUND: ") + name).c_str());
 }
 
@@ -756,6 +740,50 @@ void console_finish_current_task() {
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_print_i64(int64_t value) {
     uxb::console_write(std::to_string(static_cast<long long>(value)));
     return value;
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_rational(int64_t service, int64_t a, int64_t b) {
+    enum {
+#define UXB_RAT(sym, id, spelling) rat_##sym = id,
+#include "../../src/mir/mir_rational_catalog.bi"
+#undef UXB_RAT
+    };
+    if (service == rat_FROM_I64) return rational_new(a, 1);
+    if (service == rat_FROM_PAIR) {
+        if (!b) return __uxb_rt_runtime_error_exit("RATIONAL.FROM_PAIR divide by zero");
+        return rational_new(a, b);
+    }
+    UxbRational x{}, y{};
+    rational_operand(a, x);
+    rational_operand(b, y);
+    // Keep the signed minimum out of normalization, which takes absolute values.
+    const auto overflow = []() { return __uxb_rt_runtime_error_exit("RATIONAL arithmetic overflow"); };
+    const auto product = [&](const __int128 left, const __int128 right) {
+        __int128 value{};
+        if (__builtin_mul_overflow(left, right, &value) ||
+            value == std::numeric_limits<__int128>::min()) overflow();
+        return value;
+    };
+    switch (service) {
+    case rat_ADD: case rat_SUB: {
+        const auto left = product(x.num, y.den), right = product(y.num, x.den);
+        __int128 sum{};
+        if (__builtin_add_overflow(left, service == rat_ADD ? right : -right, &sum) ||
+            sum == std::numeric_limits<__int128>::min()) return overflow();
+        return rational_new(sum, product(x.den, y.den));
+    }
+    case rat_MUL: return rational_new(product(x.num, y.num), product(x.den, y.den));
+    case rat_DIV:
+        if (!y.num) return __uxb_rt_runtime_error_exit("RATIONAL.DIV divide by zero");
+        return rational_new(product(x.num, y.den), product(x.den, y.num));
+    case rat_EQ: return (x.num == y.num && x.den == y.den) ? -1 : 0;
+    case rat_NE: return (x.num != y.num || x.den != y.den) ? -1 : 0;
+    case rat_LT: return product(x.num, y.den) < product(y.num, x.den) ? -1 : 0;
+    case rat_LE: return product(x.num, y.den) <= product(y.num, x.den) ? -1 : 0;
+    case rat_GT: return product(x.num, y.den) > product(y.num, x.den) ? -1 : 0;
+    case rat_GE: return product(x.num, y.den) >= product(y.num, x.den) ? -1 : 0;
+    default: return __uxb_rt_runtime_error_exit("unknown RATIONAL service");
+    }
 }
 
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_print_rational(int64_t handle) {
