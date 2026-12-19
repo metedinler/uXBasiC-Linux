@@ -18,6 +18,14 @@ PROBES = {
 }
 
 
+def check_file_compiler(parity, main):
+    # The Linux compiler is separate from its wrapper. Windows uses a DLL pair.
+    identity = "linuxCompilerSha256" if "linuxCompilerSha256" in main else "nativeRuntime"
+    for key in ("compiler", "compilerSha256", identity):
+        if not main.get(key) or parity.get(key) != main[key]:
+            raise ValueError(f"File suite {key} mismatch")
+
+
 def read_checks(directory):
     data = json.loads((directory / "results.json").read_text(encoding="utf-8"))
     keyboard = directory / "keyboard/six_engines/results.json"
@@ -68,9 +76,7 @@ def read_checks(directory):
         report = json.loads(filetypes.read_text(encoding="utf-8"))
         parity = json.loads((filetypes.parent / "six_engines/results.json").read_text(encoding="utf-8"))
         main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
-        for key in ("compiler", "compilerSha256", "nativeRuntime"):
-            if parity[key] != main[key]:
-                raise ValueError(f"Header suite {key} mismatch")
+        check_file_compiler(parity, main)
         if not report["compilerUnchanged"] or report["compilerSha256"] != main["compilerSha256"]:
             raise ValueError("File role compiler mismatch")
         for case in parity["cases"]:
@@ -103,11 +109,10 @@ def export_checks(exports, main):
         return json.loads((exports / filename).read_text(encoding="utf-8"))
 
     parity = read("six_engines/results.json")
-    for key in ("compiler", "compilerSha256", "nativeRuntime"):
-        if parity[key] != main[key]:
-            raise ValueError(f"Response job {key} mismatch")
+    check_file_compiler(parity, main)
     hashes = read("hashes.json")
-    expected = {(stem, engine) for stem in ("sample_bas", "sample_uxb") for engine in ENGINES[:6]}
+    targets = [e for e in ENGINES if not e.endswith("-x64")] if main["engines"] == ["AST", "MIR", "JS", "WASM", "ELF64"] else ENGINES[:6]
+    expected = {(stem, engine) for stem in ("sample_bas", "sample_uxb") for engine in targets}
     actual = {(Path(c["source"]).stem, c["engine"]) for c in parity["cases"]}
     if actual != expected or len(parity["cases"]) != len(expected):
         raise ValueError("Incomplete response artifact matrix")

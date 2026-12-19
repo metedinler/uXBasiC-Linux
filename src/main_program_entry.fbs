@@ -1089,6 +1089,9 @@ ElseIf execMemMode <> 0 Then
     gUXBEngineName = IIf(UCase(interpreterBackend) = "MIR", "MIR", "AST")
 End If
 
+#ifdef UXB_WITH_ELF64
+If Environ("UXB_LINUX_ASM_OUT") <> "" Then gUXBEngineName = "ELF64"
+#endif
 runSemanticPass = IIf(semanticMode <> 0 Or execMemMode <> 0 Or interopMode <> 0 Or x64EmitMode <> 0 Or codegenMode <> 0 Or x64BuildMode <> 0 Or jsBackendMode <> 0, 1, 0)
 
 If Trim(inventoryJsonOutPath) <> "" Then runSemanticPass = 1

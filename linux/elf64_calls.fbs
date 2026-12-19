@@ -143,7 +143,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
         Dim i As Integer = routines(count).startIdx
         Dim entry As MIRIRInstruction Ptr = @m.instructions(i)
         With routines(count)
-            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso .carrier <> UXB_TID_PTR AndAlso ElfSigned(.carrier) = 0 AndAlso .carrier <> UXB_TID_U64 AndAlso .carrier <> UXB_TID_F64 AndAlso .carrier <> UXB_TID_F32 AndAlso .carrier <> UXB_TID_STRING Then Return 0
+            If count > 0 AndAlso .carrier <> UXB_TID_VOID AndAlso ElfScalar(.carrier) = 0 Then Return 0
             If .arity > 0 Then
                 ReDim .location(1 To .arity)
                 ReDim .elementId(1 To .arity)
@@ -162,7 +162,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     If Len(arrayType) < 3 OrElse Right(arrayType, 2) <> "[]" Then Return 0
                     .elementId(j) = ElfArrayElement(model, Left(arrayType, Len(arrayType)-2))
                     If ElfElementWidth(.elementId(j)) = 0 Then Return 0
-                ElseIf ElfScalar(.argType(j)) = 0 OrElse .argType(j) = UXB_TID_BOOL Then
+                ElseIf ElfScalar(.argType(j)) = 0 Then
                     Return 0
                 End If
                 If j-1 <= UBound(model.functions(count).paramByRef) Then .indirect(j) = model.functions(count).paramByRef(j-1)
@@ -178,7 +178,7 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                     .location(j) = -.stackCount
                 End If
                 If .indirect(j) Then
-                    If ElfSigned(.argType(j)) = 0 AndAlso .argType(j) <> UXB_TID_F32 AndAlso .argType(j) <> UXB_TID_F64 AndAlso .argType(j) <> UXB_TID_STRING Then Return 0
+                    If .argType(j) <> UXB_TID_U64 AndAlso ElfSigned(.argType(j)) = 0 AndAlso .argType(j) <> UXB_TID_F32 AndAlso .argType(j) <> UXB_TID_F64 AndAlso .argType(j) <> UXB_TID_STRING Then Return 0
                     If entry->operands(j) <> UXB_MIR_CANONICAL_BYREF_PARAM_PREFIX & nameArg Then Return 0
                 Else
                     declIdx += 1

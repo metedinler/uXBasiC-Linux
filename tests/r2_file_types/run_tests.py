@@ -23,10 +23,13 @@ def main():
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--timeout', type=int, default=90)
     ap.add_argument('--runtime-dir', type=Path, default=ROOT / 'bin')
+    ap.add_argument('--linux', action='store_true', help='Run AST, MIR, JS, WASM and native ELF64')
     args = ap.parse_args()
     compiler, out = args.compiler.resolve(), args.out.resolve()
     runtime = args.runtime_dir.resolve()
-    for name in ['uxb_runtime.dll', 'libuxb_runtime.dll.a']:
+    dependencies = ['libuxb_runtime.so'] if args.linux else ['uxb_runtime.dll', 'libuxb_runtime.dll.a']
+    engines = ['AST', 'MIR', 'JS', 'WASM', 'ELF64'] if args.linux else support.ENGINES
+    for name in dependencies:
         if not (runtime / name).is_file():
             ap.error(f'native runtime dependency missing: {runtime / name}')
     os.environ['UXB_NATIVE_RUNTIME_DIR'] = str(runtime)
@@ -40,7 +43,7 @@ def main():
     report = dict(schema='uxb.r2.filetypes.v1', compiler=str(compiler),
                   compilerSha256=support.digest(compiler), fixtureRoot=str(fixtures), checks=rows)
     report['nativeRuntime'] = {name: support.digest(runtime / name)
-                              for name in ['uxb_runtime.dll', 'libuxb_runtime.dll.a']}
+                              for name in dependencies}
 
     def save():
         report.update(passed=sum(r['passed'] for r in rows), failed=sum(not r['passed'] for r in rows))
@@ -57,7 +60,15 @@ def main():
     def check(name, argv, *, output=None, error=None, artifact=None, content=None):
         folder = out / name
         folder.mkdir()
-        result = support.run([compiler, *argv, '--out-root', folder], fixtures, args.timeout)
+        if argv[0] == 'elf64':
+            log = folder / 'elf64.log'
+            artifact = folder / 'program'
+            result = support.run([compiler, *argv, '-o', artifact], fixtures, args.timeout,
+                                 env=dict(os.environ, UXB_ELF64_LOG=str(log)))
+            if log.exists():
+                result['stderr'] += log.read_text(encoding='utf8', errors='replace')
+        else:
+            result = support.run([compiler, *argv, '--out-root', folder], fixtures, args.timeout)
         actual = support.normalized(result['stdout'] + '\n' + result['stderr'])
         passed = not result['timedOut']
         if error is not None:
@@ -98,7 +109,7 @@ def main():
     parity_out = out / 'six_engines'
     result = support.run([sys.executable, ROOT / 'tests/support/run_six_engine_parity.py',
                           '--compiler', compiler, '--suite', positive, '--out', parity_out,
-                          '--timeout', str(args.timeout), '--only', *program_names], ROOT, 1800)
+                          '--timeout', str(args.timeout), '--engines', *engines, '--only', *program_names], ROOT, 1800)
     (out / 'six_engines.log').write_text(result['stdout'] + result['stderr'], encoding='utf8')
     if (parity_out / 'results.json').is_file():
         parity = json.loads((parity_out / 'results.json').read_text(encoding='utf8'))
@@ -108,7 +119,7 @@ def main():
     else:
         rows.append(dict(name='parity_runner_completion', passed=False, stages=[result]))
     save()
-    print(f"Six-engine executions: {report['passed']} PASS / {report['failed']} FAIL", flush=True)
+    print(f"{len(engines)}-engine executions: {report['passed']} PASS / {report['failed']} FAIL", flush=True)
 
     for ext in ['bas', 'BAS', 'UXB']:
         source = write(fixtures, f'entry_{tag(ext)}.{ext}', 'PRINT 42\n')
@@ -117,6 +128,8 @@ def main():
     routes = [('AST', ['run']), ('MIR', ['run', '--interpreter-backend', 'MIR']),
               ('MIR-x64', ['bld']), ('AST-x64', ['bld', '--x64-mode', 'AST']),
               ('JS', ['jsw']), ('WASM', ['wat'])]
+    if args.linux:
+        routes = [r for r in routes if r[0] in engines] + [('ELF64', ['elf64'])]
     for ext in ['uxbh', 'uxh', 'bi', 'inc', 'uxm', 'uxmh', 'uxbasic', 'hx', 'uxcli']:
         source = write(fixtures, f'reject.{ext}', 'PRINT 777\n')
         marker = 'header files cannot be executed directly' if ext in ['uxbh', 'uxh'] else 'Unsupported source file extension'
@@ -138,7 +151,7 @@ def main():
         artifact = out / f'preprocessed_{tag(ext)}.{ext}'
         check(f'preprocessed_{tag(ext)}', ['lex', source, '--preprocessed-out', artifact], artifact=artifact,
               content='PRINT 42', error=None if ext.lower() in ['txt', 'bas', 'uxb', 'uxbh'] else 'CLI_OUTPUT_CONTRACT')
-    for option in ['--emit-x64-nasm-out', '--x64gen-out']:
+    for option in ([] if args.linux else ['--emit-x64-nasm-out', '--x64gen-out']):
         for ext in ['asm', 'nasm', 'NASM', 'txt']:
             artifact = out / f'{option[2:]}_{tag(ext)}.{ext}'
             check(f'{option[2:]}_{tag(ext)}', ['x64', source, option, artifact], artifact=artifact,

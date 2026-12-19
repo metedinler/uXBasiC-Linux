@@ -1,0 +1,34 @@
+' Reuse TIP-P2b kind numbers and status semantics. Arguments follow SysV.
+Private Function ElfParseCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim isStatus As Integer = UXBParseFamilyIsStatusBuiltin(ins.operands(0))
+    Dim kind As Integer = UXBParseFamilyValueBuiltinKind(ins.operands(0))
+    If isStatus = 0 AndAlso kind = 0 Then Return 0
+    If ins.operandCount <> IIf(isStatus, 4, 3) Then Return -1
+    Dim nl As String = Chr(10)
+    For j As Integer = 1 To ins.operandCount-1
+        Dim idx As Integer = ElfFind(slots(), used, ins.operands(j))
+        If idx <= 0 Then Return -1
+        Dim reg As String = "rdx"
+        If j = 1 Then
+            If slots(idx).carrier <> UXB_TID_STRING Then Return -1
+            reg = "rdi"
+        Else
+            If ElfSigned(slots(idx).carrier) = 0 Then Return -1
+            If isStatus AndAlso j = 2 Then reg = "rsi"
+        End If
+        code &= ElfResolve(slots(), idx, "r10") & ElfLoadBits(slots(), idx, "r10", reg)
+    Next
+    ' Skip the length word, preserving NULL for an uninitialized string.
+    code &= "lea rax, [rdi+8]" & nl & "test rdi, rdi" & nl & "cmovnz rdi, rax" & nl
+    If isStatus Then
+        code &= "call __uxb_rt_parse_status" & nl
+    Else
+        code &= "mov esi, " & ElfNum(kind) & nl
+        If kind >= 9 Then
+            code &= "call __uxb_rt_parse_f64" & nl & "movq rax, xmm0" & nl
+        Else
+            code &= "call __uxb_rt_parse_i64" & nl
+        End If
+    End If
+    Return 1
+End Function

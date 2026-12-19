@@ -23,7 +23,11 @@ def calls(path):
     return nodes(json.loads(path.read_text(encoding="utf-8-sig")))
 
 
-def check(compiler, run):
+def check(compiler, run, linux=False):
+    commands = COMMANDS
+    if linux:
+        commands = {k: COMMANDS[k] for k in ("AST", "MIR", "JS", "WASM")}
+        commands["ELF64"] = ["elf64"]
     source = run / "positive/val.uxb"
     if source.read_bytes() != Path(__file__).with_name("val.uxb").read_bytes():
         raise ValueError("Unexpected VAL fixture")
@@ -45,10 +49,16 @@ def check(compiler, run):
         bad = out / (name + ".uxb")
         args = '"42", 0' if arity == 2 else '"42", 1, 0'
         bad.write_text(f"PRINT {name}({args})\n", encoding="utf-8")
-        for engine, args in COMMANDS.items():
+        for engine, args in commands.items():
             folder = out / name / engine
             folder.mkdir(parents=True)
-            result = six.run([compiler, *args, bad, "--out-root", folder], folder, 30)
+            cmd = [compiler, *args, bad, "--out-root", folder]
+            log = folder / "elf64.log"
+            if engine == "ELF64":
+                cmd = ["env", f"UXB_ELF64_LOG={log}", compiler, *args, bad, "-o", folder / "program"]
+            result = six.run(cmd, folder, 30)
+            if engine == "ELF64" and log.is_file():
+                result["stderr"] += log.read_text(encoding="utf-8")
             (folder / "stage.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
             text = result["stdout"] + result["stderr"]
             ok = (result["exitCode"] > 0 and not result["timedOut"]
@@ -63,4 +73,4 @@ def check(compiler, run):
 
 
 if __name__ == "__main__":
-    raise SystemExit(check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()))
+    raise SystemExit(check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3:] == ["--linux"]))

@@ -7,5 +7,5 @@ CATCH e
     PRINT e.Kind
     PRINT e.Message
     PRINT e.Name
-    IF e.Engine = "AST" OR e.Engine = "MIR" OR e.Engine = "x64" OR e.Engine = "AST-x64" OR e.Engine = "JS" OR e.Engine = "WASM" THEN PRINT "motor"
+    IF e.Engine = "AST" OR e.Engine = "MIR" OR e.Engine = "x64" OR e.Engine = "AST-x64" OR e.Engine = "JS" OR e.Engine = "WASM" OR e.Engine = "ELF64" THEN PRINT "motor"
 END TRY

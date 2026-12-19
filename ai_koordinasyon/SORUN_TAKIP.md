@@ -13851,3 +13851,33 @@ işlemi F128 ile 1 verdi. Diğer motorlarda bu hassasiyet doğrulanmadı.
 MIR F64 sonuç istediğinde yuvarlama yapılır. Quadmath gereklidir.
 Sayısal IR taraması dispatch 0, arşiv 609, diğer 25 eşleşme bildirdi.
 Bağımsız ELF64 379/379 ve paket REF 55/55 geçti.
+
+### KAPSAM-190 • Linux 358 • R2
+
+docs/analiz/R2_LINUX_358.tsv tablosunda 395 öğenin örnekleri ve kaldırılan
+15 öğenin ret kontrolleri geçti. 10 dosya türünde kanıt eksik, 70 öğe
+eşleşmemiş. Beş motorun her birinde 952/952, toplam 4760/4760 kontrol
+geçti. WAT çıktısı WASM olarak çalıştırıldı. Bu sayı tüm dil yüzeyi için
+tam kapsam anlamına gelmiyor. Linux 350'de başarısız olan on ELF64
+örneğinin tamamı düzeldi. Sayısal IR taramasında dispatch 0, arşiv 609
+ve diğer 25 eşleşme bildirildi.
+
+### KAPSAM-209 • ELF64 sayısal dönüşümler ve yordamlar
+
+VAL ve VALN, küçük tamsayı ve BOOLEAN dönüşleri, U64 BYREF, kayıt alanları
+ve dizi elemanlarına sonuç yazma sınandı. TIP-P2 dönüşüm örnekleri 40/40
+geçti. 11 özel yordamın AST ve MIR çağrıları doğrulandı. Kullanıcı
+kodundan doğrudan çağrılar beş motorda 55/55 doğru tanıyla reddedildi.
+
+### KAPSAM-210 • ELF64 kontrol akışı ve hata alanları
+
+MATCH koşuluna ait Boolean geçici değer ve kısa devre dalı, PIPE içinde
+FINALLY, yerel dizi REF ve hata adı yordamında geçici değerler düzeltildi.
+CATCH örneği Linux motor adını da kabul ediyor. test_error_engine.sh
+ayrıca e.Engine değerinin tam olarak ELF64 olduğunu denetliyor.
+
+### KAPSAM-211 • Linux dosya türleri ve INCLUDE • Kısmi
+
+Dosya türü koşusunda 173/173 kontrol geçti. Bunların 60'ı beş motorda
+gerçek program yürütmesi. Yanıt dosyasıyla dışa aktarım matrisi ayrı izleniyor.
+Bağımsız ELF64 testleri 379/379, paket REF kontrolleri 55/55 geçti.

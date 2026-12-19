@@ -193,6 +193,7 @@ Private Function ElfSpawnTarget(ByVal raw As String) As String
     Return UCase(Mid(raw,2,Len(raw)-2))
 End Function
 #include once "elf64_calls.fbs"
+#include once "elf64_parse.fbs"
 #include once "elf64_numeric.fbs"
 #include once "elf64_builtin.fbs"
 #include once "elf64_objects.fbs"
@@ -348,6 +349,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
         Dim argc As Integer = ins->operandCount
         Dim eachLayout As Integer = 0, itemLayout As Integer = 0
         Dim destType As Integer = ElfTextCarrier(ins->resultTypeId)
+        ' FINALLY in a value-producing PIPE can save an untyped exception.
+        If destType = UXB_TID_VOID Then
+            If opId = UXB_OPID_MIR_LOAD_LOCAL AndAlso UCase(ins->operands(0)) = "__MIR_EXC_VALUE" Then destType = UXB_TID_I64
+            If opId = UXB_OPID_MIR_STORE_LOCAL AndAlso UCase(ins->resultName) = "__MIR_EXC_VALUE" Then destType = UXB_TID_I64
+        End If
         Dim textAddressResult As Integer = 0
         If opId = UXB_OPID_MIR_LOAD_CONST OrElse opId = UXB_OPID_MIR_LOAD_LOCAL OrElse opId = UXB_OPID_MIR_STORE_LOCAL Then
             Dim consumed As Integer = ElfBindArrayRef(m, i, endIdx, slots(), used, frameWords, code)
@@ -381,6 +387,20 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             End If
         End If
         Dim lhs As Integer = ElfFind(slots(), used, ins->operands(0))
+        ' MATCH guard temporaries can carry an erased BOOLEAN result.
+        ' The short-circuit edge assigns integer zero to the same merge slot.
+        If destType = UXB_TID_OBJECT AndAlso lhs > 0 Then
+            If opId = UXB_OPID_MIR_STORE_LOCAL AndAlso Left(UCase(ins->resultName), 3) = "__T" Then
+                Dim mergeSlot As Integer = ElfFind(slots(), used, ins->resultName)
+                If slots(lhs).carrier = UXB_TID_BOOL Then destType = UXB_TID_BOOL
+                If mergeSlot > 0 AndAlso slots(mergeSlot).carrier = UXB_TID_BOOL AndAlso i > firstIdx Then
+                    With m.instructions(i-1)
+                        If UXBMIRCanonicalId(m.instructions(i-1)) = UXB_OPID_MIR_LOAD_CONST AndAlso .operands(0) = "0" AndAlso .resultName = ins->operands(0) Then destType = UXB_TID_BOOL
+                    End With
+                End If
+            End If
+            If opId = UXB_OPID_MIR_LOAD_LOCAL AndAlso slots(lhs).carrier = UXB_TID_BOOL AndAlso Left(UCase(ins->operands(0)), 3) = "__T" Then destType = UXB_TID_BOOL
+        End If
         Dim isCollection As Integer = 0
         If destType = UXB_TID_OBJECT Then
             If (opId = UXB_OPID_MIR_STORE_LOCAL OrElse opId = UXB_OPID_MIR_LOAD_LOCAL) AndAlso lhs > 0 AndAlso slots(lhs).collectionHandle Then
@@ -452,6 +472,19 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
         Case UXB_OPID_MIR_LOCAL_DECL
             ' A local array has a type marker before its bounded declaration.
             If argc = 0 AndAlso destType = UXB_TID_ARRAY Then Continue For
+            If argc = 0 AndAlso destType = UXB_TID_RUNTIME Then
+                ' REF locals have a marker before the actual descriptor binding.
+                Dim delayedRef As Integer = 0
+                For probe As Integer = i+1 To endIdx-2
+                    If UXBMIRCanonicalId(m.instructions(probe)) <> UXB_OPID_MIR_LOAD_LOCAL Then Continue For
+                    If m.instructions(probe).resultTypeId <> UXB_TID_NAMED Then Continue For
+                    With m.instructions(probe+1)
+                        If UXBMIRCanonicalId(m.instructions(probe+1)) <> UXB_OPID_MIR_STORE_LOCAL Then Continue For
+                        If UCase(.resultName) = UCase(ins->resultName) AndAlso .operands(0) = m.instructions(probe).resultName Then delayedRef = 1: Exit For
+                    End With
+                Next
+                If delayedRef Then Continue For
+            End If
             If argc = 6 AndAlso ins->operands(5) = "UNALLOCATED" AndAlso ins->operands(4) = "" AndAlso lhs > 0 AndAlso slots(lhs).ownsDescriptor Then
                 If ElfResizeArray(*ins, slots(), used, lhs, 2, code) = 0 Then Return 0
                 If fn = 0 AndAlso i+1 < endIdx Then
@@ -513,7 +546,7 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 ElseIf ElfIsFloat(slots(lhs).carrier) Then
                     Return 0
                 End If
-                If routines(fn).carrier = UXB_TID_I32 Then code &= "movsxd rax, eax" & nl
+                If ElfIsFloat(routines(fn).carrier) = 0 Then code &= ElfExtend(routines(fn).carrier)
                 code &= "jmp " & prefix & "_return" & nl
             End If
             Continue For
@@ -579,7 +612,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 If trackCursor Then code &= "mov edi, eax" & nl & "call uxb_console_advance" & nl
                 Continue For
             End If
-            If builtinId = UXB_OPID_BIGINIT Then
+            Dim parseCall As Integer = ElfParseCall(*ins, slots(), used, code)
+            If parseCall < 0 Then Return 0
+            If parseCall Then
+                ' Result already in rax.
+            ElseIf builtinId = UXB_OPID_BIGINIT Then
                 If ElfBigInit(*ins, slots(), used, destType, code) = 0 Then Return 0
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso ElfIsBig(slots(rhs).carrier) AndAlso (builtinId = UXB_OPID_STR OrElse printId = UXB_MIR_PRINT_VALUE) Then
                 code &= ElfLoadBits(slots(), rhs, "r11", "rdi")
@@ -926,7 +963,8 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                     If destType <> routines(fn).carrier Then Return 0
                 Case "TASKIN", "TASKOUT", "__PIPE_RESULT"
                     If taskRoutine = 0 Then Return 0
-                Case Else: Return 0
+                Case Else
+                    If Left(UCase(ins->resultName), 3) <> "__T" Then Return 0
                 End Select
             End If
             used += 1
@@ -934,6 +972,8 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             slots(slot).key = UCase(Trim(ins->resultName))
             slots(slot).carrier = destType
             If opId = UXB_OPID_MIR_LOCAL_DECL OrElse opId = UXB_OPID_MIR_ARRAY_LOAD Then slots(slot).addressable = 1
+            ' Flat field BYREF uses a temporary and a MIR copy-back, like array elements.
+            If opId = UXB_OPID_MIR_LOAD_LOCAL AndAlso lhs > 0 AndAlso InStr(slots(lhs).key, ".") > 0 AndAlso slots(lhs).carrier = destType Then slots(slot).addressable = 1
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If
