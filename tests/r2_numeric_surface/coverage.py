@@ -87,6 +87,12 @@ def read_checks(directory):
             stem, _, engine = item["name"].rpartition("_")
             if engine in ENGINES and stem.startswith(("reject_entry_", "reject_include_")):
                 data["checks"].append({"name": stem + "/" + engine, "passed": item["passed"]})
+    tools = directory / "tools/results.json"
+    if tools.exists():
+        report = json.loads(tools.read_text(encoding="utf-8"))
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        check_file_compiler(report, main)
+        data["checks"].extend(report["checks"])
     exports = directory / "exports"
     if exports.exists():
         main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
@@ -154,6 +160,10 @@ def write_coverage(directory):
     probes.update(dict.fromkeys(flow, "flow"))
     probes.update(dict.fromkeys(TYPES, "types"))
     probes.update({name: keys[0] for name, keys in SYNTAX.items()})
+    tool_roles = {}
+    if "ELF64" in engines and (directory / "tools/results.json").is_file():
+        tool_roles = {"." + ext.upper(): "tool_" + ext for ext in ("asm", "nasm", "h")}
+        probes.update(tool_roles)
     retired = {name: "retired_" + name for name in RETIRED}
     retired.update({fn: "removed_" + fn for fn in (*PARSE_RETIRED, *COLLECTION_RETIRED, *OTHER_RETIRED)})
     retired["SQRT"] = "negative_sqrt"
@@ -171,6 +181,9 @@ def write_coverage(directory):
                 if name in retired:
                     rejected = checks.get(f"{stem}/{engine}")
                     status = "INCOMPLETE" if rejected is None else ("REMOVED_PASS" if rejected else "FAIL")
+                elif name in tool_roles:
+                    role = checks.get(f"{stem}/{engine}")
+                    status = "INCOMPLETE" if role is None else ("TOOL_PASS" if role else "FAIL")
                 elif stem:
                     keys = [stem, operator_id(name)] if name in operators else [
                         stem, "missing_" + name, "extra_" + name]

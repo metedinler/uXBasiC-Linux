@@ -678,3 +678,34 @@ Bu programlar için GCC quadmath başlıkları ve libquadmath gerekir.
 Sonuç türünü MIR belirler. F64 sonuçlu işlemlerde değer F64'e yuvarlanır.
 Diziler, harici çağrılar ve tüm motorlarda yüksek hassasiyet eşitliği
 bu testlerin kapsamı dışındadır.
+
+### Linux R2 koşusu ve IMPORT planları
+
+Depo kökünde yeni bir sonuç dizini seçerek çalıştırın.
+
+```sh
+linux/test_r2_linux.sh /tmp/uxb-r2-run
+```
+
+Betik AST, MIR, JS, WAT üzerinden WASM ve ELF64 için gerçek çıktı ve
+hata denetimlerini birleştirir. Derleyici için varsayılan yol
+`linux/out/uxbasic` olup `UXB` ile değiştirilebilir. Node, wat2wasm, NASM,
+C ve C++ derleyicileri PATH içinde olmalıdır. Sonuç dizinindeki `r2.tsv`
+dosyasında SAMPLE_PASS örnek eşliğini, REMOVED_PASS kaldırılmış bir
+biçimin reddini, TOOL_PASS dosyanın araç zincirindeki rolünü gösterir.
+UNMAPPED öğelerin testi henüz bağlanmamıştır.
+
+ELF64 yanıt dosyası için örnek kullanım aşağıdadır. Çıktı yolu yeni olmalıdır.
+
+```sh
+printf 'mir "program.uxb"\n' > compile.uxcli
+linux/run_uxb.sh elf64 @compile.uxcli -o program
+```
+
+Linux derlemesinde `linux/run_uxb.sh ffi program.uxb --out-root plan`
+komutu IMPORT girdileri için `import_build_manifest.csv`, `build_import.sh`
+ve `import_link_args.rsp` üretir. Oluşan betiği ilk komutun çalıştığı
+dizinden `sh` ile çalıştırın. Nesneler için bağlantı girdisi olarak
+`@.../import_link_args.rsp` kullanılır. Linux planı PATH üzerindeki
+`cc`, `c++` ve `nasm -f elf64` araçlarını kullanır. Bu adım tek başına
+uXBasic ana programına otomatik bağlantı sağlamaz.

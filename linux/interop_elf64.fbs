@@ -1,0 +1,63 @@
+' Linux import plans run from the directory where uxb ffi was invoked.
+Private Function LinuxQuoteArg(ByVal value As String) As String
+    Dim quoted As String = "'"
+    For i As Integer = 1 To Len(value)
+        Dim c As String = Mid(value, i, 1)
+        If c = "'" Then
+            quoted &= "'\''"
+        Else
+            quoted &= c
+        End If
+    Next
+    Return quoted & "'"
+End Function
+
+Private Function EmitLinuxImportPlan(ByRef manifest As InteropManifest, ByRef outputDir As String, ByRef errText As String) As Integer
+    Dim rootDir As String = BuildSlashify(outputDir) & "/"
+    Dim mf As Integer = FreeFile
+    errText = "interop: cannot create Linux import plan in " & rootDir
+    If Open(rootDir & "import_build_manifest.csv" For Output As #mf) <> 0 Then Return 0
+    Dim rf As Integer = FreeFile
+    If Open(rootDir & "import_link_args.rsp" For Output As #rf) <> 0 Then
+        Close #mf
+        Return 0
+    End If
+    Dim bf As Integer = FreeFile
+    If Open(rootDir & "build_import.sh" For Output As #bf) <> 0 Then
+        Close #rf, #mf
+        Return 0
+    End If
+    Print #mf, "kind,language,source_file,resolved_path,object_path,compile_cmd,link_arg,toolchain_source"
+    Print #mf, "TOOLCHAIN,,,,,,,linux"
+    Print #bf, "#!/bin/sh"
+    Print #bf, "set -eu"
+    Dim ok As Integer = 1
+    For i As Integer = 0 To manifest.includeCount-1
+        With manifest.includes(i)
+            Print #mf, "INCLUDE,," & CsvEscape(BuildSlashify(.sourceFile)) & "," & CsvEscape(BuildSlashify(.includePath)) & ",,,,linux"
+        End With
+    Next
+    For i As Integer = 0 To manifest.importCount-1
+        With manifest.imports(i)
+            Dim src As String = BuildSlashify(.importPath)
+            Dim obj As String = BuildSlashify(BuildObjectPath(outputDir, i+1, .importPath))
+            Dim cmd As String
+            Select Case UCase(.language)
+            Case "ASM": cmd = "nasm -f elf64"
+            Case "C": cmd = "cc -m64 -fPIC -c"
+            Case "CPP": cmd = "c++ -m64 -fPIC -c"
+            Case Else
+                errText = "unsupported Linux import language: " & .language
+                ok = 0
+                Exit For
+            End Select
+            cmd &= " " & LinuxQuoteArg(src) & " -o " & LinuxQuoteArg(obj)
+            Print #mf, "IMPORT," & CsvEscape(.language) & "," & CsvEscape(BuildSlashify(.sourceFile)) & "," & CsvEscape(src) & "," & CsvEscape(obj) & "," & CsvEscape(cmd) & "," & CsvEscape(obj) & ",linux"
+            Print #rf, LinuxQuoteArg(obj)
+            Print #bf, cmd
+        End With
+    Next
+    Close #bf, #rf, #mf
+    If ok Then errText = ""
+    Return ok
+End Function

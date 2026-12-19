@@ -922,10 +922,16 @@ Private Sub EnsureOutputDirs(ByRef outputDir As String)
 End Sub
 
 #include once "interop_manifest_emit_helpers.fbs"
+#ifdef UXB_WITH_ELF64
+#include once "../../linux/interop_elf64.fbs"
+#endif
 
 
 Function EmitInteropArtifacts(ByRef manifest As InteropManifest, ByRef outputDir As String, ByRef errText As String) As Integer
     EnsureOutputDirs outputDir
+#ifdef UXB_WITH_ELF64
+    Return EmitLinuxImportPlan(manifest, outputDir, errText)
+#endif
 
     Dim manifestPath As String
     manifestPath = PathNormalize(outputDir & "\import_build_manifest.csv")

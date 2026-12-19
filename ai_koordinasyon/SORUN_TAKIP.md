@@ -13896,3 +13896,24 @@ ELF64 yanıt dosyası için yeni bir hedef yolu gerekiyor.
 docs/analiz/R2_LINUX_359.tsv içinde beş motorda aynı sınıflandırma var.
 405 örnek geçti, 15 kaldırılmış öğe doğru reddedildi, 70 eşleşmemiş.
 Bu tablo eksiksiz uygulama veya tüm kütüphane API'leri için kanıt değildir.
+
+### KAPSAM-212 • Linux 360 • C, C++ ve NASM içe aktarma
+
+Linux ffi planında Windows komutları ve yolları bulunuyordu. Artık Linux
+hedefi build_import.sh, POSIX yolları içeren CSV ve bağlayıcı yanıt
+dosyası üretiyor. NASM çıktısı elf64, C ve C++ nesneleri x86-64 PIC.
+Boşluk ve tek tırnak içeren konumlarda dört plan çalıştırıldı.
+.H içeren C ve C++ ile .ASM ve .NASM kaynaklarından dört ELF64 nesnesi
+üretilip C deneme programlarına bağlandı. Hesaplanan sonuçlar 43 ve 42.
+15 yanlış giriş ve iki hatalı IMPORT doğru tanıyla reddedildi.
+TOOL_PASS bu ortak araç rolünü ve motor başına giriş reddini gösterir.
+Otomatik ana program bağlantısı veya beş motorda harici API yürütülmesi
+bu sonuçlara dahil değildir.
+
+### KAPSAM-190 • Linux 360 • R2
+
+docs/analiz/R2_LINUX_360.tsv içinde 405 SAMPLE_PASS, 15 REMOVED_PASS,
+3 TOOL_PASS ve 67 UNMAPPED bulunuyor. 4760/4760 genel kontrol ve
+55/55 iç VAL reddi geçti. Dosya türleri 173/173, yanıt dosyaları 10/10
+yürütme ve 50/50 ret verdi. Linux 359 ile ortak testlerde gerileme yok.
+Bağımsız ELF64 379/379 ve dağıtım paketi REF 55/55 geçti.
