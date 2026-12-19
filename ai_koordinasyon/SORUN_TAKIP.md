@@ -14066,3 +14066,18 @@ R2 satırı skaler örnek kapsamını gösterir. libuxmath.so içindeki 42 API'n
 tamamı taşınabilir math modülüne bağlanmadı. Özellikle vektör, matris,
 polinom, integral, diferansiyel denklem ve tanıtıcı ömrü için web ve yerel
 eşliği ayrıca sınanmalı. CALL(DLL) yerel hedeflere özgü kalıyor.
+
+### KAPSAM-221 — Linux 374 lojistik Euler ve RK4 geçti
+
+Taşınabilir math modülünde dokuz işlev var. İki lojistik çözümleyicinin
+ileri ve geri adım örnekleri libuxmath.so ile aynı referanslara göre
+1e-12 mutlak toleransla kontrol edildi. Geçersiz adım sayısı ve sıfır
+kapasitede NaN sınandı. Eksik ve fazla argümanlar reddedildi.
+Ortak koşu 4860/4860, ELF64 379/379, paket math 15/15 geçti.
+Derleyici ikilisi 373 ile aynı. Vektör ve matris desteği açık.
+
+### KAPSAM-222 — Linux 374 iç içe liste ataması
+
+LIST OF LIST içinden LISTGET ile okunan LIST OF F64 yerel değişkene
+atanırken ELF64 MIR_STORE_LOCAL için üretimi durdurdu. AST, MIR, JS ve
+WASM iki listenin ilk elemanlarını toplayarak beklenen 1.5 değerini verdi.

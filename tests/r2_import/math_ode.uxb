@@ -1,0 +1,11 @@
+IMPORT "math" AS calc
+PRINT calc.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, 1)
+PRINT ABS(calc.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, 1) - 1.4186066062877103) < 0.000000000001
+PRINT ABS(calc.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, 2.0, 8) - 1.883322814004538) < 0.000000000001
+PRINT ABS(calc.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, 2.0, 8) - 1.9014672858403163) < 0.000000000001
+PRINT ABS(calc.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, -1.0, 4) - 0.6620768409891086) < 0.000000000001
+PRINT ABS(calc.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, -1.0, 4) - 0.6727028138640496) < 0.000000000001
+PRINT ISNAN(calc.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, 0))
+PRINT ISNAN(calc.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, -1))
+PRINT ISNAN(calc.ODE_Euler_Logistic(1.0, 0.5, 0.0, 0.0, 1.0, 1))
+PRINT ISNAN(calc.ODE_RK4_Logistic(1.0, 0.5, 0.0, 0.0, 1.0, 1))

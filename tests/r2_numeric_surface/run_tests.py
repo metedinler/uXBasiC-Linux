@@ -93,7 +93,7 @@ def main():
     for header in ("publicmath.uxbh", "nestedmath.uxbh"):
         (positive / header).write_bytes((fixture_root.parent / "r2_import" / header).read_bytes())
     for family, names in (
-            ("r2_import", ("module_header", "math_scalar", "math_aliases")),
+            ("r2_import", ("module_header", "math_scalar", "math_aliases", "math_ode")),
             ("r2_task_workers/cancellation", ("running",)),
             ("r2_task_workers/wide", ("task_wide", "spin_wide")),
             ("r2_task_workers/many", ("eleven", "eleven_wide")),

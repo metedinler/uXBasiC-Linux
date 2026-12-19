@@ -1,4 +1,6 @@
 """Check the public uxmath wrapper, native ABI and web profile diagnostics."""
+import ctypes
+import math
 import hashlib
 import json
 import os
@@ -22,6 +24,27 @@ def identity():
 def symbols(path, mode):
     output = subprocess.check_output(['nm', '-D', mode, path], text=True)
     return sorted(line.split()[-1] for line in output.splitlines() if line.split()[-1].startswith('uxmath_'))
+
+
+def check_logistic():
+    lib = ctypes.CDLL(str(LIB))
+    results = {}
+    # These reference values also appear in the five-route math_ode.uxb test.
+    for name, reference in {
+        'euler': [1.375, 1.883322814004538, 0.6620768409891086],
+        'rk4': [1.4186066062877103, 1.9014672858403163, 0.6727028138640496],
+    }.items():
+        fn = getattr(lib, 'uxmath_ode_' + name + '_logistic')
+        fn.argtypes = [ctypes.c_double] * 5 + [ctypes.c_int]
+        fn.restype = ctypes.c_double
+        values = [fn(1, 0.5, 4, 0, end, steps) for end, steps in [(1, 1), (2, 8), (-1, 4)]]
+        if not all(abs(a - b) < 1e-12 for a, b in zip(values, reference)):
+            raise ValueError((name, values))
+        for capacity, steps in [(0, 1), (4, 0), (4, -1)]:
+            if not math.isnan(fn(1, 0.5, capacity, 0, 1, steps)):
+                raise ValueError((name, capacity, steps))
+        results[name] = values
+    return results
 
 
 def main():

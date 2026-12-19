@@ -784,3 +784,17 @@ ve döngüsel içe aktarmalar reddedilir.
 Taşınabilir math modülü Version, ReLU, DReLU, Sigmoid,
 DSigmoidFromOutput, Tanh ve DTanhFromOutput işlevlerini kapsar.
 Vektör ve matris tanıtıcılarını kullanan yerel uxmath arayüzü ayrıdır.
+
+### Lojistik büyüme
+
+Taşınabilir math modülünde `ODE_Euler_Logistic` ve `ODE_RK4_Logistic`
+aynı parametreleri alır. Sırasıyla başlangıç değeri, büyüme hızı, taşıma
+kapasitesi, başlangıç zamanı, bitiş zamanı ve adım sayısı verilir.
+Bitiş zamanı daha küçükse çözüm geriye doğru ilerler. Kapasite sıfırsa
+veya adım sayısı birden küçükse sonuç NaN olur.
+
+```basic
+IMPORT "math" AS calc
+PRINT calc.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, 1)
+PRINT calc.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, 2.0, 8)
+```

@@ -37,3 +37,37 @@ END FUNCTION
 FUNCTION DTanhFromOutput(y AS F64) AS F64
     RETURN 1.0 - y * y
 END FUNCTION
+
+FUNCTION ODE_Euler_Logistic(y0 AS F64, rate AS F64, capacity AS F64, t0 AS F64, t1 AS F64, steps AS I32) AS F64
+    IF steps < 1 OR capacity = 0.0 THEN RETURN NAN
+    DIM h AS F64 = (t1 - t0) / steps
+    DIM y AS F64 = y0
+    DIM i AS I32
+    FOR i = 0 TO steps - 1
+        y = y + h * (rate * y * (1.0 - y / capacity))
+    NEXT
+    RETURN y
+END FUNCTION
+
+FUNCTION ODE_RK4_Logistic(y0 AS F64, rate AS F64, capacity AS F64, t0 AS F64, t1 AS F64, steps AS I32) AS F64
+    IF steps < 1 OR capacity = 0.0 THEN RETURN NAN
+    DIM h AS F64 = (t1 - t0) / steps
+    DIM y AS F64 = y0
+    DIM i AS I32
+    DIM midY AS F64
+    DIM k1 AS F64
+    DIM k2 AS F64
+    DIM k3 AS F64
+    DIM k4 AS F64
+    FOR i = 0 TO steps - 1
+        k1 = rate * y * (1.0 - y / capacity)
+        midY = y + 0.5 * h * k1
+        k2 = rate * midY * (1.0 - midY / capacity)
+        midY = y + 0.5 * h * k2
+        k3 = rate * midY * (1.0 - midY / capacity)
+        midY = y + h * k3
+        k4 = rate * midY * (1.0 - midY / capacity)
+        y = y + h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0
+    NEXT
+    RETURN y
+END FUNCTION

@@ -824,4 +824,11 @@ REJECTIONS.update({
 })
 SYNTAX["IMPORT"] += ("math_aliases", "import_missing_alias", "import_bad_alias",
                      "import_trailing", "import_bad_name", "import_absent")
-SYNTAX["MATH"] = ("math_scalar", "math_aliases", "math_unknown", "math_missing", "math_extra")
+SYNTAX["MATH"] = ("math_scalar", "math_aliases", "math_ode", "math_unknown", "math_missing", "math_extra")
+REJECTIONS.update({
+    "math_euler_missing": ('IMPORT "math" AS m\nPRINT m.ODE_Euler_Logistic(1.0, 0.5, 4.0, 0.0, 1.0)',
+                           "no matching overload for M.ODE_EULER_LOGISTIC with 5 argument"),
+    "math_rk4_extra": ('IMPORT "math" AS m\nPRINT m.ODE_RK4_Logistic(1.0, 0.5, 4.0, 0.0, 1.0, 1, 2)',
+                       "no matching overload for M.ODE_RK4_LOGISTIC with 7 argument"),
+})
+SYNTAX["MATH"] += ("math_euler_missing", "math_rk4_extra")
