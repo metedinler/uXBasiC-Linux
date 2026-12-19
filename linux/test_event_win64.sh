@@ -11,8 +11,8 @@ elif [[ ${2:-} == --iterator-lifetime ]]; then
 elif [[ ${2:-} == --iterator-bounds ]]; then
     cases=(iterators/{record_array_bounds,record_grid_bounds,inline_grid_bounds,inline_ref_bounds,inline_ref_shift_bounds,inline_ref_multi_bounds})
 elif [[ ${2:-} == --ref-generation ]]; then
-    modes=(mir)
-    cases=(r2_ptr_ref/ref_{two_bad,other_live,fresh,owner_copy,managed_string_alias_copy,redim_bad,stale_write,erase_bad})
+    modes=(ast mir)
+    cases=(r2_ptr_ref/ref_{param_bad,param_live,choice,two_bad,other_live,fresh,owner_copy,managed_string_alias_copy,redim_bad,stale_write,erase_bad})
 elif [[ ${2:-} == --iterators ]]; then
     mapfile -t names < "$root/tests/iterators/expected/array_parity.list"
     cases=("${names[@]/#/iterators/}")

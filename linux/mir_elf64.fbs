@@ -484,6 +484,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If destType = UXB_TID_VOID Then Continue For
             Else
                 If ElfUserCall(model, m, routines(), slots(), used, *ins, code, why) = 0 Then Return 0
+                ' A terminal SUB call has no value to forward into main's synthetic result.
+                If fn = 0 AndAlso destType = UXB_TID_VOID AndAlso i + 1 < endIdx Then
+                    With m.instructions(i+1)
+                        If UXBMIRCanonicalId(m.instructions(i+1)) = UXB_OPID_MIR_STORE_LOCAL AndAlso .resultName = "__result__" AndAlso .operandCount = 1 AndAlso .operands(0) = ins->resultName Then i += 1
+                    End With
+                End If
                 If destType = UXB_TID_STRING AndAlso ins->resultName = "" Then code &= "mov rdi, rax" & nl & "call free@PLT" & nl
                 If destType = UXB_TID_VOID OrElse ins->resultName = "" Then Continue For
                 If destType = UXB_TID_F32 Then code &= "cvtss2sd xmm0, xmm0" & nl

@@ -199,6 +199,11 @@ Private Function ElfUserCall(ByRef model As MIRModule, ByRef m As UXBSemanticToC
             Dim slot As Integer = ElfFind(slots(), used, ins.operands(argPosition))
             If slot = 0 Then Return 0
             If slots(slot).elementId <> routines(j).elementId(argPosition) Then Return 0
+            If slots(slot).generationWord Then
+                code &= "mov r10, " & ElfDirect(slots(), slot) & Chr(10)
+                code &= "mov r11, " & ElfMem(slots(slot).generationWord) & Chr(10)
+                code &= "cmp r11, [r10+24]" & Chr(10) & "jne .Lexpired_ref" & Chr(10)
+            End If
             If (slots(slot).carrier = UXB_TID_ARRAY) <> (routines(j).argType(argPosition) = UXB_TID_ARRAY) Then Return 0
             If slots(slot).carrier <> UXB_TID_ARRAY AndAlso ElfScalar(slots(slot).carrier) = 0 Then Return 0
             If (slots(slot).carrier = UXB_TID_STRING) <> (routines(j).argType(argPosition) = UXB_TID_STRING) Then Return 0
