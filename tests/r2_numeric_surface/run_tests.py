@@ -163,6 +163,9 @@ def main():
     companion_errors = []
     if sys.argv[3:] == ["--linux"]:
         import check_declare, check_events
+        positives.append("key_queue")
+        for rel in ("key_queue.uxb", "expected/key_queue.txt"):
+            (positive / rel).write_bytes((fixture_root / "keyboard" / rel).read_bytes())
         wide = fixture_root.parent / "r2_wstring_each"
         for folder, programs, errors in (
                 (check_events.SUITE, check_events.PROGRAMS, check_events.DIAGNOSTICS),
@@ -189,6 +192,7 @@ def main():
     def run_positive():
         run = six.run([sys.executable, ROOT / "tests/support/run_six_engine_parity.py", "--compiler", compiler,
                        "--suite", positive, "--out", parity, "--runtime-errors", runtime_errors,
+                       *(["--keyboard-queue"] if "key_queue" in positives else []),
                        "--exact-lines", "--engines", *engines, *(["--compact"] if compact else [])], ROOT, max(600, 6 * len(positives)))
         results = json.loads((parity / "results.json").read_text(encoding="utf-8")) if (parity / "results.json").is_file() else {}
         cases = results.get("cases", [])

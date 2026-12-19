@@ -12,3 +12,6 @@ timeout 5 "$work/readkeys" <"$work/input" >"$work/keys"
 printf '65\n90\n' >"$work/expected"
 diff -u "$work/expected" "$work/keys"
 echo 'PASS ELF64 two queued keys'
+python3 -B tests/support/run_six_engine_parity.py --compiler linux/run_uxb.sh \
+    --suite tests/r2_numeric_surface/keyboard --out "$work/queue" --exact-lines \
+    --keyboard-queue --timeout 10 --engines AST MIR JS WASM ELF64

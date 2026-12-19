@@ -35,6 +35,7 @@ if "$backend" --version | grep -qi clang; then
            -Wno-error=incompatible-function-pointer-types -Wno-error=incompatible-pointer-types)
 fi
 "$backend" "${opts[@]}" -c "$out/main.c" -o "$out/main.o"
-"${fbc[@]}" -m main -p "$out/shim" -l dl "$out/main.o" -x "$exe_stage/uxbasic"
+"$cc" -std=gnu11 -c linux/elf64_console_runtime.c -o "$exe_stage/console.o"
+"${fbc[@]}" -m main -p "$out/shim" -l dl "$out/main.o" "$exe_stage/console.o" -x "$exe_stage/uxbasic"
 mv -fT "$exe_stage/uxbasic" "$target"
 echo "$target"

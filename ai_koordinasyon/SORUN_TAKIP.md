@@ -13740,3 +13740,22 @@ baytları yerel INKEY çağrılarında 65 ve 90 verdi. Terminal renkleri
 ve özel tuş dizileri sınanmadı. Bir sözde terminalde önceden yüklenen AB
 baytlarında AST ve MIR ilk INKEY için 65 yerine 0 verdi. GETKEY daha sonra
 65 okudu. Bu nedenle klavye kuyruğu eşliği açık kaldı.
+
+### KAPSAM-190 • Linux 342 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_342.tsv) içinde ELF64 için 323 SAMPLE_PASS,
+15 REMOVED_PASS, 67 FAIL, 15 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4720/4755 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 951/951,
+ELF64 916/951. Önceki 4750 kontrolde kayıp veya gerileme yok. Beş yeni
+klavye kontrolü geçti. 35 yerel başarısızlığın 20'si MIR_LOAD_CONST
+işlenirken oluşuyor. Sayısal IR, bellek, FFI ve iki semantik kontrol
+geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+### KAPSAM-203 • Linux klavye kuyruğu • Doğrulandı
+
+Linux derlemesinde AST ve MIR artık ELF64 ile aynı POSIX giriş yordamını
+çağırıyor. Sözde terminalde AB sırasıyla 65, 1, 66, 0, 0 verdi.
+R2 koşusunda yerel yollar önceden yüklenen standart girişi, JS ve WASM
+ise queue.cjs sağlayıcısını kullandı. Yalnız key_queue örneğine girdi
+veriliyor. Özel tuş dizileri ve terminal renkleri bu kapsamın dışında.
+Bağımsız ELF64 koşusu 379/379 geçti. R2 ve paket ikilileri birebir aynı.

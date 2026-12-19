@@ -28,9 +28,9 @@ def normalized(text):
     return '\n'.join(line.strip() for line in text.replace('\r', '').splitlines()
                      if line.strip() and not re.match(r'^(?:INFO:|WARN:)', line))
 
-def run(args, cwd, timeout, *, env=None):
+def run(args, cwd, timeout, *, env=None, stdin=subprocess.DEVNULL):
     start = time.monotonic()
-    p = subprocess.Popen([str(a) for a in args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+    p = subprocess.Popen([str(a) for a in args], cwd=cwd, env=env, stdin=stdin,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                          start_new_session=(os.name == "posix"),
                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
@@ -122,6 +122,8 @@ def main():
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--timeout', type=int, default=90)
     parser.add_argument('--engines', nargs='+', choices=ENGINES + ('ELF64',), default=ENGINES)
+    parser.add_argument('--keyboard-queue', action='store_true',
+                        help='Preload AB for key_queue with native stdin or the Node key provider')
     parser.add_argument('--raw-cases', action='store_true',
                         help='Compare exact UTF-8 stdout bytes with suite/cases.json raw_stdout')
     parser.add_argument('--exact-lines', action='store_true',
@@ -195,6 +197,17 @@ def main():
     if opts.raw_cases:
         raw_cases = json.loads((suite / 'cases.json').read_text(encoding='utf-8-sig'))
         report['comparison'] = 'raw_stdout'
+    def run_program(argv, source, folder, engine):
+        if opts.keyboard_queue and source.stem == "key_queue":
+            if engine in ("JS", "WASM"):
+                provider = Path(__file__).resolve().parents[1] / "r2_numeric_surface/keyboard/queue.cjs"
+                return run([argv[0], "--require", provider, *argv[1:]], folder, opts.timeout)
+            path = folder / "keys.bin"
+            path.write_bytes(b"AB")
+            with path.open("rb") as keys:
+                return run(argv, folder, opts.timeout, stdin=keys)
+        return run(argv, folder, opts.timeout)
+
     def compile_stage(argv, source, folder):
         if opts.response_artifacts:
             # Keep absolute output paths on the command line so cross-platform
@@ -213,6 +226,8 @@ def main():
             if result["exitCode"] and log.is_file():
                 result["stderr"] += "\n" + log.read_text(errors="replace")
             return result
+        if "--interpreter-backend" in argv:
+            return run_program(argv, source, folder, argv[argv.index("--interpreter-backend") + 1])
         return run(argv, folder, opts.timeout)
 
     def execute_source(source):
@@ -298,7 +313,7 @@ def main():
                                           'sha256': digest(staged_dll) if staged_dll.is_file() else None}
                         native_runtime['matchesConfigured'] = (runtime_dll is None or
                             native_runtime['sha256'] == report['nativeRuntime']['dllSha256'])
-                    stages.append(run(execute, folder, opts.timeout))
+                    stages.append(run_program(execute, source, folder, engine))
             final = stages[-1]
             if engine in ('AST', 'MIR'):
                 output = capture.read_bytes() if capture.is_file() else None

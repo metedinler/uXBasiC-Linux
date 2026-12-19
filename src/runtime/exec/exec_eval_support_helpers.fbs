@@ -566,10 +566,16 @@ Declare Function ExecCrtGetKey Cdecl Alias "_getch" () As Long
 Declare Function ExecCrtKeyHit Cdecl Alias "_kbhit" () As Long
 #endif
 
+#ifdef UXB_WITH_ELF64
+Declare Function ExecLinuxConsoleKey Cdecl Alias "uxb_console_key" (ByVal blocking As Long) As LongInt
+#endif
+
 Private Function ExecReadKeyCode(ByVal waitForKey As Integer) As Integer
     Dim keyCode As Integer
     If ExecDebugKeyQueuePop(keyCode) <> 0 Then Return keyCode
-    #ifdef __FB_WIN32__
+    #ifdef UXB_WITH_ELF64
+        Return ExecLinuxConsoleKey(waitForKey)
+    #elseif defined(__FB_WIN32__)
         If waitForKey = 0 AndAlso ExecCrtKeyHit() = 0 Then Return 0
         Return ExecCrtGetKey() And &hFF
     #else
