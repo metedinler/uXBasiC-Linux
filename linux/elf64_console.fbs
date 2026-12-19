@@ -1,0 +1,40 @@
+Private Function ElfUsesCursor(ByRef m As UXBSemanticToCanonicalMIRBridgeResult) As Integer
+    For i As Integer = 0 To m.instructionCount-1
+        With m.instructions(i)
+            If UXBMIRCanonicalId(m.instructions(i)) <> UXB_OPID_MIR_CALL OrElse .operandCount = 0 Then Continue For
+            Select Case UXBExactOpcodeId(.operands(0))
+            Case UXB_OPID_POS, UXB_OPID_CSRLIN: Return 1
+            End Select
+            If UXBMIRPrintService(.operands(0)) = UXB_MIR_PRINT_COMMA Then Return 1
+        End With
+    Next
+    Return 0
+End Function
+
+Private Function ElfConsoleCall(ByVal id As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim target As String, nl As String = Chr(10), args As Integer = ins.operandCount-1
+    Select Case id
+    Case UXB_OPID_CLS: target = "cls"
+    Case UXB_OPID_POS: target = "pos"
+    Case UXB_OPID_CSRLIN: target = "csrlin"
+    Case UXB_OPID_GETKEY, UXB_OPID_INKEY
+        If args < 0 OrElse args > 1 Then Return -1
+        code &= "mov edi, " & IIf(id = UXB_OPID_GETKEY, "1", "0") & nl & "call uxb_console_key" & nl
+        Return 1
+    Case UXB_OPID_LOCATE, UXB_OPID_COLOR
+        If args < 1 OrElse args > 2 Then Return -1
+        target = IIf(id = UXB_OPID_COLOR, "color", "locate")
+        code &= "mov rsi, -1" & nl
+        For j As Integer = 1 To args
+            Dim slot As Integer = ElfFind(slots(), used, ins.operands(j))
+            If slot = 0 OrElse ElfScalar(slots(slot).carrier) = 0 OrElse ElfIsFloat(slots(slot).carrier) OrElse slots(slot).carrier = UXB_TID_STRING Then Return -1
+            Dim reg As String = ElfArgRegister(j)
+            code &= ElfResolve(slots(), slot, "r10") & ElfLoadBits(slots(), slot, "r10", reg)
+        Next
+        args = 0
+    Case Else: Return 0
+    End Select
+    If args <> 0 Then Return -1
+    code &= "call uxb_console_" & target & nl
+    Return 1
+End Function

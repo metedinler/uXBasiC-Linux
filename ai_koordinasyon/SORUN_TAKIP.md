@@ -13715,3 +13715,28 @@ genel tuzaktan önce host_call4 ile tanıyı iletiyor.
 Paket koşusu 15/15, bağımsız ELF64 koşusu 379/379 geçti. Paket ikilisi
 R2 koşusundakiyle aynı. Sayısal IR, bellek, FFI ve iki semantik kontrol
 geçti. Metin taraması dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+### KAPSAM-190 • Linux 340 ve 341 • Kısmi ilerleme
+
+Linux 340 derleyicisiyle ilk koşu 4485/4520 geçti. Linux 339 ile
+karşılaştırmada cursor, unicode_cursor, nonblocking ve key_state düzeldi.
+Aynı ikiliyle 341 koşusuna EVENT, SLOT, ON, OFF, TRIGGER, DECLARE ve
+WSTRING için 31 yürütme ve 15 hata örneği eklendi. Yeni 230 kontrolün
+tamamı geçti. Her iki karşılaştırmada önceki sonuçlarda gerileme yok.
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_341.tsv) içinde ELF64 için 321 SAMPLE_PASS,
+15 REMOVED_PASS, 67 FAIL, 17 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4715/4750 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 950/950,
+ELF64 915/950. Bağımsız ELF64 koşusu 379/379 geçti. Sayısal IR, bellek,
+FFI ve semantik kontroller geçti. Tarama dispatch 0, arşiv 609 ve diğer 25
+eşleşme bildirdi.
+
+### KAPSAM-203 • Linux konsol ve klavye • Kısmi
+
+ELF64 metin çıktısında UTF-8 kod noktalarını ve 14 sütunluk virgül
+duraklarını izliyor. Terminal denetim dizileri yönlendirilmiş çıktıya
+yazılmıyor. linux/test_console.sh paketten 20/20 geçti. Hazır AZ
+baytları yerel INKEY çağrılarında 65 ve 90 verdi. Terminal renkleri
+ve özel tuş dizileri sınanmadı. Bir sözde terminalde önceden yüklenen AB
+baytlarında AST ve MIR ilk INKEY için 65 yerine 0 verdi. GETKEY daha sonra
+65 okudu. Bu nedenle klavye kuyruğu eşliği açık kaldı.

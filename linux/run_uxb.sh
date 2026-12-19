@@ -37,6 +37,7 @@ trap 'rm -rf -- "$tmp"' EXIT
     test -s "$tmp/main.s"
 ) >>"$elfLog" 2>&1
 libs=()
+if grep -q "^call uxb_console_" "$tmp/main.s"; then libs+=("$root/linux/elf64_console_runtime.c"); fi
 if grep -Eqx "call __uxb_rt_(mutex_new|lock_mark|lock_release_to|sync_enter|sync_leave|task_[a-z_]+|file_[a-z_]+|randomize_seed|rnd_f64|timer_f64|val_f64|rational|print_rational|(list|dict|set)_[a-z_]+|data_append|data_read|data_restore)" "$tmp/main.s"; then
     libs+=(-luxb_runtime)
 fi

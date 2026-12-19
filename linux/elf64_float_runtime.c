@@ -2,9 +2,9 @@
 #include <stdio.h>
 
 // Match UXBFloatToText, including the spelling of non-finite values.
-void uxb_print_float(int digits, double value) {
-    if (value == 0.0) fputs("0", stdout);
-    else if (isnan(value)) fputs("NAN", stdout);
-    else if (isinf(value)) fputs(signbit(value) ? "-INF" : "INF", stdout);
-    else printf("%.*g", digits, value);
+int uxb_print_float(int digits, double value) {
+    if (value == 0.0) return printf("0");
+    else if (isnan(value)) return printf("NAN");
+    else if (isinf(value)) return printf("%s", signbit(value) ? "-INF" : "INF");
+    else return printf("%.*g", digits, value);
 }

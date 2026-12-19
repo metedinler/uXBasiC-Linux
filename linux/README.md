@@ -646,3 +646,10 @@ interpreter, ELF64 captures string bytes on entry and iterates by code point.
 Run `linux/test_gosub.sh` for labels, nested GOSUB and error 9301 after
 an extra RETURN. Linux ELF64 uses a per-routine stack of continuation
 numbers and checks a limit of 4096 active GOSUB calls per invocation.
+
+### Console
+
+Run `linux/test_console.sh` for cursor position, Unicode text, comma
+zones and INKEY. Linux terminal controls are sent only on a terminal.
+Redirected output retains logical row and column tracking. The extra
+native input check uses two preloaded bytes to avoid a producer race.

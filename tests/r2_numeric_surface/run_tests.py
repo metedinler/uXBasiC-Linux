@@ -159,6 +159,29 @@ def main():
         (positive / (stem + ".uxb")).write_bytes((ref_root / (case + ".uxb")).read_bytes())
         (positive / "expected" / (stem + ".txt")).write_bytes((ref_root / "expected" / (case + ".txt")).read_bytes())
     engines = ("AST","MIR","JS","WASM","ELF64") if sys.argv[3:] == ["--linux"] else six.ENGINES + (("ELF64",) if len(sys.argv) == 4 else ())
+    # Run the companion suites with this compiler and these exact engines.
+    companion_errors = []
+    if sys.argv[3:] == ["--linux"]:
+        import check_declare, check_events
+        wide = fixture_root.parent / "r2_wstring_each"
+        for folder, programs, errors in (
+                (check_events.SUITE, check_events.PROGRAMS, check_events.DIAGNOSTICS),
+                (check_declare.SUITE, check_declare.PROGRAMS, check_declare.DIAGNOSTICS),
+                (wide, ("wstring_each", "wstring_assign", "wstring_astral"),
+                 {"negative_invalid": "cannot convert TYPE_I32 to TYPE_WSTRING"})):
+            for stem in programs:
+                if stem in positives:
+                    raise ValueError(f"duplicate fixture {stem}")
+                positives.append(stem)
+                for rel in (Path(stem + ".uxb"), Path("expected", stem + ".txt")):
+                    (positive / rel).write_bytes((folder / rel).read_bytes())
+            for stem, message in errors.items():
+                source = folder / (stem + ".uxb")
+                if folder == wide:
+                    alias = out / "invalid_wstring.uxb"
+                    alias.write_bytes(source.read_bytes())
+                    source = alias
+                companion_errors.append((source.resolve(), message))
     parity = out / "six_engines"
 
     compact = os.environ.get("UXB_R2_COMPACT") == "1"
@@ -242,6 +265,7 @@ def main():
         source = out / f"invalid_{name}.uxb"
         source.write_text(code + "\n", encoding="utf-8")
         negatives.append((source, message))
+    negatives.extend(companion_errors)
     for name, (code, message) in REJECTIONS.items():
         source = out / (name + ".uxb")
         source.write_text(code + "\n", encoding="utf-8")

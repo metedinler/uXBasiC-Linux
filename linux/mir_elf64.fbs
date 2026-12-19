@@ -177,6 +177,7 @@ End Function
 #include once "elf64_array_refs.fbs"
 #include once "elf64_records.fbs"
 #include once "elf64_tasks.fbs"
+#include once "elf64_console.fbs"
 #include once "../src/mir/mir_lock_service.bi"
 #include once "elf64_locks.fbs"
 #include once "elf64_ffi.fbs"
@@ -219,7 +220,7 @@ Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlo
     Return 1
 End Function
 
-Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
+Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModule, ByRef m As UXBSemanticToCanonicalMIRBridgeResult, routines() As UxbElfRoutine, ByVal fn As Integer, ByRef ro As String, ByRef body As String, ByRef usesDivision As Integer, ByRef usesModulo As Integer, ByRef why As String) As Integer
     Dim firstIdx As Integer = routines(fn).startIdx
     Dim endIdx As Integer = routines(fn+1).startIdx
     Dim span As Integer = endIdx-firstIdx
@@ -521,7 +522,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim roundId As Integer = UXBRoundModeId(ins->operands(0))
             Dim taskId As Integer = UXBMIRTaskService(ins->operands(0))
             Dim lockId As Integer = UXBMIRLockService(ins->operands(0))
-            If lockId Then
+            Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
+            If consoleCall < 0 Then Return 0
+            If consoleCall Then
+                If ins->resultName = "" Then Continue For
+            ElseIf lockId Then
                 If ElfLockService(lockId, *ins, slots(), used, code, ro, destType) = 0 Then Return 0
                 If ins->resultName = "" Then Continue For
             ElseIf taskId Then
@@ -560,11 +565,14 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If ElfCollectionCall(collId, *ins, slots(), used, destType, code, collPrint) = 0 Then Return 0
                 If collPrint Then i += 1: Continue For
                 If i+1 < endIdx AndAlso UXBMIRCanonicalId(m.instructions(i+1)) = UXB_OPID_MIR_STORE_LOCAL AndAlso m.instructions(i+1).resultName = "__result__" AndAlso m.instructions(i+1).operands(0) = ins->resultName Then i += 1: Continue For
+            ElseIf argc = 1 AndAlso printId = UXB_MIR_PRINT_COMMA Then
+                code &= "call uxb_console_comma" & nl
+                Continue For
             ElseIf argc = 1 AndAlso printId = UXB_MIR_PRINT_SPACE Then
-                code &= "mov edi, 32" & nl & "call putchar@PLT" & nl
+                code &= "mov edi, 32" & nl & IIf(trackCursor, "call uxb_console_char", "call putchar@PLT") & nl
                 Continue For
             ElseIf argc = 1 AndAlso printId = UXB_MIR_PRINT_LINE Then
-                code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
+                code &= "mov edi, 10" & nl & IIf(trackCursor, "call uxb_console_char", "call putchar@PLT") & nl
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
                 If slots(rhs).carrier = ELF_RATIONAL Then
@@ -575,11 +583,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                     code &= ElfLoadFloat(slots(), rhs, "r11", "xmm0")
                     code &= "mov edi, " & IIf(slots(rhs).carrier = UXB_TID_F32, "7", "16") & nl
                     code &= "call uxb_print_float" & nl
+                    If trackCursor Then code &= "mov edi, eax" & nl & "call uxb_console_advance" & nl
                     Continue For
                 End If
                 If slots(rhs).carrier = UXB_TID_ARRAY OrElse (slots(rhs).carrier = UXB_TID_PTR AndAlso slots(rhs).nullLiteral = 0) Then Return 0
-                If slots(rhs).carrier = UXB_TID_STRING AndAlso (slots(rhs).staticText = 0 OrElse InStr(slots(rhs).literalText, Chr(0)) > 0) Then
-                    code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & "call uxb_text_print" & nl
+                If slots(rhs).carrier = UXB_TID_STRING AndAlso (trackCursor OrElse slots(rhs).staticText = 0 OrElse InStr(slots(rhs).literalText, Chr(0)) > 0) Then
+                    code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & IIf(trackCursor, "call uxb_console_text", "call uxb_text_print") & nl
                     Continue For
                 End If
                 Dim fmt As String = IIf(slots(rhs).carrier = UXB_TID_STRING, ".Ltxt", ".Lnum")
@@ -587,6 +596,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "lea rdi, [rip+" & fmt & "]" & nl & "mov rsi, " & ElfOperand(slots(), rhs, "r11") & nl
                 If slots(rhs).carrier = UXB_TID_STRING Then code &= "add rsi, 8" & nl
                 code &= "xor eax, eax" & nl & "call printf@PLT" & nl
+                If trackCursor Then code &= "mov edi, eax" & nl & "call uxb_console_advance" & nl
                 Continue For
             ElseIf builtinId = UXB_OPID_STR AndAlso argc = 2 AndAlso rhs > 0 AndAlso slots(rhs).carrier = UXB_TID_STRING AndAlso destType = UXB_TID_STRING Then
                 ' MAGIC TOSTRING already produced text. The outer STR owns a copy.
@@ -883,10 +893,11 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     Dim nl As String = Chr(10), ro As String = ".section .rodata" & nl
     ro &= ".Lnum: .asciz " & Chr(34) & "%lld" & Chr(34) & nl & ".Ltxt: .asciz " & Chr(34) & "%s" & Chr(34) & nl
     ro &= ".Lunsigned: .asciz " & Chr(34) & "%llu" & Chr(34) & nl
+    Dim trackCursor As Integer = ElfUsesCursor(m)
     Dim body As String, usesDivision As Integer, usesModulo As Integer
     For fn As Integer = 0 To m.functionCount-1
         If routines(fn).reachable = 0 Then Continue For
-        If ElfRoutine(model, m, routines(), fn, ro, body, usesDivision, usesModulo, why) = 0 Then Return 0
+        If ElfRoutine(trackCursor, model, m, routines(), fn, ro, body, usesDivision, usesModulo, why) = 0 Then Return 0
         If routines(fn).spawned Then body &= ElfSpawnThunk(routines(fn), fn)
     Next
     Dim f As Integer = FreeFile
