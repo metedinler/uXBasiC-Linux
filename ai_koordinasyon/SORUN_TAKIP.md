@@ -13479,3 +13479,25 @@ Kontrollü hata testi geçti. Çok büyük işlemlerde tüm motorlarda aynı sı
 ve tanı henüz doğrulanmadı. Kayıt ömrü ve çok uzun döngüler ayrıca sınanmalı.
 
 Bağımsız ELF64 koşusu 371 PASS. Paketten kesir 70/70, koleksiyon 80/80, döndürme ve Unicode 30/30, REF 55 PASS. Paket derleyicisi test edilen ikiliyle bayt düzeyinde aynı.
+
+### KAPSAM-190 • Linux 323 • Kısmi ilerleme
+
+[490 R2 öğesi](../docs/analiz/R2_LINUX_323.tsv) için 4475 denetimden
+4351'i geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 895/895.
+ELF64 771/895. Motor başına 603 ret kontrolü ve 292 yürütme var.
+320 ile karşılaştırmada 10 ELF64 örneği düzeldi, kayıp ve gerileme yok.
+Bağımsız ELF64 koşusu 379 PASS. Sayısal IR denetimi geçti. Tarayıcı
+dispatch 0, arşiv 609 ve diğer 25 eşleşme bildiriyor.
+
+### KAPSAM-194 • ELF64 dosya kanalları • Kısmi
+
+Ortak MIR dosya hizmetleri Linux çalışma zamanına bağlandı. GET sonucu
+32 bit işaretli tamsayıyla taşınıyor. INPUTF için F64 değerinden I32'ye
+kesme hem pozitif hem negatif sayılarda sınandı. Metin, BINARY ve RANDOM
+dosyalarında 45/45 bayt karşılaştırması geçti. Kompakt test koşusu artık
+truncate.txt dosyasını karşılaştırmadan önce silmiyor. Bulunmayan dosya
+için ELF64 çıkış kodu 1 ve takip eden PRINT çalışmadı.
+
+Açık konular arasında gömülü NUL, sayısal PRINT # öğeleri ve motorlar
+arası hata tanısı eşitliği var. GET için çalışma zamanı -1 dönüşünde
+geçerli değer ile kısa okumayı ayıramıyor. Tam dosya desteği açık kalıyor.

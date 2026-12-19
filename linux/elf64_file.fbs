@@ -1,0 +1,60 @@
+' SysV file calls. The runtime accepts C strings and returns borrowed line data.
+Private Function ElfFileCall(ByVal service As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10), target As String
+    Dim args As Integer = ins.operandCount - 1, required As Integer = 1
+    Dim strings As Integer = 0, checkSuccess As Integer = 0
+    Select Case service
+    Case UXB_MIR_FILE_OPEN
+        target = "open": strings = 2: checkSuccess = 1
+        required = 4
+        If args = 3 Then required = 3: code &= "xor ecx, ecx" & nl
+    Case UXB_MIR_FILE_CLOSE
+        target = "close": checkSuccess = 1
+    Case UXB_MIR_FILE_SEEK
+        target = "seek": required = 2
+    Case UXB_MIR_FILE_EOF: target = "eof"
+    Case UXB_MIR_FILE_LOF: target = "lof"
+    Case UXB_MIR_FILE_INPUTF: target = "input_line"
+    Case UXB_MIR_FILE_PRINT_BEGIN: target = "print_begin"
+    Case UXB_MIR_FILE_PRINT_ITEM
+        target = "print_text": strings = 2: required = 2
+    Case UXB_MIR_FILE_PRINT_END
+        target = "print_end": required = 0: checkSuccess = 1
+    Case UXB_MIR_FILE_GET, UXB_MIR_FILE_PUT
+        Dim writing As Integer = service = UXB_MIR_FILE_PUT
+        target = IIf(writing, "put", "get")
+        checkSuccess = writing
+        required = IIf(writing, 4, 3)
+        If args < required - 2 OrElse args > required Then Return 0
+        If args = required - 2 Then code &= "mov rsi, -1" & nl
+        If args < required Then code &= "xor edx, edx" & nl
+        required = args
+    Case Else: Return 0
+    End Select
+    If args <> required Then Return 0
+    Dim regs(1 To 4) As String = {"rdi", "rsi", "rdx", "rcx"}
+    For j As Integer = 1 To args
+        Dim item As Integer = ElfFind(slots(), used, ins.operands(j))
+        If item <= 0 Then Return 0
+        Dim reg As String = regs(j)
+        If service = UXB_MIR_FILE_PUT AndAlso j = args Then reg = "rcx"
+        code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", reg)
+        If j <= strings Then
+            If slots(item).carrier <> UXB_TID_STRING Then Return 0
+            code &= "lea rax, [" & reg & "+8]" & nl & "test " & reg & ", " & reg & nl & "cmovnz " & reg & ", rax" & nl
+        ElseIf ElfArrayWidth(slots(item).carrier) = 0 OrElse ElfIsFloat(slots(item).carrier) Then
+            Return 0
+        End If
+    Next
+    code &= "call __uxb_rt_file_" & target & nl
+    If checkSuccess Then code &= "test rax, rax" & nl & "jz .Lfile_failure" & nl
+    Select Case service
+    Case UXB_MIR_FILE_SEEK, UXB_MIR_FILE_LOF
+        code &= "test rax, rax" & nl & "js .Lfile_failure" & nl
+    Case UXB_MIR_FILE_INPUTF
+        code &= "sub rsp, 16" & nl & "mov [rsp], rax" & nl & "mov rdi, rax" & nl
+        code &= "call __uxb_rt_strlen" & nl & "mov rsi, rax" & nl
+        code &= "mov rdi, [rsp]" & nl & "add rsp, 16" & nl & "call uxb_text_from_bytes" & nl
+    End Select
+    Return 1
+End Function

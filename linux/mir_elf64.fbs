@@ -1,5 +1,6 @@
 #ifndef UXB_LINUX_ELF64
 #define UXB_LINUX_ELF64
+#include once "../src/mir/mir_file_service.bi"
 #include once "../src/mir/mir_rational_service.bi"
 Const ELF_RATIONAL As Integer = -1001
 #include once "../src/mir/mir_print_service.bi"
@@ -170,6 +171,7 @@ End Sub
 #include once "elf64_ffi.fbs"
 #include once "elf64_text.fbs"
 #include once "elf64_collections.fbs"
+#include once "elf64_file.fbs"
 #include once "elf64_rational.fbs"
 
 Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
@@ -449,7 +451,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim collId As Integer = UXBMIRCollectionService(ins->operands(0))
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
             Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
-            If ratId Then
+            Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
+            If fileId Then
+                If ElfFileCall(fileId, *ins, slots(), used, code) = 0 Then Return 0
+                If fileId = UXB_MIR_FILE_GET Then destType = UXB_TID_I32
+                If ins->resultName = "" Then Continue For
+            ElseIf ratId Then
                 If ElfRationalCall(ratId, *ins, slots(), used, destType, code) = 0 Then Return 0
             ElseIf collId Then
                 Select Case collId
@@ -586,7 +593,8 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 Continue For
             End If
             If slots(lhs).carrier = UXB_TID_ARRAY Then Return 0
-            If ElfIsFloat(slots(lhs).carrier) AndAlso ElfIsFloat(destType) = 0 Then Return 0
+            Dim truncateI32 As Integer = (opId = UXB_OPID_MIR_CAST AndAlso destType = UXB_TID_I32 AndAlso slots(lhs).carrier = UXB_TID_F64)
+            If ElfIsFloat(slots(lhs).carrier) AndAlso ElfIsFloat(destType) = 0 AndAlso truncateI32 = 0 Then Return 0
             If ElfIsFloat(destType) AndAlso (opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT) Then Return 0
             If opId = UXB_OPID_MIR_CAST AndAlso (destType = UXB_TID_BOOL OrElse destType = UXB_TID_STRING) Then Return 0
             ' FINALLY saves the text payload before running its body. The
@@ -597,6 +605,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If (slots(lhs).carrier = UXB_TID_STRING) <> (destType = UXB_TID_STRING) Then Return 0
                 code &= ElfLoadBits(slots(), lhs, "r10", "rax")
             End If
+            If truncateI32 Then code &= "movq xmm0, rax" & nl & "cvttsd2si rax, xmm0" & nl & "movsxd rax, eax" & nl
             If destType = ELF_RATIONAL Then
                 If opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT Then Return 0
                 If slots(lhs).carrier <> ELF_RATIONAL Then
@@ -788,6 +797,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     If usesModulo Then ElfEmitError f, ".Lmodzero", "modulo by zero"
     If InStr(body, ".Llist_index") Then ElfEmitError f, ".Llist_index", "LIST index out of range"
     If InStr(body, ".Ldict_key") Then ElfEmitError f, ".Ldict_key", "DICT key not found"
+    If InStr(body, ".Lfile_failure") Then ElfEmitError f, ".Lfile_failure", "file operation failed"
     If InStr(body, ".Lcoll_failure") Then ElfEmitError f, ".Lcoll_failure", "invalid collection operation"
     If InStr(body, ".Lcoll_kind") Then ElfEmitError f, ".Lcoll_kind", "unsupported collection value type"
     If InStr(body, ".Lexpired_ref") Then ElfEmitError f, ".Lexpired_ref", "invalid or expired REF generation"

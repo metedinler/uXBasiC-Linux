@@ -26,6 +26,8 @@ def file_oracle(stem, engine):
     # Only the two native Windows executables use CRLF on a Linux host.
     # Interpreters and Node write text files using their host convention.
     newline = "\r\n" if engine in ("AST-x64", "MIR-x64") else os.linesep
+    if stem == "file_truncate":
+        return "truncate.txt", f"39.7{newline}-39.7{newline}".encode("ascii")
     if stem == "file_float":
         return "uxb_roundtrip.txt", f"39.5{newline}FILE{newline}".encode("ascii")
     if stem == "fh_okuma_geri":
@@ -64,7 +66,7 @@ def main():
                       "friend_call", "restricted_inside", "inside_module", "inside_namespace",
                       *OPERATOR_PROGRAMS, "arg_div", "arg_fraction",
                       "shadow_global", "shadow_len", "shadow_ns", "shadow_arity", "nonblocking", "key_state",
-                      "file_alias", "file_many", "file_number", "file_float", "wide", "wide_empty", "wide_lifetime",
+                      "file_alias", "file_many", "file_truncate", "file_number", "file_float", "wide", "wide_empty", "wide_lifetime",
                       "lib_fraction", "lib_sub", "lib_mul", "lib_div", "lib_compare", "lib_implicit", "lib_nested", "lib_order",
                       "lib_wide", "lib_collision", "mutex_local", "lock_distinct",
                       "declare_cdecl", "declare_stdcall", "internal_type_literals", "collection_dynamic", "collection_bool", "collection_payload", "string_keys", "any_none", "unsafe_nested"))
@@ -182,7 +184,7 @@ def main():
             engine = case["engine"]
             ok = case["passed"]
             if stem in ("channel", "binary_seek", "random_records", "fh_okuma_geri",
-                        "file_alias", "file_many", "file_number", "file_float"):
+                        "file_alias", "file_many", "file_truncate", "file_number", "file_float"):
                 name, expected = file_oracle(stem, engine)
                 target = parity / stem / engine / name
                 actual = target.read_bytes() if target.is_file() else None

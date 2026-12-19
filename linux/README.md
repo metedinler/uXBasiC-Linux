@@ -528,3 +528,17 @@ ELF64 kesirleri çalışma zamanı kayıtlarıyla taşır. Tam sayıdan kesre
 atama yeni bir pay/payda çifti oluşturur. Yerel sağlayıcı hesap sırasında
 işaretli 128 bit ara değerler kullanır. Bu sınırı aşan çarpım veya toplam,
 sadeleşmiş sonuç daha küçük olsa bile taşma tanısı verebilir.
+
+### Linux dosya kanalları
+
+`linux/test_file_channels.sh` aynı çalışma dizinine yazan örnekleri her motor
+için ayrı dizinde çalıştırır. Metin ve sayı okuma, birden çok hedef ve
+kesirden I32'ye dönüşüm sınanır. Tam R2 koşusu ayrıca dosyaların baytlarını
+`file_bytes.json` içinde beklenen içerikle karşılaştırır. `linux/test_elf64.sh`
+BINARY, RANDOM ve bulunmayan giriş dosyası örneklerini de çalıştırır.
+
+ELF64, `mir_file_service.bi` içindeki 50–60 numaralı hizmetleri kullanır.
+GET ve PUT yerel çalışma zamanında en çok dört baytlık tamsayı aktarır.
+INPUTF için dönen satır bir sonraki çağrıdan önce uXBasic metnine kopyalanır.
+PRINT # için bu sürüm metin öğelerini destekler. C dizgisi kullanan bu
+arayüzde gömülü NUL içeren veriler kayıpsız taşınamaz.

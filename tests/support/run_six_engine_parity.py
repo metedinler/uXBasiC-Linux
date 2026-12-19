@@ -326,7 +326,7 @@ def main():
                 case['nativeRuntime'] = native_runtime
             # Keep file-oracle outputs until the outer R2 runner verifies their bytes.
             if opts.compact and passed and not any((folder / name).is_file() for name in
-                    ("uxb_roundtrip.txt", "fh_rw.txt", "records.bin", "bytes.bin")):
+                    ("uxb_roundtrip.txt", "truncate.txt", "fh_rw.txt", "records.bin", "bytes.bin")):
                 shutil.rmtree(folder)
             cases.append(case)
         return cases

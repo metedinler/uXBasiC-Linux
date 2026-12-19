@@ -25,9 +25,12 @@ check() {
     done
     echo "PASS $1"
 }
-for case_name in arg_div arg_fraction rational rational_sign list dict set typed_list typed_dict typed_set literal_set literal_dict brackets literal_nested collection_bool collection_payload collection_dynamic string_keys rotations rotation_widths cplen grapheme lengths; do
+for case_name in arg_div arg_fraction file_alias file_many file_number file_truncate file_float rational rational_sign list dict set typed_list typed_dict typed_set literal_set literal_dict brackets literal_nested collection_bool collection_payload collection_dynamic string_keys rotations rotation_widths cplen grapheme lengths; do
     suite="$root/../tests/r2_numeric_surface"
     check "$case_name" "$(cat "$suite/expected/$case_name.txt")" "$suite/$case_name.uxb"
+done
+for name in binary_seek random_records; do
+    check "$name" "$(cat "$suite/expected/$name.txt")" "$root/../tests/wasm_file_provider/$name.uxb"
 done
 check loop_modes_entry $'5\n5\n5\n6\n7' "$root/../tests/loop_modes/entry.uxb"
 check short_circuit $'0\n0\n1\n2\n3\n4' "$root/../tests/loop_modes/short_circuit.uxb"
@@ -102,6 +105,10 @@ check_error() {
     test "$(cat result)" = "$expected_stdout"
     echo "PASS $name"
 }
+check_error missing_input 'file operation failed' '' <<'EOF'
+OPEN "absent-input.txt" FOR INPUT AS #1
+PRINT "unexpected"
+EOF
 check_error neg_delete_field_alias_read "field access on a null object reference" "5" <"$root/../tests/oop_parity/neg_delete_field_alias_read.uxb"
 check_error neg_null_receiver_chain "method call on a null object reference: VALUE" "" <"$root/../tests/oop_parity/neg_null_receiver_chain.uxb"
 check_error null_virtual "method call on a null object reference: SPEAK" "" <"$root/../tests/oop_parity/neg_null_receiver_virtual.uxb"

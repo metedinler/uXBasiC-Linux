@@ -677,7 +677,7 @@ REJECTIONS.update({
     "inputf_missing": ("INPUTF 1,", "INPUT#: target expression expected"),
     "inputf_literal": ("INPUTF 1, 9", "INPUT#: targets must be IDENT"),
 })
-SYNTAX["INPUTF"] = ("file_alias", "file_many", "file_number", "file_float",
+SYNTAX["INPUTF"] = ("file_alias", "file_many", "file_truncate", "file_number", "file_float",
                     "inputf_comma", "inputf_handle", "inputf_missing", "inputf_literal")
 
 REJECTIONS.update({

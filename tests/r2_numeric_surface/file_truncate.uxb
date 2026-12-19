@@ -1,0 +1,11 @@
+OPEN "truncate.txt" FOR OUTPUT AS #3
+PRINT #3, "39.7"
+PRINT #3, "-39.7"
+CLOSE #3
+OPEN "truncate.txt" FOR INPUT AS #3
+DIM a AS I32
+DIM b AS I32
+INPUTF #3, a, b
+CLOSE #3
+PRINT a
+PRINT b
