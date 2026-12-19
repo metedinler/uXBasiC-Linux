@@ -13917,3 +13917,19 @@ docs/analiz/R2_LINUX_360.tsv içinde 405 SAMPLE_PASS, 15 REMOVED_PASS,
 55/55 iç VAL reddi geçti. Dosya türleri 173/173, yanıt dosyaları 10/10
 yürütme ve 50/50 ret verdi. Linux 359 ile ortak testlerde gerileme yok.
 Bağımsız ELF64 379/379 ve dağıtım paketi REF 55/55 geçti.
+
+### KAPSAM-213 • Linux 361 • MIR çağrı seçimleri
+
+ERASE, koleksiyon sabitleri, CHAIN, ZIP, REF ve dış çağrı işaretleri
+ortak anahtar tablosunda sayısal kimliklerle seçiliyor. Yerleşik dönüş
+türleri ve ROUND seçimleri de bu tabloyu kullanıyor. Ad alanı veya metot
+çözümlemesi çağrı hedefini değiştirirse anahtar yeniden hesaplanıyor.
+Mevcut opcode numaraları değişmedi. Kaynak adları ve dışa aktarılan
+tür adları metin olarak kalıyor. Bu adım tüm AST ve MIR dönüşümünü
+tamamlamıyor.
+
+Linux 360 ile 4760 kontrol karşılaştırıldı. Kayıp ve gerileme yok.
+R2 tablosu docs/analiz/R2_LINUX_360.tsv ile bayt düzeyinde aynı.
+İç VAL reddi 55/55, dosya türleri 173/173 ve yanıt dosyaları 10/10
+yürütme ile 50/50 ret verdi. Dört Linux nesne bağlantısı ve 17 ret geçti.
+Bağımsız ELF64 379/379, paket REF 55/55 ve sayısal IR testleri geçti.

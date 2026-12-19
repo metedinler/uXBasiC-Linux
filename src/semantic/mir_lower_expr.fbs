@@ -1757,7 +1757,8 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
         Dim receiverVar As String
         callName = UCase(Trim(n.value))
 
-        If callName = "ERASE" Then
+        Dim callKey As Integer = UXBExactOpcodeId(callName)
+        If callKey = UXB_KEY_CALL_ERASE Then
             If MIRChildCount(ps, nodeIdx) <> 1 Then errText = "mir: ERASE expects exactly one array identifier": Return 0
             Dim eraseArgNode As Integer = MIRChildAt(ps, nodeIdx, 0)
             If ps.ast.nodes(eraseArgNode).kindId <> UXB_AST_KIND_IDENTIFIER Then errText = "mir: ERASE requires array identifier": Return 0
@@ -1768,7 +1769,7 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
             Return 1
         End If
 
-        If callName = "LIST_LITERAL" Then
+        If callKey = UXB_KEY_CALL_LIST_LITERAL Then
             Dim literalHandle As String = MIRNextTemp(tempSeed)
             MIRSetCurrentSourceFromAstNode ps, nodeIdx
             MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, literalHandle, 1, "LIST_NEW"
@@ -1784,7 +1785,7 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
             valueNameOut = literalHandle
             Return 1
         End If
-        If callName = "DICT_LITERAL" Then
+        If callKey = UXB_KEY_CALL_DICT_LITERAL Then
             Dim dictHandle As String = MIRNextTemp(tempSeed)
             MIRSetCurrentSourceFromAstNode ps, nodeIdx
             MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, dictHandle, 1, "DICT_NEW"
@@ -1801,7 +1802,7 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
             valueNameOut = dictHandle
             Return 1
         End If
-        If callName = "SET_LITERAL" Then
+        If callKey = UXB_KEY_CALL_SET_LITERAL Then
             Dim setHandle As String = MIRNextTemp(tempSeed)
             MIRSetCurrentSourceFromAstNode ps, nodeIdx
             MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, setHandle, 1, "SET_NEW"
@@ -1818,8 +1819,8 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
             Return 1
         End If
 
-If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, blkIdx, tempSeed, valueNameOut, errText)
-        If callName = "ZIP" Then Return MIRLowerZipExpr(ps, nodeIdx, module, fnIdx, blkIdx, tempSeed, valueNameOut, errText)
+        If callKey = UXB_KEY_CALL_CHAIN Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, blkIdx, tempSeed, valueNameOut, errText)
+        If callKey = UXB_KEY_CALL_ZIP Then Return MIRLowerZipExpr(ps, nodeIdx, module, fnIdx, blkIdx, tempSeed, valueNameOut, errText)
 
         ' S-030 Faz 1B: TASK/TASKGROUP alicili metot -> kanonik TASK_* cagrisi.
         If n.left <> -1 And InStr(callName, ".") > 0 Then
@@ -1841,7 +1842,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
         If MIRLowerArrayBoundsCall(ps, nodeIdx, module, fnIdx, blkIdx, tempSeed, valueNameOut, arrayBoundsHandled, errText) = 0 Then Return 0
         If arrayBoundsHandled <> 0 Then Return 1
 
-        If callName = "VARPTR" Or callName = "REF" Then
+        If callKey = UXB_OPID_VARPTR Or callKey = UXB_KEY_CALL_REF Then
             ' S-049: VARPTR was never lowered at all -- every call fell through
             ' to the generic CALL_EXPR path, which the interpreter/x64 dispatch
             ' both treat as an unbound library call. The variable name is a
@@ -1851,7 +1852,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             If MIRChildCount(ps, nodeIdx) <> 1 Then errText = "mir: " & callName & " expects exactly one identifier argument": Return 0
             Dim varptrArgNode As Integer
             varptrArgNode = MIRChildAt(ps, nodeIdx, 0)
-            If callName = "REF" And ps.ast.nodes(varptrArgNode).kindId <> UXB_AST_KIND_IDENTIFIER Then
+            If callKey = UXB_KEY_CALL_REF And ps.ast.nodes(varptrArgNode).kindId <> UXB_AST_KIND_IDENTIFIER Then
                 Dim inlineRefRoot As String, inlineRefField As String, inlineRefType As String
                 Dim inlineRefOffset As Integer, inlineRefSize As Integer
                 If MIRTryResolveInlineFieldArray(ps, varptrArgNode, inlineRefRoot, inlineRefField, inlineRefType, inlineRefOffset, inlineRefSize) = 0 Then
@@ -1872,7 +1873,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Dim varptrTemp As String
             varptrTemp = MIRNextTemp(tempSeed)
             MIRSetCurrentSourceFromAstNode ps, nodeIdx
-            If callName = "REF" Then
+            If callKey = UXB_KEY_CALL_REF Then
                 ' Canonical MIR keeps REF as an array-handle alias so indexed
                 ' access observes the live array storage rather than a raw
                 ' integer address.
@@ -2050,7 +2051,8 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             If isNamespaceCall <> 0 Then callName = namespaceCallTarget
         End If
 
-        If callName = "OFFSETOF" Then
+        If isNamespaceCall <> 0 Then callKey = UXBExactOpcodeId(callName)
+        If callKey = UXB_OPID_OFFSETOF Then
             If MIRChildCount(ps, nodeIdx) <> 2 Then
                 errText = "mir: OFFSETOF expects two arguments"
                 Return 0
@@ -2094,7 +2096,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Return 1
         End If
 
-        If callName = "CODEPTR" Or callName = "LPTR" Then
+        If callKey = UXB_OPID_CODEPTR Or callKey = UXB_OPID_LPTR Then
             ' CODEPTR(routineName)/LPTR(routineName) need the raw identifier
             ' TEXT, not a lowered/evaluated expression -- the x64 backend
             ' resolves it to either a local variable's stack offset or a
@@ -2178,19 +2180,20 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Dim loweredCallName As String
             If MIRResolveMethodCallRoute(ps, nodeIdx, callName, loweredCallName, injectReceiver, receiverVar) <> 0 Then
                 callName = loweredCallName
+                callKey = UXBExactOpcodeId(callName)
             End If
         End If
 
-        If callName = "CALL" And n.firstChild <> -1 Then
-            Dim markerKind As String
-            Dim markerValue As String
-            markerKind = UCase(Trim(ps.ast.nodes(n.firstChild).kind))
+        If callKey = UXB_OPID_CALL And n.firstChild <> -1 Then
+            Dim markerKey As Integer
             Dim markerKindDecisionId As Integer = ps.ast.nodes(n.firstChild).kindNormalizedId
-            markerValue = UCase(Trim(ps.ast.nodes(n.firstChild).value))
-            If (markerKindDecisionId = UXB_AST_KIND_IDENTIFIER Or markerKindDecisionId = UXB_AST_KIND_KEYWORD_REF) And markerValue = "DLL" Then
+            markerKey = UXBExactOpcodeId(UCase(Trim(ps.ast.nodes(n.firstChild).value)))
+            If (markerKindDecisionId = UXB_AST_KIND_IDENTIFIER Or markerKindDecisionId = UXB_AST_KIND_KEYWORD_REF) And markerKey = UXB_KEY_CALL_DLL Then
+                callKey = markerKey
                 callName = "DLL"
                 skipFirstCallChild = 1
-            ElseIf (markerKindDecisionId = UXB_AST_KIND_IDENTIFIER Or markerKindDecisionId = UXB_AST_KIND_KEYWORD_REF) And markerValue = "API" Then
+            ElseIf (markerKindDecisionId = UXB_AST_KIND_IDENTIFIER Or markerKindDecisionId = UXB_AST_KIND_KEYWORD_REF) And markerKey = UXB_KEY_CALL_API Then
+                callKey = markerKey
                 callName = "API"
                 skipFirstCallChild = 1
             End If
@@ -2202,7 +2205,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
         ffiStubId = 0
         ffiArgStart = 0
         callResultType = libCallResult
-        If callName = "DLL" Or callName = "API" Then
+        If callKey = UXB_KEY_CALL_DLL OrElse callKey = UXB_KEY_CALL_API Then
             ffiStubId = MIRFfiCallOrdinal(ps, nodeIdx)
             Dim ffiBasePos As Integer
             ffiBasePos = IIf(skipFirstCallChild <> 0, 1, 0)
@@ -2268,12 +2271,12 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             ' WASM then treats string concatenation as numeric.
             If callResultType = "" Then UXBStep3BuiltinReturnType(callName, callResultType)
             If callResultType = "" Then
-                Select Case callName
-                Case "ABS", "CDBL", "VAL", "ROUND", "ROUND_EVEN", "ROUND_AWAY", "ROUND_TRUNC", "ROUND_FLOOR", "ROUND_CEIL", "SQR", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "RND", "TIMER", "INPUTF"
+                Select Case callKey
+                Case UXB_OPID_ABS, UXB_OPID_CDBL, UXB_OPID_VAL, UXB_KEY_CALL_ROUND, UXB_KEY_CALL_ROUND_EVEN, UXB_KEY_CALL_ROUND_AWAY, UXB_KEY_CALL_ROUND_TRUNC, UXB_KEY_CALL_ROUND_FLOOR, UXB_KEY_CALL_ROUND_CEIL, UXB_OPID_SQR, UXB_OPID_SIN, UXB_OPID_COS, UXB_OPID_TAN, UXB_OPID_ATN, UXB_OPID_EXP, UXB_OPID_LOG, UXB_OPID_RND, UXB_OPID_TIMER, UXB_OPID_INPUTF
                     callResultType = "F64"
-                Case "CSNG"
+                Case UXB_OPID_CSNG
                     callResultType = "F32"
-                Case "ISNAN", "ISINF", "ISFINITE"
+                Case UXB_OP_LEGACY_ISNAN, UXB_OP_LEGACY_ISINF, UXB_OP_LEGACY_ISFINITE
                     callResultType = "BOOLEAN"
                 End Select
             End If
@@ -2283,7 +2286,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
         ' numeric ABI (one value operand) intact for native x64/WASM while the
         ' aliases still share the public ROUND surface and type metadata.
         Dim roundModeNode As Integer = -1
-        If UCase(Trim(callName)) = "ROUND" Then
+        If callKey = UXB_KEY_CALL_ROUND Then
             callName = "ROUND_EVEN"
             Dim rmProbe As Integer = n.firstChild
             If rmProbe <> -1 Then rmProbe = ps.ast.nodes(rmProbe).nextSibling
@@ -2348,7 +2351,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
                 If callFunctionIndex >= 0 AndAlso callParamIndex < module.functions(callFunctionIndex).paramVarCount AndAlso callParamIndex <= UBound(module.functions(callFunctionIndex).paramByRef) Then
                     If module.functions(callFunctionIndex).paramByRef(callParamIndex) <> 0 Then exprArgIsByRef = 1
                 End If
-                If (callName = "LEN" Or callName = "ASC" Or callName = "VAL") And argKind = UXB_AST_KIND_STRING Then
+                If (callKey = UXB_OPID_LEN Or callKey = UXB_OPID_ASC Or callKey = UXB_OPID_VAL) And argKind = UXB_AST_KIND_STRING Then
                     argName = Chr(34) & ps.ast.nodes(ch).value & Chr(34)
                 ElseIf exprArgIsByRef <> 0 AndAlso exprByRefWbCount <= childCount Then
                     If MIRLowerByRefLValueArg(ps, ch, module, fnIdx, blkIdx, tempSeed, exprByRefWb(exprByRefWbCount), argName, errText) = 0 Then Return 0
