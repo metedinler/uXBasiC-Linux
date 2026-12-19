@@ -13817,3 +13817,20 @@ taşıma veya genel kutulama desteği doğrulanmadı. Koleksiyon tutamaçları
 ayrı işleniyor. Paket koşusu 15/15 geçti. Sayısal IR, bellek, FFI ve
 iki semantik kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25
 eşleşme bildirdi.
+
+### KAPSAM-190 • Linux 349 • R2
+
+docs/analiz/R2_LINUX_349.tsv içinde 341 örnek geçti, 49 başarısız,
+15 eksik, 70 eşleşmemiş, 15 kaldırılmış öğenin kontrolü geçti.
+4747/4760 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 952/952,
+ELF64 939/952. Linux 347 ile karşılaştırmada 14 düzeltme, sıfır gerileme.
+Bağımsız ELF64 379/379, paket REF 55/55. Sayısal IR taramasında
+dispatch 0, arşiv 609, diğer 25 eşleşme var.
+
+### KAPSAM-207 • BIGI, BIGF, BIGD ve BALL • Kısmi
+
+Linux ELF64 skaler işlemleri GMP ve MPFR kullanan ortak çalışma zamanına
+bağlandı. Paket koşusunda 14 örnek beş motorda 70/70 geçti.
+30 basamaklı tamsayı, karma hassasiyet ve aralık bölmesi sınandı.
+Değerler kapanışa kadar tutulduğu için uzun döngülerde bellek tüketimi
+artabilir. Dizi ve harici çağrı desteği bu testlerle doğrulanmadı.

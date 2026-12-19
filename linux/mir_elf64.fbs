@@ -61,7 +61,7 @@ End Function
 
 Private Function ElfScalar(ByVal carrier As Integer) As Integer
     Select Case carrier
-    Case ELF_RATIONAL: Return 1
+    Case ELF_RATIONAL, UXB_TID_BIGINT, UXB_TID_BIGF, UXB_TID_BIGD, UXB_TID_BALL: Return 1
     Case UXB_TID_F32, UXB_TID_F64, UXB_TID_U64, UXB_TID_PTR, UXB_TID_I8, UXB_TID_U8, UXB_TID_I16, UXB_TID_U16, UXB_TID_I32, UXB_TID_U32, UXB_TID_I64, UXB_TID_BOOL, UXB_TID_STRING
         Return 1
     End Select
@@ -179,6 +179,7 @@ End Sub
 #include once "../src/mir/mir_class_service.bi"
 #include once "elf64_dispatch.fbs"
 #include once "elf64_storage.fbs"
+#include once "elf64_big.fbs"
 #include once "../src/mir/mir_task_service.bi"
 #include once "../src/mir/isolated_task.fbs"
 Private Function ElfSpawnTarget(ByVal raw As String) As String
@@ -558,7 +559,18 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
             If consoleCall < 0 Then Return 0
             Dim atomicId As Integer = UXBMIRAtomicService(ins->operands(0))
-            If UXBMIRClassService(ins->operands(0)) = UXB_CLASS_INSTANCEOF Then
+            If builtinId = UXB_OPID_BIGINIT Then
+                If ElfBigInit(*ins, slots(), used, destType, code) = 0 Then Return 0
+            ElseIf argc = 2 AndAlso rhs > 0 AndAlso ElfIsBig(slots(rhs).carrier) AndAlso (builtinId = UXB_OPID_STR OrElse printId = UXB_MIR_PRINT_VALUE) Then
+                code &= ElfLoadBits(slots(), rhs, "r11", "rdi")
+                If printId = UXB_MIR_PRINT_VALUE Then
+                    code &= "call uxb_big_print" & nl
+                    If trackCursor Then code &= "mov edi, eax" & nl & "call uxb_console_advance" & nl
+                    Continue For
+                End If
+                code &= "call uxb_big_string" & nl
+                destType = UXB_TID_STRING
+            ElseIf UXBMIRClassService(ins->operands(0)) = UXB_CLASS_INSTANCEOF Then
                 If argc <> 3 OrElse rhs = 0 OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0
                 Dim wanted As Integer = ElfClassIndex(model, ins->operands(2))
                 If wanted < 0 Then Return 0
@@ -691,7 +703,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             If argc <> 1 OrElse lhs = 0 OrElse ElfIsFloat(destType) = 0 OrElse ElfIsFloat(slots(lhs).carrier) = 0 Then Return 0
             code &= ElfLoadBits(slots(), lhs, "r10", "rax") & "btc rax, 63" & nl
         Case UXB_OPID_MIR_LOAD_CONST
-            If destType = ELF_RATIONAL Then
+            If ElfIsBig(destType) Then
+                If argc <> 1 OrElse ins->operands(0) <> "0" Then Return 0
+                code &= "lea rdi, [rip+" & ElfBigTag(destType) & "]" & nl & "xor esi, esi" & nl
+                code &= "mov edx, 1" & nl & "xor ecx, ecx" & nl & "call uxb_big_init" & nl
+            ElseIf destType = ELF_RATIONAL Then
                 If argc <> 1 OrElse ElfLiteral(ins->operands(0), UXB_TID_I64, i, ro, code) = 0 Then Return 0
                 code &= ElfIntegerToRational()
             ElseIf argc <> 1 OrElse ElfLiteral(ins->operands(0), destType, i, ro, code) = 0 Then
@@ -752,7 +768,16 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 code &= ElfLoadBits(slots(), lhs, "r10", "rax")
             End If
             If truncateI32 Then code &= "movq xmm0, rax" & nl & "cvttsd2si rax, xmm0" & nl & "movsxd rax, eax" & nl
-            If destType = ELF_RATIONAL Then
+            If ElfIsBig(destType) OrElse ElfIsBig(slots(lhs).carrier) Then
+                If destType <> slots(lhs).carrier Then Return 0
+                Select Case opId
+                Case UXB_OPID_MIR_NEG
+                    code &= "mov rcx, rax" & nl & "xor eax, eax" & nl
+                    If ElfBigBinary(UXB_OPID_MIR_SUB, UXB_TID_I64, destType, destType, code) = 0 Then Return 0
+                Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_LOAD, UXB_OPID_MIR_STORE, UXB_OPID_MIR_CAST
+                Case Else: Return 0
+                End Select
+            ElseIf destType = ELF_RATIONAL Then
                 If opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT Then Return 0
                 If slots(lhs).carrier <> ELF_RATIONAL Then
                     If ElfArrayWidth(slots(lhs).carrier) = 0 Then Return 0
@@ -765,7 +790,7 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 If ElfAsDouble(slots(lhs).carrier, "rax", "xmm0", code) = 0 Then Return 0
                 code &= "movq rax, xmm0" & nl
             End If
-            If opId = UXB_OPID_MIR_NEG Then
+            If opId = UXB_OPID_MIR_NEG AndAlso ElfIsBig(destType) = 0 Then
                 If destType = UXB_TID_STRING Then Return 0
                 code &= "neg rax" & nl
             ElseIf opId = UXB_OPID_MIR_NOT OrElse opId = UXB_OPID_MIR_BNOT Then
@@ -791,8 +816,11 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             End If
             If opId = UXB_OPID_MIR_POW OrElse opId = UXB_OPID_MIR_IDIV OrElse opId = UXB_OPID_MIR_UIDIV Then usesDivision = 1
             If opId = UXB_OPID_MIR_MOD OrElse opId = UXB_OPID_MIR_UMOD Then usesModulo = 1
-            Dim addressResult As Integer = 0
-            If slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
+            Dim binaryEmitted As Integer = 0
+            If ElfIsBig(slots(lhs).carrier) OrElse ElfIsBig(slots(rhs).carrier) Then
+                If ElfBigBinary(opId, slots(lhs).carrier, slots(rhs).carrier, destType, code) = 0 Then Return 0
+                binaryEmitted = 1
+            ElseIf slots(lhs).carrier = UXB_TID_PTR OrElse slots(rhs).carrier = UXB_TID_PTR Then
                 Dim reverseAdd As Integer = slots(lhs).carrier <> UXB_TID_PTR
                 If reverseAdd AndAlso opId <> UXB_OPID_MIR_ADD Then Return 0
                 Select Case opId
@@ -815,12 +843,12 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                         If ElfSigned(deltaType) = 0 OrElse destType <> UXB_TID_PTR Then Return 0
                         code &= "mov edx, " & IIf(opId = UXB_OPID_MIR_SUB,"1","0") & nl & "call uxb_addr_move" & nl
                     End If
-                    addressResult = 1
+                    binaryEmitted = 1
                 Case Else: Return 0
                 End Select
             End If
-            If addressResult Then
-                ' Already lowered through the checked address runtime.
+            If binaryEmitted Then
+                ' Already emitted by the big number or address runtime.
             ElseIf slots(lhs).carrier = UXB_TID_STRING OrElse slots(rhs).carrier = UXB_TID_STRING OrElse destType = UXB_TID_STRING Then
                 If slots(lhs).carrier <> UXB_TID_STRING OrElse slots(rhs).carrier <> UXB_TID_STRING Then Return 0
                 code &= "mov rdi, rax" & nl & "mov rsi, rcx" & nl
@@ -952,6 +980,8 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     ro &= ".Lnum: .asciz " & Chr(34) & "%lld" & Chr(34) & nl & ".Ltxt: .asciz " & Chr(34) & "%s" & Chr(34) & nl
     ro &= ".Lunsigned: .asciz " & Chr(34) & "%llu" & Chr(34) & nl
     Dim trackCursor As Integer = ElfUsesCursor(m)
+    ro &= ".Lbig_i: .asciz ""BIGI""" & nl & ".Lbig_f: .asciz ""BIGF""" & nl
+    ro &= ".Lbig_d: .asciz ""BIGD""" & nl & ".Lbig_ball: .asciz ""BALL""" & nl
     Dim body As String, usesDivision As Integer, usesModulo As Integer
     For fn As Integer = 0 To m.functionCount-1
         If routines(fn).reachable = 0 Then Continue For

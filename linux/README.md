@@ -659,3 +659,12 @@ native input check uses two preloaded bytes to avoid a producer race.
 Run `linux/test_atomic.sh` to compare the six atomic methods and signed
 compound division across five engines. Native methods operate on aligned
 scalar slots. This test checks method semantics in a single thread.
+
+### Arbitrary precision
+
+Run `linux/test_big.sh` for BIGI, BIGF, BIGD and BALL. ELF64 links
+libuxb_bigfp.so for these programs. Keep the packaged runtime library
+with the executable and install its GMP and MPFR dependencies. The native
+runtime retains immutable values until shutdown. Long loops may accumulate
+intermediate values. The scalar tests cover mixed precision and do not
+establish arbitrary-precision array or foreign-call support.

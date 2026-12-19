@@ -17,6 +17,13 @@ End Function
 Private Function ElfReferenceCarrier(ByRef model As MIRModule, ByVal tid As Integer, ByVal spelling As String) As Integer
     tid = ElfTextCarrier(tid)
     If tid <> UXB_TID_NAMED Then Return tid
+    Dim paren As Integer = InStr(spelling, "(")
+    If paren > 1 Then
+        Dim baseType As Integer = UXBMIRTypeId(Trim(Left(spelling, paren-1)))
+        Select Case baseType
+        Case UXB_TID_BIGF, UXB_TID_BIGD, UXB_TID_BALL: Return baseType
+        End Select
+    End If
     Select Case UCase(Trim(spelling))
     Case "TASK", "TASKGROUP", "MUTEX": Return UXB_TID_I64
     End Select

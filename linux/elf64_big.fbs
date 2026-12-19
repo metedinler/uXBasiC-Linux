@@ -1,0 +1,76 @@
+#include once "../src/mir/mir_big_service.bi"
+
+Private Function ElfIsBig(ByVal tid As Integer) As Integer
+    Select Case tid
+    Case UXB_TID_BIGINT, UXB_TID_BIGF, UXB_TID_BIGD, UXB_TID_BALL: Return 1
+    End Select
+    Return 0
+End Function
+
+Private Function ElfBigTag(ByVal tid As Integer) As String
+    Select Case tid
+    Case UXB_TID_BIGINT: Return ".Lbig_i"
+    Case UXB_TID_BIGF: Return ".Lbig_f"
+    Case UXB_TID_BIGD: Return ".Lbig_d"
+    Case UXB_TID_BALL: Return ".Lbig_ball"
+    End Select
+    Return ""
+End Function
+
+' Argument encoding at the Linux C adapter boundary. Big values retain the
+' immutable runtime pointer so the original precision survives every copy.
+Private Function ElfBigSource(ByVal tid As Integer, ByVal kind As Integer) As Integer
+    If tid = kind Then Return 0
+    Select Case tid
+    Case UXB_TID_I8, UXB_TID_I16, UXB_TID_I32, UXB_TID_I64: Return 1
+    Case UXB_TID_U8, UXB_TID_U16, UXB_TID_U32, UXB_TID_U64: Return 2
+    Case UXB_TID_F32, UXB_TID_F64: Return 3
+    Case UXB_TID_STRING: Return 4
+    End Select
+    Return -1
+End Function
+
+Private Function ElfBigInit(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal dest As Integer, ByRef code As String) As Integer
+    If ins.operandCount < 3 OrElse ins.operandCount > 4 OrElse ElfIsBig(dest) = 0 Then Return 0
+    Dim item As Integer = ElfFind(slots(), used, ins.operands(2))
+    If item <= 0 Then Return 0
+    Dim kind As Integer = ElfBigSource(slots(item).carrier, dest), nl As String = Chr(10)
+    If kind < 0 Then Return 0
+    code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", "rsi")
+    code &= "xor ecx, ecx" & nl
+    If ins.operandCount = 4 Then
+        Dim prec As Integer = ElfFind(slots(), used, ins.operands(3))
+        If prec <= 0 Then Return 0
+        Dim pk As Integer = ElfBigSource(slots(prec).carrier, dest)
+        If pk <> 1 AndAlso pk <> 2 Then Return 0
+        code &= ElfResolve(slots(), prec, "r10") & ElfLoadBits(slots(), prec, "r10", "rcx")
+    End If
+    code &= "lea rdi, [rip+" & ElfBigTag(dest) & "]" & nl & "mov edx, " & ElfNum(kind) & nl & "call uxb_big_init" & nl
+    Return 1
+End Function
+
+' Input bits in RAX and RCX. Binary operation zero requests comparison.
+Private Function ElfBigBinary(ByVal opId As Integer, ByVal a As Integer, ByVal b As Integer, ByRef dest As Integer, ByRef code As String) As Integer
+    Dim tid As Integer = IIf(ElfIsBig(a), a, b), nl As String = Chr(10)
+    Dim ka As Integer = ElfBigSource(a, tid), kb As Integer = ElfBigSource(b, tid)
+    If ka < 0 OrElse kb < 0 OrElse ka > 3 OrElse kb > 3 Then Return 0
+    Dim op As Integer = UXBBigOperationId(opId)
+    If op Then
+        If UXBBigAllows(tid, op) = 0 Then Return 0
+        dest = tid
+    Else
+        Select Case opId
+        Case UXB_OPID_MIR_EQ, UXB_OPID_MIR_NE, UXB_OPID_MIR_LT, UXB_OPID_MIR_LE, UXB_OPID_MIR_GT, UXB_OPID_MIR_GE
+            dest = UXB_TID_BOOL
+        Case Else: Return 0
+        End Select
+    End If
+    code &= "lea rdi, [rip+" & ElfBigTag(tid) & "]" & nl & "mov esi, " & ElfNum(op) & nl
+    code &= "mov rdx, rax" & nl & "mov r8d, " & ElfNum(ka) & nl & "mov r9d, " & ElfNum(kb) & nl
+    code &= "call uxb_big_binary" & nl
+    If op = 0 Then
+        code &= "xor ecx, ecx" & nl
+        Return ElfBinary(opId, code)
+    End If
+    Return 1
+End Function
