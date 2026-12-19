@@ -634,3 +634,9 @@ It checks repeated acquisition after normal and nonlocal exits and the
 SELF_DEADLOCK diagnostic for recursive acquisition through a procedure.
 The Linux backend calls the runtime lock stack for explicit lock groups.
 This suite does not establish automatic synchronization of shared data.
+
+### String iteration
+
+Run `linux/test_text_each.sh` for UTF-8 FOR EACH and DO EACH, nested and
+empty loops, BREAK VALUE and array regression coverage. Like the MIR
+interpreter, ELF64 captures string bytes on entry and iterates by code point.

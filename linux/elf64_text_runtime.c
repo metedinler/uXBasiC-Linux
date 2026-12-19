@@ -298,3 +298,36 @@ int64_t uxb_text_instr(const Text *text, const Text *needle, int64_t start) {
                                     needle->bytes, count);
     return p ? (p - text->bytes) + 1 : 0;
 }
+
+/* The MIR string iterator captures its source even for a LIVE variable.
+   NEXT lends the current item to the normal copying text store. */
+typedef struct {
+    Text *source, *item;
+    size_t position;
+} TextEach;
+_Static_assert(sizeof(TextEach) == 24, "ELF64 string EACH frame");
+
+void uxb_string_each_close(TextEach *it) {
+    free(it->source);
+    free(it->item);
+    *it = (TextEach){0};
+}
+
+TextEach *uxb_string_each_open(TextEach *it, const Text *source) {
+    uxb_string_each_close(it);
+    it->source = uxb_text_copy(source);
+    return it;
+}
+
+Text *uxb_string_each_next(TextEach *it) {
+    const Text *s = it->source;
+    if (it->position >= uxb_text_length(s)) return NULL;
+    const unsigned char *p = s->bytes + it->position;
+    size_t width = (*p & 0xe0) == 0xc0 ? 2 : (*p & 0xf0) == 0xe0 ? 3 :
+                   (*p & 0xf8) == 0xf0 ? 4 : 1;
+    if (width > s->length - it->position) width = s->length - it->position;
+    free(it->item);
+    it->item = uxb_text_from_bytes((const char *)p, width);
+    it->position += width;
+    return it->item;
+}

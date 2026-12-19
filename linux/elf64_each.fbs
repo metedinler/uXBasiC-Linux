@@ -1,46 +1,62 @@
 ' Included inside ElfRoutine. Positive identifiers select a record layout,
 ' negative identifiers encode a scalar carrier, zero means no iterator.
         Case UXB_OPID_MIR_ITER_CREATE
-            If argc <> 3 OrElse lhs = 0 OrElse slots(lhs).carrier <> UXB_TID_ARRAY Then Return 0
-            eachLayout = slots(lhs).recordId
-            Dim stride As Integer, kindText As String
-            If eachLayout > 0 Then
-                stride = gTypeLayouts(eachLayout-1).sizeBytes
-                kindText = "ARRAY:" & gTypeLayouts(eachLayout-1).typeName & ":" & ElfNum(stride)
+            If argc <> 3 OrElse lhs = 0 Then Return 0
+            If slots(lhs).carrier = UXB_TID_STRING Then
+                If ins->operands(1) <> """STRING""" Then Return 0
+                If ins->operands(2) <> """SNAPSHOT""" AndAlso ins->operands(2) <> """LIVE""" Then Return 0
+                If frameWords = 0 Then frameWords = UBound(slots)
+                frameWords += 3
+                Dim textIt As String = "lea rdi, [rbp-" & ElfNum(frameWords*8) & "]" & nl
+                initCode &= "mov " & ElfMem(frameWords) & ", 0" & nl & "mov " & ElfMem(frameWords-1) & ", 0" & nl
+                cleanup &= textIt & "call uxb_string_each_close" & nl
+                code &= textIt & "mov rsi, " & ElfOperand(slots(), lhs, "r10") & nl & "call uxb_string_each_open" & nl
+                eachLayout = ELF_STRING_ITERATOR
             Else
-                ' Scalar slots occupy a qword even for narrow source types.
-                Dim elem As Integer = slots(lhs).elementId
-                If ElfElementWidth(elem) = 0 OrElse elem = UXB_TID_NAMED Then Return 0
-                eachLayout = -elem
-                stride = 8
-                kindText = "ARRAY:" & Mid(UXBMIRTypeNameFromId(elem), 6) & ":" & ElfNum(ElfElementWidth(elem))
+                If slots(lhs).carrier <> UXB_TID_ARRAY Then Return 0
+                eachLayout = slots(lhs).recordId
+                Dim stride As Integer, kindText As String
+                If eachLayout > 0 Then
+                    stride = gTypeLayouts(eachLayout-1).sizeBytes
+                    kindText = "ARRAY:" & gTypeLayouts(eachLayout-1).typeName & ":" & ElfNum(stride)
+                Else
+                    ' Scalar slots occupy a qword even for narrow source types.
+                    Dim elem As Integer = slots(lhs).elementId
+                    If ElfElementWidth(elem) = 0 OrElse elem = UXB_TID_NAMED Then Return 0
+                    eachLayout = -elem
+                    stride = 8
+                    kindText = "ARRAY:" & Mid(UXBMIRTypeNameFromId(elem), 6) & ":" & ElfNum(ElfElementWidth(elem))
+                End If
+                If UCase(ins->operands(1)) <> Chr(34) & kindText & Chr(34) Then Return 0
+                Dim snap As Integer = IIf(ins->operands(2) = """SNAPSHOT""", 1, 0)
+                If snap = 0 AndAlso ins->operands(2) <> """LIVE""" Then Return 0
+                If frameWords = 0 Then frameWords = UBound(slots)
+                frameWords += 6
+                Dim itAddr As String = "lea rdi, [rbp-" & ElfNum(frameWords*8) & "]" & nl
+                initCode &= "mov " & ElfMem(frameWords-1) & ", 0" & nl
+                cleanup &= itAddr & "call uxb_each_close" & nl
+                code &= itAddr & "mov rsi, " & ElfDirect(slots(), lhs) & nl & "mov rdx, " & ElfNum(stride) & nl
+                code &= ElfTextOffsets(eachLayout, "r8")
+                code &= "mov ecx, " & ElfNum(snap) & nl & "call uxb_each_open" & nl
             End If
-            If UCase(ins->operands(1)) <> Chr(34) & kindText & Chr(34) Then Return 0
-            Dim snap As Integer = IIf(ins->operands(2) = """SNAPSHOT""", 1, 0)
-            If snap = 0 AndAlso ins->operands(2) <> """LIVE""" Then Return 0
-            If frameWords = 0 Then frameWords = UBound(slots)
-            frameWords += 6
-            Dim itAddr As String = "lea rdi, [rbp-" & ElfNum(frameWords*8) & "]" & nl
-            initCode &= "mov " & ElfMem(frameWords-1) & ", 0" & nl
-            cleanup &= itAddr & "call uxb_each_close" & nl
-            code &= itAddr & "mov rsi, " & ElfDirect(slots(), lhs) & nl & "mov rdx, " & ElfNum(stride) & nl
-            code &= ElfTextOffsets(eachLayout, "r8")
-            code &= "mov ecx, " & ElfNum(snap) & nl & "call uxb_each_open" & nl
             destType = UXB_TID_PTR
         Case UXB_OPID_MIR_ITER_NEXT, UXB_OPID_MIR_ITER_CLOSE
             If lhs = 0 OrElse slots(lhs).eachId = 0 Then Return 0
             code &= "mov rdi, " & ElfDirect(slots(), lhs) & nl
+            Dim iterApi As String = IIf(slots(lhs).eachId = ELF_STRING_ITERATOR, "uxb_string_each_", "uxb_each_")
             If opId = UXB_OPID_MIR_ITER_CLOSE Then
-                code &= "call uxb_each_close" & nl & "xor eax, eax" & nl
+                code &= "call " & iterApi & "close" & nl & "xor eax, eax" & nl
                 destType = UXB_TID_I64
             Else
                 If argc <> 2 OrElse rhs <> 0 OrElse used >= UBound(slots) Then Return 0
                 used += 1
                 slots(used).key = UCase(ins->operands(1))
                 slots(used).carrier = UXB_TID_I32
-                code &= "call uxb_each_next" & nl & "xor ecx, ecx" & nl & "test rax, rax" & nl & "setne cl" & nl
+                code &= "call " & iterApi & "next" & nl & "xor ecx, ecx" & nl & "test rax, rax" & nl & "setne cl" & nl
                 code &= "mov " & ElfDirect(slots(), used) & ", rcx" & nl
-                If slots(lhs).eachId > 0 Then
+                If slots(lhs).eachId = ELF_STRING_ITERATOR Then
+                    destType = UXB_TID_STRING
+                ElseIf slots(lhs).eachId > 0 Then
                     itemLayout = slots(lhs).eachId
                     destType = UXB_TID_PTR
                 Else

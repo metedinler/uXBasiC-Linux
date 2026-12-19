@@ -6,6 +6,7 @@ Const ELF_RATIONAL As Integer = -1001
 #include once "../src/mir/mir_print_service.bi"
 ' Linux x86-64 System V. Only numeric labels and byte literals enter the assembler.
 ' Non-escaping local slots live in one aligned main frame.
+Const ELF_STRING_ITERATOR = -1000000
 Type UxbElfSlot
     ownsDescriptor As Integer
     generationWord As Integer

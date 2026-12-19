@@ -13665,3 +13665,32 @@ CONTINUE, EXIT FOR, RETURN, GOTO ve THROW sonrasında kilidi tekrar alma
 ve çağrı üzerinden SELF_DEADLOCK tanısı sınandı. Paylaşılan veri üzerinde
 işçiler arası yarışlar ve otomatik eşzamanlama bu testlerin kapsamı dışında.
 Bağımsız ELF64 koşusunda 379 kontrol geçti. Paket ikilisi ile R2 derleyicisi birebir aynı.
+
+### KAPSAM-190 • Linux 337 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_337.tsv) içinde ELF64 için 307 SAMPLE_PASS,
+15 REMOVED_PASS, 75 FAIL, 23 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4465/4505 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 901/901,
+ELF64 861/901. Linux 336 ile ortak kontrollerde kayıp ve gerileme yok.
+ELF64 üzerinde each, break_each ve value_each düzeldi. Yeni each_nested
+örneği ayrı test grubunda çalıştırıldı ve bu toplama dahil edilmedi.
+
+### KAPSAM-201 • Linux metin döngüleri
+
+ELF64 metin yineleyicisi, MIR yorumlayıcısı gibi girişte kaynak baytlarını
+kopyalıyor. Her adımda UTF-8 kod noktası genişliğine göre ilerliyor.
+Bu işlem birleşik yazıbirimleri saymıyor. Son öğe ve kaynak kopyası
+döngü kapatıldığında veya yordamdan çıkıldığında bırakılıyor.
+
+linux/test_text_each.sh paket koşusunda 25/25 geçti. FOR EACH, DO EACH,
+boş metin, iç içe döngüler, BREAK VALUE, ELSE ve statik dizi sınandı.
+Bozuk UTF-8 için ayrı bir dil kuralı bu çalışmayla tanımlanmadı.
+Bağımsız ELF64 koşusu 379/379 geçti. Paket ve R2 ikilileri aynı.
+Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik test geçti.
+Tarama dispatch 0, arşiv 609, diğer 25 eşleşme bildirdi.
+
+### KAPSAM-202 • GOSUB dönüş yığını • Açık
+
+Bir GOSUB çağrısından dönüşün ardından ikinci bir RETURN çalışırsa
+WASM yalnız unreachable tuzağı veriyor. AST, MIR ve JS 9301 bildiriyor.
+Linux 337 ELF64 henüz GOSUB üretemiyor.

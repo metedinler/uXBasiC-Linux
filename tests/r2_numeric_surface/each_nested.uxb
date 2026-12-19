@@ -1,0 +1,13 @@
+DIM outerChar AS STRING
+DIM innerChar AS STRING
+DIM hits AS I32 = 0
+FOR EACH outerChar IN "ç😀"
+    DO EACH innerChar IN "界A"
+        PRINT outerChar + innerChar
+        hits += 1
+    LOOP
+NEXT
+FOR EACH outerChar IN ""
+    hits += 100
+NEXT
+PRINT hits
