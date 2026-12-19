@@ -1,0 +1,18 @@
+IMPORT "math" AS math
+import "MATH" as Math ' repeated import
+PRINT math.Version()
+PRINT math.ReLU(-3.0)
+PRINT math.ReLU(2.5)
+PRINT math.DReLU(0.0)
+PRINT math.DReLU(1.0)
+PRINT math.Sigmoid(0.0)
+PRINT math.Sigmoid(-1000.0)
+PRINT math.Sigmoid(1000.0)
+PRINT math.DSigmoidFromOutput(0.5)
+PRINT math.Tanh(0.0)
+PRINT math.Tanh(-1000.0)
+PRINT math.Tanh(1000.0)
+PRINT math.DTanhFromOutput(0.5)
+IF math.Tanh(0.000000000000000001) > 0.0 THEN PRINT 11
+IF ABS(math.Tanh(1.0) - 0.7615941559557649) < 0.000000000001 THEN PRINT 12
+IF ABS(math.Sigmoid(-1.0) - 0.2689414213699951) < 0.000000000001 THEN PRINT 13

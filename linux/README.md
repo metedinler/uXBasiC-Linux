@@ -764,3 +764,23 @@ ELF64 programının kullandığı sembollerle karşılaştırır. AST, MIR ve
 ELF64 çıktıları beklenen değerlerle sınanır. JS ve WASM için yerel DLL
 çağrısının reddi ayrıca doğrulanır. Bu son iki kontrol matematik
 işlevlerinin web hedeflerinde çalıştığını göstermez.
+
+### Ad alanıyla modül yükleme
+
+```basic
+IMPORT "math" AS calc
+PRINT calc.ReLU(-2.0)
+PRINT calc.Sigmoid(0.0)
+```
+
+Bu örnek 0 ve 0.5 yazdırır. Tırnak içindeki modül adı ve AS sonrasındaki
+ad birer tanımlayıcıdır. Ön işlemci modül adını küçük harfe çevirerek
+`include/modules/<ad>.uxbh` başlığını mevcut INCLUDE yollarında arar.
+Linux başlatıcısı son arama konumu olarak kendi paket kökünü sağlar.
+Aynı modülü aynı adla yeniden yüklemek tek tanım üretir. Farklı takma
+adlar ayrı ad alanları açar. Başlıkta doğrudan yürütülebilir ifadeler
+ve döngüsel içe aktarmalar reddedilir.
+
+Taşınabilir math modülü Version, ReLU, DReLU, Sigmoid,
+DSigmoidFromOutput, Tanh ve DTanhFromOutput işlevlerini kapsar.
+Vektör ve matris tanıtıcılarını kullanan yerel uxmath arayüzü ayrıdır.

@@ -1,0 +1,5 @@
+IMPORT "math" AS calc
+IMPORT "math" AS alt
+PRINT calc.ReLU(2.0) + alt.ReLU(3.0)
+PRINT calc.Sigmoid(alt.ReLU(-1.0))
+PRINT calc.Tanh(0.0)

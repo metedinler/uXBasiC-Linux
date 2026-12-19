@@ -28,6 +28,7 @@ linux/build_node_shell.sh
 python3 -B tests/shell_linux/check.py "$compiler" "$out/shell.json" || status=1
 python3 -B tests/shell_linux/check_types.py "$compiler" "$out/shell_types.json" || status=1
 python3 -B tests/elf_numeric/check_math.py "$compiler" "$out/math" || status=1
+python3 -B tests/r2_import/check_negative.py "$compiler" "$out/imports" --linux || status=1
 sha256sum --check <<<"$fingerprint"
 python3 -B "$numeric/coverage.py" "$out" --linux
 exit "$status"

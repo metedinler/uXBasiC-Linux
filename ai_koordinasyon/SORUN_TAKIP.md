@@ -14045,3 +14045,24 @@ de NATIVE_ONLY_UNSUPPORTED_ON_JS ve NATIVE_ONLY_UNSUPPORTED_ON_WASM
 ile reddediyor. UXB-SURFACE-154 içindeki IMPORT "math" AS math biçimi
 de ayrıştırıcıda reddediliyor. Sağlayıcı ve ad alanı eşliği sağlanmadan
 MATH işaretlenmedi. R2_LINUX_370.tsv değişmedi.
+
+### KAPSAM-220 — Linux 373 modül ad alanı ve skaler MATH örnekleri geçti
+
+IMPORT "math" AS calc artık mevcut NAMESPACE mekanizmasını kullanıyor.
+Başlık ve içerdiği dosyalar her ad alanı için bir kez yükleniyor.
+Tekrarlanan ve farklı takma adlar ile paket dışından erişim doğrulandı.
+Başlıkta yürütülebilir ifade ve çevrim kontrolleri korunuyor.
+
+Version, ReLU, DReLU, Sigmoid, DSigmoidFromOutput, Tanh ve DTanhFromOutput
+AST, MIR, JS, WAT üzerinden WASM ve ELF64 üzerinde aynı örnekleri geçti.
+Ana koşuda 10 yeni yürütme ve 40 yeni ret ile 4845/4845 kontrol geçti.
+Önceki testlerde kayıp yok. Ayrı IMPORT denetimi 35/35, paket örnekleri
+10/10, ELF64 379/379 ve REF 55/55 geçti. R2_LINUX_373.tsv içinde her
+motorda 56 satır eşleştirilmemiş durumda.
+
+### KAPSAM-221 — Açık — MATH skaler örneklerinin dışındaki işlemler
+
+R2 satırı skaler örnek kapsamını gösterir. libuxmath.so içindeki 42 API'nin
+tamamı taşınabilir math modülüne bağlanmadı. Özellikle vektör, matris,
+polinom, integral, diferansiyel denklem ve tanıtıcı ömrü için web ve yerel
+eşliği ayrıca sınanmalı. CALL(DLL) yerel hedeflere özgü kalıyor.

@@ -55,6 +55,7 @@ Dim Shared gPreprocessIncludeStack() As String
 Dim Shared gPreprocessIncludeStackCount As Integer
 Dim Shared gPreprocessIncludeOnce() As String
 Dim Shared gPreprocessIncludeOnceCount As Integer
+Dim Shared gPreprocessModuleScope As String
 Dim Shared gPreprocessIncludePaths(0 To 31) As String
 Dim Shared gPreprocessIncludePathCount As Integer
 
@@ -129,6 +130,7 @@ Private Sub LexerPreprocessResetState()
     Erase gFuncMacros
     gPreprocessIncludeStackCount = 0
     gPreprocessIncludeOnceCount = 0
+    gPreprocessModuleScope = ""
     Erase gPreprocessIncludeStack
     Erase gPreprocessIncludeOnce
 End Sub
@@ -1417,6 +1419,7 @@ End Function
 
 ' A bare module name denotes its public .uxbh header. Parenthesised
 ' IMPORT(C|CPP|ASM, ...) belongs to the FFI parser.
+#include once "quoted_module.bi"
 Private Function LexerModuleHeader(ByVal raw As String, ByRef quoted As String) As Integer
     Dim scanAt As Integer = 1
     Do While scanAt <= Len(raw) AndAlso (raw[scanAt-1] = 32 OrElse raw[scanAt-1] = 9)
@@ -1439,7 +1442,7 @@ Private Function LexerModuleHeader(ByVal raw As String, ByRef quoted As String) 
     Return 1
 End Function
 
-Private Function LexerHandleInclude(ByRef restText As String, ByRef sourcePath As String, ByVal depth As Integer, ByVal lineNo As Integer, ByRef outputText As String, ByRef result As PreprocessResult, ByVal allowBasicSource As Integer) As Integer
+Private Function LexerHandleInclude(ByRef restText As String, ByRef sourcePath As String, ByVal depth As Integer, ByVal lineNo As Integer, ByRef outputText As String, ByRef result As PreprocessResult, ByVal allowBasicSource As Integer, ByVal scopeName As String = "") As Integer
     Dim incPath As String
     incPath = ""
 
@@ -1546,6 +1549,15 @@ Private Function LexerHandleInclude(ByRef restText As String, ByRef sourcePath A
         Loop
     End If
 
+    ' Only named module imports fall back to the installed Linux package.
+    If loadPath = "" AndAlso scopeName <> "" Then
+        Dim moduleRoot As String = Environ("UXB_MODULE_ROOT")
+        If moduleRoot <> "" Then
+            Dim installed As String = LexerPathNormalize(LexerJoinPath(moduleRoot, incPath))
+            If UXBReadSourceTextFile(installed, includeText) <> 0 Then loadPath = installed
+        End If
+    End If
+
     If loadPath = "" Then
         LexerPreprocessFail sourcePath, lineNo, "LEX_INCLUDE_FAILED: " & incPath
         Return 0
@@ -1556,19 +1568,34 @@ Private Function LexerHandleInclude(ByRef restText As String, ByRef sourcePath A
         Return 0
     End If
 
-    If LexerIncludeOnceSeen(loadPath) <> 0 Then Return 1
+    Dim includeKey As String = loadPath
+    Dim previousScope As String = gPreprocessModuleScope
+    Dim activeScope As String = previousScope
+    If scopeName <> "" Then activeScope &= Chr(1) & scopeName
+    includeKey &= activeScope
+    If LexerIncludeOnceSeen(includeKey) <> 0 Then Return 1
 
-    LexerIncludeOnceAdd loadPath
+    LexerIncludeOnceAdd includeKey
+    gPreprocessModuleScope = activeScope
+    If scopeName <> "" Then
+        Dim opening As String = "NAMESPACE " & scopeName & Chr(10)
+        UXBOriginAddText result.origins, opening, Len(outputText)+1, sourcePath, lineNo, 0, 1, 1
+        outputText &= opening
+    End If
     LexerIncludeStackPush loadPath
     Dim firstOrigin As Integer = result.origins.count
     Dim outputBase As Integer = Len(outputText)
     outputText &= LexerPreprocessSourceImplEx(includeText, loadPath, depth + 1, result)
     UXBOriginRebaseFrom result.origins, firstOrigin, outputBase
+    gPreprocessModuleScope = previousScope
     LexerIncludeStackPop
     If Right(outputText, 1) <> Chr(10) Then outputText &= Chr(10)
+    If scopeName <> "" Then
+        Dim closing As String = "END NAMESPACE" & Chr(10)
+        UXBOriginAddText result.origins, closing, Len(outputText)+1, sourcePath, lineNo, 0, 1, 1
+        outputText &= closing
+    End If
     Return IIf(LexerPreprocessHasError() = 0, 1, 0)
-
-    Return 0
 End Function
 
 Private Function LexerHandleHostDirective(ByRef head As String, ByRef restText As String, ByRef sourcePath As String, ByVal lineNo As Integer, ByRef hostPlatform As String, macros() As LexerMacro, ByRef macroCount As Integer) As Integer
@@ -3457,6 +3484,16 @@ Private Function LexerPreprocessSourceImplEx(ByRef src As String, ByRef sourcePa
                 plainDirective = UCase(Trim(trimmed))
                 If Left(plainDirective, 6) = "IMPORT" AndAlso (Mid(plainDirective, 7, 1) = " " OrElse Mid(plainDirective, 7, 1) = Chr(9)) Then
                     Dim moduleHeader As String
+                    Dim importScope As String
+                    Select Case LexerQuotedModule(Mid(trimmed, 7), moduleHeader, importScope)
+                    Case -1
+                        LexerPreprocessFail sourcePath, lineNo, "LEX_MODULE_ALIAS: expected IMPORT " & Chr(34) & "module" & Chr(34) & " AS identifier"
+                        Exit Do
+                    Case 1
+                        If LexerHandleInclude(moduleHeader, sourcePath, depth, lineNo, outputText, result, 1, importScope) = 0 Then Exit Do
+                        lineNo += 1
+                        Continue Do
+                    End Select
                     If LexerModuleHeader(Mid(trimmed, 7), moduleHeader) Then
                         If LexerHandleInclude(moduleHeader, sourcePath, depth, lineNo, outputText, result, 1) = 0 Then Exit Do
                         lineNo += 1

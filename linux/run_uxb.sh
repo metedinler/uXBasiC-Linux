@@ -2,6 +2,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out="$root/linux/out"
+export UXB_MODULE_ROOT="$root"
 compiler=${UXB:-"$out/uxbasic"}
 launch() (
     # S-543: both interpreters must reach their own recursion guard.

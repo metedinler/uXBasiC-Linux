@@ -811,3 +811,17 @@ SYNTAX["GOSUB"] += ("nested_sub", "empty_return")
 SYNTAX["RETURN"] += ("nested_sub", "empty_return", "bare_return_no_gosub")
 REJECTIONS["bare_return_no_gosub"] = ("RETURN", "RETURN used without GOSUB (9301)")
 SYNTAX["/="] += ("divide_signed",)
+
+REJECTIONS.update({
+    "import_missing_alias": ('IMPORT "math"', "LEX_MODULE_ALIAS"),
+    "import_bad_alias": ('IMPORT "math" AS 3bad', "LEX_MODULE_ALIAS"),
+    "import_trailing": ('IMPORT "math" AS calc extra', "LEX_MODULE_ALIAS"),
+    "import_bad_name": ('IMPORT "a.b" AS calc', "LEX_MODULE_ALIAS"),
+    "import_absent": ('IMPORT "missingmodule133" AS calc', "LEX_INCLUDE_FAILED"),
+    "math_unknown": ('IMPORT "math" AS calc\nPRINT calc.NoSuch(1.0)', "UXB_UNDEFINED_ROUTINE"),
+    "math_missing": ('IMPORT "math" AS calc\nPRINT calc.ReLU()', "no matching overload for CALC.RELU with 0 argument"),
+    "math_extra": ('IMPORT "math" AS calc\nPRINT calc.ReLU(1.0,2.0)', "no matching overload for CALC.RELU with 2 argument"),
+})
+SYNTAX["IMPORT"] += ("math_aliases", "import_missing_alias", "import_bad_alias",
+                     "import_trailing", "import_bad_name", "import_absent")
+SYNTAX["MATH"] = ("math_scalar", "math_aliases", "math_unknown", "math_missing", "math_extra")
