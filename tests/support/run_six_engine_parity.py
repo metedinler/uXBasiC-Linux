@@ -215,11 +215,12 @@ def main():
             shutil.copyfile(source, folder / source.name)
             index = argv.index(source)
             response = folder / "compile.uxcli"
-            text = ' '.join(argv[1:index]) + f' "{source.name}"'
+            native = argv[1] == 'elf64'
+            text = ('mir' if native else ' '.join(argv[1:index])) + f' "{source.name}"'
             text += ' --tokens-json-out tokens.json --preprocessed-out pre.txt'
             text += ' --ast-json-out sample.ast.json --mir-json-out sample.mir.json'
             response.write_text(text + '\n', encoding='utf-8')
-            argv = [compiler, '@' + response.name, *argv[index + 1:]]
+            argv = [compiler, *(['elf64'] if native else []), '@' + response.name, *argv[index + 1:]]
         if argv[1] == "elf64":
             log = folder / "elf64.log"
             result = run(argv, folder, opts.timeout, env=dict(os.environ, UXB_ELF64_LOG=str(log)))

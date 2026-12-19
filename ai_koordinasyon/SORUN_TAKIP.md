@@ -13881,3 +13881,18 @@ ayrıca e.Engine değerinin tam olarak ELF64 olduğunu denetliyor.
 Dosya türü koşusunda 173/173 kontrol geçti. Bunların 60'ı beş motorda
 gerçek program yürütmesi. Yanıt dosyasıyla dışa aktarım matrisi ayrı izleniyor.
 Bağımsız ELF64 testleri 379/379, paket REF kontrolleri 55/55 geçti.
+
+### KAPSAM-211 • Linux 359 • Yanıt dosyaları ve çıktı doğrulaması
+
+Linux 358 derleyicisi ile güncellenmiş Linux betiği birlikte sınandı.
+linux/test_r2_linux.sh yeni bir sonuç dizininde genel kontrolleri,
+özel VAL retlerini, dosya türlerini ve yanıt dosyalarını birlikte çalıştırır.
+Genel 4760/4760, VAL 55/55, dosya türleri 173/173 geçti.
+İki kaynak biçimi beş motorda .uxcli ile çalıştırıldı. 10/10 yürütme ve
+50/50 ret geçti. Token, ön işlem, AST ve MIR dosyaları içerik ve özet
+değerleriyle denetlendi. JS, WAT ve WASM çıktıları da çalıştırıldı.
+ELF64 yanıt dosyası için yeni bir hedef yolu gerekiyor.
+
+docs/analiz/R2_LINUX_359.tsv içinde beş motorda aynı sınıflandırma var.
+405 örnek geçti, 15 kaldırılmış öğe doğru reddedildi, 70 eşleşmemiş.
+Bu tablo eksiksiz uygulama veya tüm kütüphane API'leri için kanıt değildir.

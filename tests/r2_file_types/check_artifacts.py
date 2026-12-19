@@ -43,7 +43,11 @@ def inspect(folder, value):
         raise ValueError(f"Incorrect preprocessed source in {folder}")
 
 
-def main(compiler, out):
+def main(compiler, out, linux=False):
+    routes = ROUTES
+    if linux:
+        routes = {k: ROUTES[k] for k in ("AST", "MIR", "JS", "WASM")}
+        routes["ELF64"] = ["elf64"]
     suite = out / "sources"
     (suite / "expected").mkdir(parents=True)
     for ext, value in VALUES.items():
@@ -51,11 +55,11 @@ def main(compiler, out):
         (suite / f"expected/sample_{ext}.txt").write_text(value + "\n", encoding="utf-8")
     parity = out / "six_engines"
     result = six.run([sys.executable, Path(six.__file__), "--compiler", compiler, "--suite", suite,
-                      "--out", parity, "--exact-lines", "--response-artifacts"], ROOT, 300)
+                      "--out", parity, "--exact-lines", "--response-artifacts", "--engines", *routes], ROOT, 300)
     if result["exitCode"] or result["timedOut"]:
         raise RuntimeError(result["stdout"] + result["stderr"])
     report = read(parity / "results.json")
-    expected = {(f"sample_{ext}", engine) for engine in ROUTES for ext in VALUES}
+    expected = {(f"sample_{ext}", engine) for engine in routes for ext in VALUES}
     cases = report["cases"]
     if len(cases) != len(expected) or {(Path(c["source"]).stem, c["engine"]) for c in cases} != expected:
         raise ValueError("Incomplete response file matrix")
@@ -95,7 +99,14 @@ def main(compiler, out):
             else:
                 (folder / name).write_bytes((parity / "sample_bas" / WEB.get(name, engine) / name).read_bytes())
                 error = "Unsupported source file extension"
-            stage = six.run([compiler, *ROUTES[engine], name, "--out-root", folder], folder, 30)
+            if engine == "ELF64":
+                log = folder / "elf64.log"
+                stage = six.run([compiler, "elf64", name, "-o", folder / "program"], folder, 30,
+                                env=dict(os.environ, UXB_ELF64_LOG=str(log)))
+                if log.is_file():
+                    stage["stderr"] += log.read_text(encoding="utf-8", errors="replace")
+            else:
+                stage = six.run([compiler, *routes[engine], name, "--out-root", folder], folder, 30)
             passed = (stage["exitCode"] > 0 and not stage["timedOut"]
                       and error in stage["stdout"] + stage["stderr"])
             rows.append({"engine": engine, "name": name.lstrip("@"), "passed": passed,
@@ -103,7 +114,7 @@ def main(compiler, out):
         return rows
 
     with ThreadPoolExecutor(max_workers=int(os.getenv("UXB_TEST_JOBS", "1"))) as pool:
-        negatives = [item for group in pool.map(reject, ROUTES) for item in group]
+        negatives = [item for group in pool.map(reject, routes) for item in group]
     (out / "diagnostics.json").write_text(json.dumps(negatives, indent=2), encoding="utf-8")
     failed = [r for r in negatives if not r["passed"]]
     print(f"Artifact executions {len(cases)}, rejections {len(negatives)-len(failed)}/{len(negatives)}")
@@ -113,4 +124,4 @@ def main(compiler, out):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()))
+    raise SystemExit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3:] == ["--linux"]))

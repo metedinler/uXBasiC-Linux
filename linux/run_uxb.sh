@@ -23,17 +23,31 @@ mkdir -p "$out"
 elfLog=${UXB_ELF64_LOG:-"$out/elf64.log"}
 exec 3>&2 2>>"$elfLog"
 trap 'echo "ELF64 derlemesi başarısız. Günlük $elfLog" >&3' ERR
-if [[ $# != 4 || $3 != -o || ! -f $2 || -z $4 || $2 -ef $4 || -d $4 ]]; then
+if [[ $# != 4 || $3 != -o || ( $2 != @* && ! -f $2 ) || -z $4 || $2 -ef $4 || -d $4 ]]; then
     echo "Kullanım: linux/run_uxb.sh elf64 program.uxb -o program" | tee -a "$elfLog" >&3
     exit 2
 fi
-src=$(realpath "$2")
+src=$2
+if [[ $src == @* ]]; then
+    # The response may name multiple input files. Never overwrite one of them.
+    if [[ -e $4 || -L $4 ]]; then
+        echo "ELF64 yanıt dosyası için yeni bir çıktı yolu gerekli" >&3
+        exit 2
+    fi
+else
+    src=$(realpath "$src")
+fi
 dest=$4
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 (
-    cd "$tmp"
-    UXB_LINUX_ASM_OUT="$tmp/main.s" launch mir "$src"
+    if [[ $src == @* ]]; then
+        # Let the compiler interpret the response in the caller's directory.
+        UXB_LINUX_ASM_OUT="$tmp/main.s" launch "$src"
+    else
+        cd "$tmp"
+        UXB_LINUX_ASM_OUT="$tmp/main.s" launch mir "$src"
+    fi
     test -s "$tmp/main.s"
 ) >>"$elfLog" 2>&1
 libs=()
