@@ -141,6 +141,9 @@ finally:
 
 def check_unicode_and_negation():
     lib = "uxb_runtime"
+    span = call(lib, "__uxb_rt_str_span", P, [S, H], b"a\0b", 3)
+    check(call(lib, "__uxb_rt_strlen", H, [P], span), 3, "counted string")
+    check(call(lib, "__uxb_rt_str_span", P, [S, H], None, 1), None, "invalid span")
     value = "e\u0301😀"
     raw = value.encode()
     for name, expected in (("graphemes", 2), ("cplen", 3), ("utf16len", 4)):

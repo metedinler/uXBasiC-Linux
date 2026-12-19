@@ -1,0 +1,13 @@
+DIM xs AS LIST = LISTNEW()
+LISTADD(xs, "abc")
+LISTADD(xs, 3.25)
+LISTADD(xs, 17)
+PRINT "list"
+PRINT LISTGET(xs, 0)
+PRINT LISTGET(xs, 1)
+PRINT LISTGET(xs, 2)
+DIM dictVals AS DICT = DICTNEW()
+DICTSET(dictVals, "a", "çığ")
+DICTSET(dictVals, "b", 6.5)
+PRINT DICTGET(dictVals, "a")
+PRINT DICTGET(dictVals, "b")

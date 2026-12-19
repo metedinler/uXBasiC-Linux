@@ -13419,3 +13419,38 @@ UXBPkgJoin tanımsız kalıyordu. Paket ve önişlemci aynı preprocess_package_
 dosyasını içeriyor. linux/test_numeric_ir.sh sayısal IR (218 AST, 762 MIR),
 FFI çağrı üretimi ve iki semantik testi geçti. Derleyici ikilisi bu kaynak
 taşımasından önce ve sonra bayt bayt aynı. 13 Daybreak derleyici kontrolü geçti.
+
+### KAPSAM-190 • Linux 319 • Kısmi ilerleme
+
+[490 maddelik ölçüm](../docs/analiz/R2_LINUX_319.tsv) beş Linux hedefinde
+4465 denetim içeriyor. 4318 geçti, ELF64 üzerinde 147 kaldı. 312 sürümünün
+4435 denetiminde kayıp veya gerileme yok. 30 yeni denetim geçti. brackets,
+dict, list, literal_dict, literal_nested, literal_set, set, typed_dict,
+typed_list ve typed_set ELF64 üzerinde de geçti.
+
+- 603 derleme reddi senaryosu beş hedefte de geçti. 290 yürütme örneğinde
+  AST, MIR, JS ve WASM 290/290, ELF64 143/290. Yürütme örnekleri beklenen
+  çalışma zamanı hatalarını da içerir.
+- ELF64 matrisinde 238 SAMPLE_PASS, 15 REMOVED_PASS, 144 FAIL, 23 INCOMPLETE,
+  70 UNMAPPED bulunuyor. Bir test birden fazla satıra kanıt oluşturabilir.
+- İlk hata tanıları MIR_CALL 44, MIR_LOAD_CONST 43, MIR_VARPTR 20,
+  MIR_VIRTUAL_INIT 17, MIR_ADD 8, MIR_ITER_CREATE 3, diğer 12. Bu dağılım
+  ilk hata düzeltildiğinde sonraki komutların geçeceğini göstermez.
+
+### KAPSAM-192 • Koleksiyonlar • Kısmi
+
+linux/test_collections.sh ile 16 örnekte beş hedefin 80 sonucu eşleşti.
+ELF64 mevcut MIR koleksiyon kimliklerini ve libuxb_runtime.so çağrılarını
+kullanıyor. Tür belirtilen metin ve F64, gömülü sıfır içeren anahtar,
+LIST sınırı, DICT eksik anahtar ve -1/0 mantıksal dönüşleri denetlendi.
+WASM karma değerleri doğrudan yazdırırken metni 0 yapıyor ve kesirleri
+atıyordu. ELF64 ve WASM doğrudan PRINT tüketicisinde çalışma anı türünü
+koruyor. Dinamik GET sonucunun ara değişkenler, dönüşümler, farklı işlevler
+ve iç içe koleksiyonlar üzerinden aktarımı için tam eşdeğerlik henüz açık.
+
+Çalışma zamanı yeni __uxb_rt_str_span çağrısını içerir. Derleyiciyle birlikte
+yeniden derlenmelidir. 174/174 çalışma zamanı simgesi denetimde eşleşti.
+Sayısal IR testi 218 AST ve 762 MIR kaydını geçti. Tarama dispatch 0,
+diğer 25, arşiv 609. Daybreak 176–184 Linux testleri yeniden geçti.
+Bağımsız ELF64 regresyonu 369/369 geçti. Paket ayrı dizinde açıldı.
+Koleksiyon 80/80, döndürme ve Unicode 30/30, REF 55/55 geçti.

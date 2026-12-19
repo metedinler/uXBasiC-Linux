@@ -37,7 +37,7 @@ trap 'rm -rf -- "$tmp"' EXIT
     test -s "$tmp/main.s"
 ) >>"$elfLog" 2>&1
 libs=()
-if grep -Eqx "call __uxb_rt_(val_f64|data_append|data_read|data_restore)" "$tmp/main.s"; then
+if grep -Eqx "call __uxb_rt_(val_f64|(list|dict|set)_[a-z_]+|data_append|data_read|data_restore)" "$tmp/main.s"; then
     libs+=(-luxb_runtime)
 fi
 if grep -Eq "^call (uxc_|uxcollections_)" "$tmp/main.s"; then

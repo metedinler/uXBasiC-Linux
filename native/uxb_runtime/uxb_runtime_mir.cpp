@@ -665,6 +665,10 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_str_release(const char** slot) {
 }
 
 // Rutin donusu: yerel yuvanin kopyasi serbest birakilmadan once metin gecici halkaya alinir.
+UXB_RT_API const char* UXB_RT_CDECL __uxb_rt_str_span(const char* value, int64_t length) {
+    if (length < 0 || length > INT32_MAX || (!value && length)) return nullptr;
+    return hold_text(std::string(value ? value : "", static_cast<std::size_t>(length)));
+}
 UXB_RT_API const char* UXB_RT_CDECL __uxb_rt_str_temp(const char* value) { return hold_text(text_or_empty(value)); }
 
 // S-030 Faz 2A / K9: konsol ciktisinin tek yolu (bkz. uxb_runtime_print.h).

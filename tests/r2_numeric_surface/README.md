@@ -531,3 +531,12 @@ hatalarını saklar. `UXB_R2_COMPACT=1` başarılı çıktıların geçici
 dosyalarını azaltır ve dosya içeriği denetimi için gerekenleri korur.
 Eşleme tablosunda tek bir örneğin geçmesi bütün kullanım biçimlerinin
 doğrulandığı anlamına gelmez.
+
+## Linux koleksiyon denetimleri
+
+`linux/test_collections.sh` 16 örneği beş hedefte çalıştırır.
+`collection_bool` karşılaştırma ve değişiklik işlemlerinin -1 ve 0 dönüşlerini,
+`collection_payload` tür belirtilen koleksiyonlardaki metin ve kesirli sayıları,
+`string_keys` sıfır baytı içeren anahtarları ve `collection_dynamic` farklı türlerin
+doğrudan yazdırılmasını denetler. `list_missing` ve `dict_missing` çalışma anında
+başarısız olmalı ve runtime_errors.json içindeki tanıyı üretmelidir.

@@ -275,3 +275,10 @@ void uxb_object_delete(uint64_t handle) {
         if (obj->fields[i].kind == TEXT_FIELD) free(obj->fields[i].text);
     free(obj);
 }
+
+/* Copy a borrowed runtime value before its temporary slot can be reused. */
+Text *uxb_text_from_bytes(const char *bytes, size_t count) {
+    Text *result = allocate(count);
+    if (count) memcpy(result->bytes, bytes, count);
+    return result;
+}

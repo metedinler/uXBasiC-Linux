@@ -148,6 +148,8 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_randomize(int64_t seed);
 // S-157: STRING degiskeni/dizi elemani/alan icin sahipli metin deposu (yuva adresi sahiptir).
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_str_store(const char** slot, const char* src);
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_str_release(const char** slot);
+// Copy a counted UTF-8 payload, including embedded zero bytes, into the temporary ring.
+UXB_RT_API const char* UXB_RT_CDECL __uxb_rt_str_span(const char* value, int64_t length);
 UXB_RT_API const char* UXB_RT_CDECL __uxb_rt_str_temp(const char* value);
 UXB_RT_API const void* UXB_RT_CDECL __uxb_rt_wstrptr(const char* value);
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_graphemes(const char* value);

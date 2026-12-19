@@ -12,6 +12,7 @@ Type UxbElfSlot
     itemId As Integer
     elementId As Integer
     nullLiteral As Integer
+    collectionHandle As Integer
     staticText As Integer
     literalText As String
     key As String
@@ -165,6 +166,7 @@ End Sub
 #include once "elf64_tasks.fbs"
 #include once "elf64_ffi.fbs"
 #include once "elf64_text.fbs"
+#include once "elf64_collections.fbs"
 
 Private Function ElfDataCall(ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByVal idx As Integer, ByRef ro As String, ByRef code As String) As Integer
     Dim nl As String = Chr(10)
@@ -310,6 +312,17 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             End If
         End If
         Dim lhs As Integer = ElfFind(slots(), used, ins->operands(0))
+        Dim isCollection As Integer = 0
+        If destType = UXB_TID_OBJECT Then
+            If (opId = UXB_OPID_MIR_STORE_LOCAL OrElse opId = UXB_OPID_MIR_LOAD_LOCAL) AndAlso lhs > 0 AndAlso slots(lhs).collectionHandle Then
+                destType = UXB_TID_I64
+                isCollection = 1
+            End If
+            If opId = UXB_OPID_MIR_LOAD_CONST AndAlso ins->operands(0) = "0" AndAlso i+1 < endIdx Then
+                Dim h As Integer = ElfFind(slots(), used, m.instructions(i+1).resultName)
+                If h > 0 AndAlso slots(h).collectionHandle AndAlso m.instructions(i+1).operands(0) = ins->resultName Then destType = UXB_TID_I64: isCollection = 1
+            End If
+        End If
         Dim rhs As Integer = ElfFind(slots(), used, ins->operands(1))
         why = "ELF64 desteklenmeyen komut veya operand " & ins->opcode & " (MIR " & ElfNum(i) & ")"
         code &= ElfResolve(slots(), lhs, "r10")
@@ -429,12 +442,27 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             End If
             Dim builtinId As Integer = UXBExactOpcodeId(ins->operands(0))
             Dim printId As Integer = UXBMIRPrintService(ins->operands(0))
+            Dim collId As Integer = UXBMIRCollectionService(ins->operands(0))
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
-            If argc = 1 AndAlso printId = UXB_MIR_PRINT_SPACE Then
+            If collId Then
+                Select Case collId
+                Case UXB_COLL_LIST_NEW, UXB_COLL_DICT_NEW, UXB_COLL_SET_NEW: isCollection = 1
+                End Select
+                Dim collPrint As Integer = 0
+                If (collId = UXB_COLL_LISTGET OrElse collId = UXB_COLL_DICTGET) AndAlso destType = UXB_TID_OBJECT AndAlso i+1 < endIdx Then
+                    With m.instructions(i+1)
+                        If UXBMIRCanonicalId(m.instructions(i+1)) = UXB_OPID_MIR_CALL AndAlso .operandCount = 2 AndAlso .operands(1) = ins->resultName Then
+                            collPrint = UXBMIRPrintService(.operands(0)) = UXB_MIR_PRINT_VALUE
+                        End If
+                    End With
+                End If
+                If ElfCollectionCall(collId, *ins, slots(), used, destType, code, collPrint) = 0 Then Return 0
+                If collPrint Then i += 1: Continue For
+                If i+1 < endIdx AndAlso UXBMIRCanonicalId(m.instructions(i+1)) = UXB_OPID_MIR_STORE_LOCAL AndAlso m.instructions(i+1).resultName = "__result__" AndAlso m.instructions(i+1).operands(0) = ins->resultName Then i += 1: Continue For
+            ElseIf argc = 1 AndAlso printId = UXB_MIR_PRINT_SPACE Then
                 code &= "mov edi, 32" & nl & "call putchar@PLT" & nl
                 Continue For
-            End If
-            If argc = 1 AndAlso printId = UXB_MIR_PRINT_LINE Then
+            ElseIf argc = 1 AndAlso printId = UXB_MIR_PRINT_LINE Then
                 code &= "mov edi, 10" & nl & "call putchar@PLT" & nl
                 Continue For
             ElseIf argc = 2 AndAlso printId = UXB_MIR_PRINT_VALUE AndAlso rhs > 0 Then
@@ -647,6 +675,7 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         ElseIf slots(slot).carrier <> destType Then
             Return 0
         End If
+        slots(slot).collectionHandle = isCollection
         slots(slot).eachId = eachLayout
         slots(slot).itemId = itemLayout
         If destType = UXB_TID_PTR Then slots(slot).nullLiteral = (opId = UXB_OPID_MIR_LOAD_CONST AndAlso ins->operands(0) = "0")
@@ -732,6 +761,10 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
         ElfEmitError f, ".Loverflow", "integer division overflow"
     End If
     If usesModulo Then ElfEmitError f, ".Lmodzero", "modulo by zero"
+    If InStr(body, ".Llist_index") Then ElfEmitError f, ".Llist_index", "LIST index out of range"
+    If InStr(body, ".Ldict_key") Then ElfEmitError f, ".Ldict_key", "DICT key not found"
+    If InStr(body, ".Lcoll_failure") Then ElfEmitError f, ".Lcoll_failure", "invalid collection operation"
+    If InStr(body, ".Lcoll_kind") Then ElfEmitError f, ".Lcoll_kind", "unsupported collection value type"
     If InStr(body, ".Lexpired_ref") Then ElfEmitError f, ".Lexpired_ref", "invalid or expired REF generation"
     If InStr(body, ".Larray_bounds") Then ElfEmitError f, ".Larray_bounds", "array index out of bounds"
     Print #f, ".size main, .-main" & nl & ".section .note.GNU-stack," & Chr(34) & Chr(34) & ",@progbits"

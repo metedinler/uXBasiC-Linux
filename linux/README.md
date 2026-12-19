@@ -502,3 +502,16 @@ Linux R2 raporu için koşumdan sonra aynı çıktı dizinini kullanın.
 ```bash
 python3 -B tests/r2_numeric_surface/coverage.py /tmp/uxb-r2-new --linux
 ```
+
+### Yerel koleksiyonlar
+
+`linux/test_collections.sh` aynı LIST, DICT ve SET örneklerini AST, MIR, JS,
+WASM ve ELF64 ile çalıştırır. Derleyici ve çalışma zamanı birlikte güncellenmelidir.
+`linux/build_runtime.sh` ile derlenen libuxb_runtime.so, uzunluğu verilen UTF-8
+verisini geçici belleğe kopyalayan __uxb_rt_str_span işlevini sağlar. Böylece
+sözlük anahtarları ve metin değerleri iç sıfır baytında kesilmez.
+
+Kapsama tür belirtilen ve belirtilmeyen örnekler, sabit koleksiyon ifadeleri,
+mantıksal dönüşler, geçersiz liste indisi ve eksik anahtar girer. Karma değerli
+koleksiyonda doğrudan PRINT için çalışma anındaki tür kullanılır. Bu denetim
+karma tür sonuçlarını başka ifadelere aktaran tüm dönüşümleri kapsamaz.

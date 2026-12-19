@@ -1133,6 +1133,22 @@ Private Function UXBWasmEmitFunction(ByRef module As MIRModule, ByRef originalFn
         outText &= "        if" & Chr(10)
         For j = 0 To fn.blocks(b).instructionCount - 1
             ins = fn.blocks(b).instructions(j)
+            ' Dynamic collection reads have no static numeric lane. For immediate
+            ' PRINT preserve the JS value until the host formats it as text.
+            If j + 1 < fn.blocks(b).instructionCount AndAlso UXBWasmCanonicalOpcodeId(ins) = UXB_OPID_HOST_IMPORT AndAlso ins.operandCount = 3 AndAlso ins.resultTypeId = UXB_TID_OBJECT Then
+                Dim getter As Integer = UXBMIRCollectionService(ins.operands(0))
+                If getter = UXB_COLL_LISTGET OrElse getter = UXB_COLL_DICTGET Then
+                    Dim consumer As MIRIRInstruction Ptr = @fn.blocks(b).instructions(j+1)
+                    If UXBWasmCanonicalOpcodeId(*consumer) = UXB_OPID_HOST_IMPORT AndAlso consumer->operandCount = 2 AndAlso consumer->operands(1) = ins.result AndAlso UXBMIRPrintService(consumer->operands(0)) = UXB_MIR_PRINT_VALUE Then
+                        outText &= "      i32.const " & LTrim(Str(getter)) & Chr(10)
+                        outText &= UXBWasmTypedValue(ins.operands(1), "I32") & UXBWasmTypedValue(ins.operands(2), "I32")
+                        outText &= "      i32.const 0" & Chr(10) & "      i32.const 4" & Chr(10)
+                        outText &= "      call $uxb_host_call4" & Chr(10) & "      call $uxb_print_string" & Chr(10)
+                        j += 1
+                        Continue For
+                    End If
+                End If
+            End If
             If b < fn.blockCount - 1 Then
                 nextBlockId = fn.blocks(b + 1).id
             Else

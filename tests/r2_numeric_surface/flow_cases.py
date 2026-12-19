@@ -244,8 +244,14 @@ for name, rejection in OTHER_RETIRED.items():
 
 SYNTAX["["] = ("brackets", "literal_nested", "list_unclosed")
 SYNTAX["]"] = ("brackets", "literal_nested", "list_extra_close")
-SYNTAX["DICT"] += ("literal_dict",)
-SYNTAX["SET"] += ("literal_set",)
+# A successful collection update returns BASIC TRUE (-1), not a host status.
+for fn in ("LISTADD", "LISTSET", "LISTREMOVE", "LISTCLEAR", "DICTSET", "DICTHAS",
+           "DICTCLEAR", "SETADD", "SETHAS", "SETREMOVE", "SETCLEAR"):
+    SYNTAX[fn] += ("collection_bool",)
+SYNTAX["LISTGET"] += ("list_missing", "collection_payload", "collection_dynamic")
+SYNTAX["DICTGET"] += ("dict_missing", "collection_payload", "string_keys", "collection_dynamic")
+SYNTAX["DICT"] += ("literal_dict", "string_keys")
+SYNTAX["SET"] += ("literal_set", "string_keys")
 SYNTAX["RATIONAL"] = ("rational", "rational_sign", "rational_type", "rational_empty")
 REJECTIONS["list_unclosed"] = ("PRINT [1, 2", "missing ] in LIST literal")
 REJECTIONS["list_extra_close"] = ("PRINT [1, 2]]", "statement parse failed near OP(']')")

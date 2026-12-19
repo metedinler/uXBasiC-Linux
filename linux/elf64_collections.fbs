@@ -1,0 +1,108 @@
+#include once "../src/mir/mir_collection_service.bi"
+
+' The runtime owns handles. Never pass a raw ELF text descriptor as a C string.
+Private Function ElfCollectionArg(slots() As UxbElfSlot, ByVal item As Integer, ByRef reg As String, ByRef code As String, ByVal textArg As Integer) As Integer
+    If item <= 0 Then Return 0
+    If textArg Then
+        If slots(item).carrier <> UXB_TID_STRING Then Return 0
+    Else
+        If ElfArrayWidth(slots(item).carrier) = 0 OrElse ElfIsFloat(slots(item).carrier) Then Return 0
+    End If
+    code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", reg)
+    If textArg Then
+        ' Keep the handle and any dictionary key across the span conversion.
+        Dim nl As String = Chr(10)
+        code &= "push rdi" & nl & "push rsi" & nl & "mov rdi, " & reg & nl
+        code &= "xor esi, esi" & nl & "test rdi, rdi" & nl & "jz 86f" & nl
+        code &= "mov rsi, [rdi]" & nl & "add rdi, 8" & nl
+        code &= "86: call __uxb_rt_str_span" & nl & "pop rsi" & nl & "pop rdi" & nl
+        code &= "test rax, rax" & nl & "jz .Lcoll_failure" & nl & "mov " & reg & ", rax" & nl
+    End If
+    Return 1
+End Function
+
+Private Function ElfCollectionCall(ByVal svc As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, ByRef dest As Integer, ByRef code As String, ByVal printValue As Integer) As Integer
+    Dim nl As String = Chr(10), target As String, arity As Integer = 1
+    Dim keyArg As Integer, valueArg As Integer, getValue As Integer
+    Select Case svc
+    Case UXB_COLL_LIST_NEW: target = "list_new": arity = 0
+    Case UXB_COLL_DICT_NEW: target = "dict_new": arity = 0
+    Case UXB_COLL_SET_NEW: target = "set_new": arity = 0
+    Case UXB_COLL_LISTLEN: target = "list_len"
+    Case UXB_COLL_DICTLEN: target = "dict_len"
+    Case UXB_COLL_SETLEN: target = "set_len"
+    Case UXB_COLL_LISTCLEAR: target = "list_clear"
+    Case UXB_COLL_DICTCLEAR: target = "dict_clear"
+    Case UXB_COLL_SETCLEAR: target = "set_clear"
+    Case UXB_COLL_LISTADD: target = "list_add": arity = 2: valueArg = 2
+    Case UXB_COLL_LISTREMOVE: target = "list_remove": arity = 2
+    Case UXB_COLL_LISTGET: target = "list_get": arity = 2: getValue = 1
+    Case UXB_COLL_LISTSET: target = "list_set": arity = 3: valueArg = 3
+    Case UXB_COLL_DICTSET: target = "dict_set": arity = 3: keyArg = 1: valueArg = 3
+    Case UXB_COLL_DICTGET: target = "dict_get": arity = 2: keyArg = 1: getValue = 1
+    Case UXB_COLL_DICTHAS: target = "dict_has": arity = 2: keyArg = 1
+    Case UXB_COLL_SETHAS: target = "set_has": arity = 2: keyArg = 1
+    Case UXB_COLL_SETADD: target = "set_add": arity = 2: keyArg = 1
+    Case UXB_COLL_SETREMOVE: target = "set_remove": arity = 2: keyArg = 1
+    Case Else: Return 0
+    End Select
+    If ins.operandCount <> arity + 1 Then Return 0
+    If arity > 0 Then
+        Dim handleSlot As Integer = ElfFind(slots(), used, ins.operands(1))
+        If handleSlot <= 0 OrElse slots(handleSlot).collectionHandle = 0 Then Return 0
+        If ElfCollectionArg(slots(), handleSlot, "rdi", code, 0) = 0 Then Return 0
+    End If
+    If arity >= 2 AndAlso valueArg <> 2 Then
+        If ElfCollectionArg(slots(), ElfFind(slots(), used, ins.operands(2)), "rsi", code, keyArg) = 0 Then Return 0
+    End If
+    If valueArg Then
+        Dim item As Integer = ElfFind(slots(), used, ins.operands(valueArg))
+        If item <= 0 Then Return 0
+        Dim isText As Integer = slots(item).carrier = UXB_TID_STRING
+        Dim reg As String = IIf(valueArg = 2, "rdx", "rcx")
+        Dim packedKind As Integer = IIf(isText, 3, 1)
+        If ElfIsFloat(slots(item).carrier) Then
+            packedKind = 2
+            code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", reg)
+        ElseIf ElfCollectionArg(slots(), item, reg, code, isText) = 0 Then
+            Return 0
+        End If
+        code &= IIf(valueArg = 2, "mov esi, ", "mov edx, ") & ElfNum(packedKind) & nl
+    End If
+    If getValue Then code &= "sub rsp, 16" & nl & "mov rdx, rsp" & nl
+    code &= "call __uxb_rt_" & target & nl
+    Select Case svc
+    Case UXB_COLL_LISTGET, UXB_COLL_DICTGET
+        code &= "test rax, rax" & nl & IIf(svc = UXB_COLL_LISTGET, "jz .Llist_index", "jz .Ldict_key") & nl
+        If printValue Then
+            ' A dynamic GET followed by PRINT must use the runtime tag, not the handle type.
+            code &= "mov rdi, [rsp]" & nl & "add rsp, 16" & nl
+            code &= "cmp eax, 1" & nl & "je 81f" & nl & "cmp eax, 2" & nl & "je 82f" & nl
+            code &= "cmp eax, 3" & nl & "jne .Lcoll_kind" & nl
+            code &= "call __uxb_rt_print_cstr" & nl & "jmp 83f" & nl
+            code &= "81: call __uxb_rt_print_i64" & nl & "jmp 83f" & nl
+            code &= "82: movq xmm0, rdi" & nl & "call __uxb_rt_print_f64" & nl & "83:" & nl
+            Return 1
+        End If
+        Dim expected As Integer = IIf(dest = UXB_TID_STRING, 3, IIf(ElfIsFloat(dest), 2, 1))
+        code &= "cmp rax, " & ElfNum(expected) & nl & "jne .Lcoll_kind" & nl
+        If dest = UXB_TID_STRING Then
+            code &= "mov rdi, [rsp]" & nl & "call __uxb_rt_strlen" & nl & "mov rsi, rax" & nl
+            code &= "mov rdi, [rsp]" & nl & "call uxb_text_from_bytes" & nl
+        Else
+            code &= "mov rax, [rsp]" & nl
+        End If
+        code &= "add rsp, 16" & nl
+    Case UXB_COLL_LISTLEN, UXB_COLL_DICTLEN, UXB_COLL_SETLEN
+        code &= "test rax, rax" & nl & "js .Lcoll_failure" & nl
+    Case UXB_COLL_LISTSET, UXB_COLL_LISTREMOVE
+        code &= "test rax, rax" & nl & "jz .Llist_index" & nl
+    Case UXB_COLL_DICTHAS, UXB_COLL_SETHAS
+        ' Zero means absent.
+    Case Else
+        code &= "test rax, rax" & nl & "jz .Lcoll_failure" & nl
+    End Select
+    If dest = UXB_TID_BOOL AndAlso getValue = 0 Then code &= "neg rax" & nl & "sbb rax, rax" & nl
+    If dest = UXB_TID_OBJECT Then dest = UXB_TID_I64
+    Return 1
+End Function

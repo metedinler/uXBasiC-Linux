@@ -67,6 +67,14 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         Dim elementId As Integer = 0
         Dim recordId As Integer = 0
         Dim carrier As Integer = ElfReferenceCarrier(model, UXBMIRTypeId(model.globalVarTypes(g)), model.globalVarTypes(g))
+        Dim coll As Integer = 0
+        If carrier = UXB_TID_OBJECT Then
+            Select Case UCase(model.globalVarTypes(g))
+            Case "LIST", "DICT", "SET": coll = 1
+            Case Else: coll = Len(UXBStep3GenericCollectionFamily(model.globalVarTypes(g))) <> 0
+            End Select
+            If coll Then carrier = UXB_TID_I64
+        End If
         If g <= UBound(model.globalVarIsArray) AndAlso model.globalVarIsArray(g) Then
             carrier = ElfArrayElement(model, model.globalVarTypes(g))
             If ElfElementWidth(carrier) = 0 Then
@@ -89,6 +97,7 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
         End If
         used += 1
         slots(used).key = key
+        slots(used).collectionHandle = coll
         slots(used).carrier = carrier
         slots(used).elementId = elementId
         slots(used).recordId = recordId

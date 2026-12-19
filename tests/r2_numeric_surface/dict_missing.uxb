@@ -1,0 +1,2 @@
+DIM xs AS DICT = DICTNEW()
+PRINT DICTGET(xs, "absent")
