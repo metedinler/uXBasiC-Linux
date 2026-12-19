@@ -4,8 +4,15 @@ from pathlib import Path
 import sys
 
 tests = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(tests / "r2_numeric_surface"))
-from run_tests import COMMANDS, six
+if sys.argv[-1] == "--linux":
+    sys.argv.pop()
+    sys.path.insert(0, str(tests / "support"))
+    import run_six_engine_parity as six
+    COMMANDS = {"AST": ["run", "-e", "ast"], "MIR": ["run", "-e", "mir"],
+                "JS": ["js"], "WASM": ["wat"], "ELF64": ["elf64"]}
+else:
+    sys.path.insert(0, str(tests / "r2_numeric_surface"))
+    from run_tests import COMMANDS, six
 
 compiler, out = map(lambda arg: Path(arg).resolve(), sys.argv[1:])
 prefix = """THREAD Sum(x AS I64, y AS I64) AS I64
@@ -31,9 +38,16 @@ for name, (source, diagnostic) in cases.items():
     for engine, flags in COMMANDS.items():
         dest = folder / engine
         dest.mkdir()
-        stage = six.run([compiler, *flags, src, "--out-root", dest], dest, 30)
+        if engine == "ELF64":
+            log = dest / "compile.log"
+            stage = six.run(["env", f"UXB_ELF64_LOG={log}", compiler, *flags,
+                             src, "-o", dest / "program"], dest, 30)
+            if log.exists():
+                stage["stderr"] += log.read_text(encoding="utf-8")
+        else:
+            stage = six.run([compiler, *flags, src, "--out-root", dest], dest, 30)
         (dest / "stage.json").write_text(json.dumps(stage, indent=2), encoding="utf-8")
-        if (stage["timedOut"] or stage["exitCode"] <= 0
+        if ((dest / "program").exists() or stage["timedOut"] or stage["exitCode"] <= 0
                 or diagnostic not in stage["stderr"] + stage["stdout"]):
             failed.append((name, engine))
 total = len(cases) * len(COMMANDS)

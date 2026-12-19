@@ -770,7 +770,7 @@ REJECTIONS.update({
 SYNTAX["IMPORT"] = ("module_header", "missing_module", "import_dll")
 SYNTAX["SPAWN"] += ("eleven", "eleven_wide", "spawn_missing", "spawn_text")
 SYNTAX["TASK OF T"] += ("task_wide", "eleven_wide")
-SYNTAX["CANCEL"] += ("spin_wide",)
+SYNTAX["CANCEL"] += ("spin_wide", "running")
 
 REJECTIONS.update({
     "unsafe_unclosed": ("UNSAFE\nPRINT 1", "missing END UNSAFE"),

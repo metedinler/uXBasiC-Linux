@@ -36,3 +36,74 @@ Private Function ElfTaskService(ByVal service As Integer, ByRef ins As MIRIRInst
     Next
     Return 0
 End Function
+
+' The pool owns a copied block. Word zero receives the result. Subsequent
+' words are integer arguments in source order, including arguments past r9.
+Private Function ElfSpawnThunk(ByRef routine As UxbElfRoutine, ByVal fn As Integer) As String
+    Dim nl As String = Chr(10)
+    Dim s As String = ".Lworker" & ElfNum(fn) & ":" & nl & "push rbx" & nl & "mov rbx, rdi" & nl
+    If routine.stackCount Mod 2 Then s &= "sub rsp, 8" & nl
+    For j As Integer = routine.arity To 1 Step -1
+        Dim wordArg As String = "QWORD PTR [rbx+" & ElfNum(8*j) & "]" & nl
+        If j > ELF_REGISTER_ARGS Then
+            s &= "push " & wordArg
+        Else
+            s &= "mov " & ElfArgRegister(j) & ", " & wordArg
+        End If
+    Next
+    s &= "call .Lfn" & ElfNum(fn) & nl & "mov [rbx], rax" & nl
+    If routine.stackCount Then s &= "add rsp, " & ElfNum(((routine.stackCount+1) And Not 1)*8) & nl
+    Return s & "xor eax, eax" & nl & "pop rbx" & nl & "ret" & nl
+End Function
+
+Private Function ElfSpawnService(ByVal service As Integer, ByRef ins As MIRIRInstruction, slots() As UxbElfSlot, ByVal used As Integer, routines() As UxbElfRoutine, ByRef code As String, ByRef dest As Integer) As Integer
+    Dim nl As String = Chr(10), target As String, args As Integer = 1
+    If dest = UXB_TID_RUNTIME Then dest = UXB_TID_I64
+    Select Case service
+    Case UXB_MIR_TASK_SPAWN
+        Dim key As String = ElfSpawnTarget(ins.operands(1))
+        For k As Integer = 1 To UBound(routines)-1
+            If routines(k).key <> key OrElse routines(k).spawned = 0 Then Continue For
+            args = routines(k).arity
+            If ins.operandCount <> args+5 Then Return 0
+            Dim spaceBytes As Integer = ((args+2) And Not 1)*8
+            code &= "sub rsp, " & ElfNum(spaceBytes) & nl & "mov QWORD PTR [rsp], 0" & nl
+            For j As Integer = 1 To args
+                Dim item As Integer = ElfFind(slots(), used, ins.operands(j+4))
+                If item <= 0 OrElse ElfSigned(slots(item).carrier) = 0 OrElse routines(k).indirect(j) Then Return 0
+                code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", "rax")
+                code &= "mov [rsp+" & ElfNum(j*8) & "], rax" & nl
+            Next
+            code &= "lea rdi, [rip+.Lworker" & ElfNum(k) & "]" & nl & "mov rsi, rsp" & nl
+            code &= "mov edx, " & ElfNum((args+1)*8) & nl & "xor ecx, ecx" & nl
+            code &= "mov r8d, 1" & nl & "xor r9d, r9d" & nl & "call __uxb_rt_task_spawn" & nl
+            code &= "add rsp, " & ElfNum(spaceBytes) & nl
+            Return 1
+        Next
+        Return 0
+    Case UXB_MIR_TASK_JOIN: target = "join"
+    Case UXB_MIR_TASK_WAIT: target = "wait"
+    Case UXB_MIR_TASK_CANCEL: target = "cancel"
+    Case UXB_MIR_TASK_STATUS: target = "status"
+    Case UXB_MIR_TASK_ERROR: target = "error"
+    Case UXB_MIR_GROUP_CREATE: target = "group_create": args = 0
+    Case UXB_MIR_GROUP_ADD: target = "group_add": args = 2
+    Case UXB_MIR_GROUP_JOIN: target = "group_join"
+    Case Else: Return 0
+    End Select
+    If ins.operandCount <> args+1 Then Return 0
+    For j As Integer = 1 To args
+        Dim item As Integer = ElfFind(slots(), used, ins.operands(j))
+        If item <= 0 OrElse slots(item).carrier <> UXB_TID_I64 Then Return 0
+        Dim reg As String = ElfArgRegister(j)
+        code &= ElfResolve(slots(), item, "r10") & ElfLoadBits(slots(), item, "r10", reg)
+    Next
+    code &= "call __uxb_rt_task_" & target & nl
+    If service = UXB_MIR_TASK_STATUS OrElse service = UXB_MIR_TASK_ERROR Then
+        If dest <> UXB_TID_STRING Then Return 0
+        code &= "sub rsp, 16" & nl & "mov [rsp], rax" & nl & "mov rdi, rax" & nl
+        code &= "call __uxb_rt_strlen" & nl & "mov rsi, rax" & nl & "mov rdi, [rsp]" & nl
+        code &= "add rsp, 16" & nl & "call uxb_text_from_bytes" & nl
+    End If
+    Return 1
+End Function

@@ -17,6 +17,9 @@ End Function
 Private Function ElfReferenceCarrier(ByRef model As MIRModule, ByVal tid As Integer, ByVal spelling As String) As Integer
     tid = ElfTextCarrier(tid)
     If tid <> UXB_TID_NAMED Then Return tid
+    Select Case UCase(Trim(spelling))
+    Case "TASK", "TASKGROUP": Return UXB_TID_I64
+    End Select
     If UCase(Trim(spelling)) = "RATIONAL" Then Return ELF_RATIONAL
     If ElfClassIndex(model, spelling) >= 0 Then Return UXB_TID_PTR
     Dim key As String = UCase(Trim(spelling))

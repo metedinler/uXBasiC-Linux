@@ -2,6 +2,7 @@
 Const ELF_REGISTER_ARGS As Integer = 6
 Type UxbElfRoutine
     reachable As Integer
+    spawned As Integer
     startIdx As Integer
     arity As Integer
     carrier As Integer
@@ -93,6 +94,18 @@ Private Function ElfIndexRoutines(ByRef model As MIRModule, ByRef m As UXBSemant
                 Continue For
             Case UXB_OPID_MIR_CALL, UXB_OPID_MIR_METHOD_CALL
                 callee = UCase(Trim(item->operands(0)))
+                If UXBMIRTaskService(callee) = UXB_MIR_TASK_SPAWN Then
+                    If item->operandCount < 5 Then Return 0
+                    callee = ElfSpawnTarget(item->operands(1))
+                    If callee = "" Then Return 0
+                    For k As Integer = 1 To count-1
+                        If routines(k).key <> callee Then Continue For
+                        If UXBTaskIsolated(model.functions(k)) = 0 Then Return 0
+                        routines(k).spawned = 1
+                        If routines(k).carrier = UXB_TID_VOID Then routines(k).carrier = UXB_TID_I32
+                        Exit For
+                    Next
+                End If
             Case UXB_OPID_MIR_OBJECT_NEW
                 Dim classIdx As Integer = ElfClassIndex(model, item->operands(0))
                 If classIdx < 0 Then Return 0

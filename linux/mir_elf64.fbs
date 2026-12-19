@@ -161,6 +161,12 @@ End Sub
 
 #include once "elf64_dispatch.fbs"
 #include once "elf64_storage.fbs"
+#include once "../src/mir/mir_task_service.bi"
+#include once "../src/mir/isolated_task.fbs"
+Private Function ElfSpawnTarget(ByVal raw As String) As String
+    If Len(raw) < 3 OrElse Left(raw,1) <> Chr(34) OrElse Right(raw,1) <> Chr(34) Then Return ""
+    Return UCase(Mid(raw,2,Len(raw)-2))
+End Function
 #include once "elf64_calls.fbs"
 #include once "elf64_numeric.fbs"
 #include once "elf64_builtin.fbs"
@@ -343,6 +349,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim symbolName As String = ins->resultName
             If symbolName = "" Then symbolName = ins->operands(0)
             code &= blockPrefix & ElfNum(ElfFind(labels(), labelCount, symbolName)) & ":" & nl
+            If routines(fn).spawned Then
+                code &= "call __uxb_rt_task_cancel_point" & nl & "test rax, rax" & nl & "jnz " & prefix & "_return" & nl
+            End If
             Continue For
         Case UXB_OPID_MIR_NOP
             Continue For
@@ -398,6 +407,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 If argc = 1 AndAlso ins->operands(0) = "__result__" Then
                     Dim namedResult As Integer = ElfFind(slots(), used, routines(fn).key)
                     If namedResult <> 0 Then lhs = namedResult
+                    If routines(fn).spawned AndAlso lhs = 0 Then
+                        code &= "xor eax, eax" & nl & "jmp " & prefix & "_return" & nl
+                        Continue For
+                    End If
                 End If
                 If argc <> 1 OrElse lhs = 0 OrElse slots(lhs).carrier = UXB_TID_ARRAY Then Return 0
                 If (slots(lhs).carrier = UXB_TID_STRING) <> (routines(fn).carrier = UXB_TID_STRING) Then Return 0
@@ -464,7 +477,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
             Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
             Dim roundId As Integer = UXBRoundModeId(ins->operands(0))
-            If builtinId = UXB_OPID_INSTR Then
+            Dim taskId As Integer = UXBMIRTaskService(ins->operands(0))
+            If taskId Then
+                If ElfSpawnService(taskId, *ins, slots(), used, routines(), code, destType) = 0 Then Return 0
+                If ins->resultName = "" Then Continue For
+            ElseIf builtinId = UXB_OPID_INSTR Then
                 If ElfInStrCall(*ins, slots(), used, code) = 0 Then Return 0
             ElseIf roundId <> UXB_ROUND_UNKNOWN OrElse builtinId = UXB_OPID_RANDOMIZE OrElse builtinId = UXB_OPID_RND OrElse builtinId = UXB_OPID_TIMER Then
                 If ElfScalarBuiltin(builtinId, roundId, *ins, slots(), used, code) = 0 Then Return 0
@@ -790,6 +807,12 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     If fn = 0 Then
         body &= ".Lexit:" & nl & "cmp QWORD PTR [rip+.Lglobal" & ElfNum(model.globalVarCount+1) & "], 0" & nl
         body &= "jne .Lunhandled" & nl
+        For k As Integer = 1 To UBound(routines)-1
+            If routines(k).spawned = 0 Then Continue For
+            body &= "mov edi, 1" & nl & "call __uxb_rt_task_shutdown" & nl
+            body &= "test rax, rax" & nl & "jz 1f" & nl & "mov eax, 1" & nl & "jmp " & prefix & "_return" & nl & "1:" & nl
+            Exit For
+        Next
     End If
     body &= "xor eax, eax" & nl & prefix & "_return:" & nl
     If Len(cleanup) Then
@@ -814,6 +837,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     For fn As Integer = 0 To m.functionCount-1
         If routines(fn).reachable = 0 Then Continue For
         If ElfRoutine(model, m, routines(), fn, ro, body, usesDivision, usesModulo, why) = 0 Then Return 0
+        If routines(fn).spawned Then body &= ElfSpawnThunk(routines(fn), fn)
     Next
     Dim f As Integer = FreeFile
     why = "ELF64 assembly dosyası açılamadı"
@@ -828,6 +852,7 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     Print #f, ".popsection"
     Print #f, ".local .Lexc_text" & nl & ".comm .Lexc_text,8,8"
     Print #f, ".Lunhandled:"
+    If InStr(body, "call __uxb_rt_task_spawn") Then Print #f, "xor edi, edi" & nl & "call __uxb_rt_task_shutdown"
     If InStr(body, "lea rdi, [rip+.Lexc_text]") Then
         Print #f, "mov rdi, [rip+.Lexc_text]"
         Print #f, "test rdi, rdi"

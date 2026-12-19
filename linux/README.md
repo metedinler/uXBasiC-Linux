@@ -618,3 +618,11 @@ ROUND için ortak MIR kipleri kullanılır. Çift sayıya yuvarlama Linux
 sürecinin varsayılan en yakına yuvarlama kipini kullanır. INSTR, S-292
 uyarınca UTF-8 baytlarını birden başlayarak sayar. Boş arama metni,
 gömülü NUL ve çalışma anında geçersiz başlangıç değeri pakette sınanır.
+
+### Linux TASK workers
+
+Run `linux/test_task_workers.sh` for AST, MIR, JS, WASM and ELF64. Set
+`UXB_TASK_WORKERS` to select the worker count (test default 2). Native
+SPAWN uses libuxb_runtime for isolated integer THREAD and PARALEL bodies
+with up to eleven arguments. Running tasks observe cancellation at MIR
+block boundaries. This does not provide preemption inside a blocking call.

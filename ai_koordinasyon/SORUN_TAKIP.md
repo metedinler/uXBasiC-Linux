@@ -13615,3 +13615,29 @@ dışında kaldı. Sayısal IR, bellek doğrulayıcısı, FFI ve iki semantik
 kontrol geçti. Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
 
 Bağımsız ELF64 koşusu 379 PASS. Paket derleyicisi R2 koşusunda kullanılan ikiliyle aynı.
+
+### KAPSAM-190 • Linux 334 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_334.tsv) içinde ELF64 için 299 SAMPLE_PASS,
+15 REMOVED_PASS, 83 FAIL, 23 INCOMPLETE ve 70 UNMAPPED var. Tek örneğin
+geçmesi öğenin bütün kullanım biçimlerinin doğrulandığı anlamına gelmiyor.
+
+Beş yolda 4456/4505 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı
+901/901, ELF64 852/901. Linux 332 ile ortak kontrollerde kayıp ve gerileme
+yok. 12 ELF64 örneği düzeldi. Yeni 32 bit iptal örneği beş yolda geçti.
+Sayısal IR testi 218 AST ve 762 MIR kaydı bildirdi. Bellek doğrulayıcısı,
+FFI ve iki semantik koşu geçti. Metin taraması dispatch 0, arşiv 609,
+diğer 25 bildirdi. MIR CALL hedef adları hâlâ metinden çözümleniyor.
+
+### KAPSAM-199 • Linux TASK işçileri • Kısmi
+
+Web ve ELF64 ortak sayısal görev hizmetlerini kullanıyor. Yerel kod
+yalıtılmış THREAD ve PARALEL gövdelerini libuxb_runtime işçi havuzunda
+çalıştırıyor. I32 ve I64, 0–11 argüman, görev grubu, durum, bekleme,
+yinelenen JOIN ve iptal örnekleri için linux/test_task_workers.sh
+paketten 65/65 karşılaştırma ve 30/30 hata tanısı doğruladı.
+Çalışan iki farklı tamsayı döngüsünde 1, 2 ve 4 işçiyle onar tekrar
+60/60 geçti. İptal MIR blok girişlerinde gözleniyor. Blok içindeki
+çağrı zorla kesilmiyor. Paylaşılan durum, BYREF ve tamsayı dışındaki
+görev parametreleri bu doğrulamaya dahil değil.
+Bağımsız linux/test_elf64.sh koşusunda 379 kontrol geçti.
