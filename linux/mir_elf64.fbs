@@ -160,6 +160,7 @@ Private Sub ElfEmitError(ByVal f As Integer, ByVal tag As String, ByVal msg As S
     Print #f, "call exit@PLT"
 End Sub
 
+#include once "../src/mir/mir_class_service.bi"
 #include once "elf64_dispatch.fbs"
 #include once "elf64_storage.fbs"
 #include once "../src/mir/mir_task_service.bi"
@@ -527,7 +528,19 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
             If consoleCall < 0 Then Return 0
             Dim atomicId As Integer = UXBMIRAtomicService(ins->operands(0))
-            If atomicId Then
+            If UXBMIRClassService(ins->operands(0)) = UXB_CLASS_INSTANCEOF Then
+                If argc <> 3 OrElse rhs = 0 OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0
+                Dim wanted As Integer = ElfClassIndex(model, ins->operands(2))
+                If wanted < 0 Then Return 0
+                code &= ElfLoadBits(slots(), rhs, "r11", "rdi") & "call uxb_object_class_or_none" & nl
+                For actual As Integer = 0 To model.vtableClassCount-1
+                    If UXBMIRClassMatches(model.vtableClassNames(), model.vtableClassBaseNames(), model.vtableClassCount, actual, wanted) Then
+                        code &= "cmp eax, " & ElfNum(actual) & nl & "je 2f" & nl
+                    End If
+                Next
+                code &= "xor eax, eax" & nl & "jmp 3f" & nl & "2: mov rax, -1" & nl & "3:" & nl
+                destType = UXB_TID_BOOL
+            ElseIf atomicId Then
                 If ElfAtomicCall(atomicId, *ins, slots(), used, code, destType) = 0 Then Return 0
                 If ins->resultName = "" Then Continue For
             ElseIf consoleCall Then

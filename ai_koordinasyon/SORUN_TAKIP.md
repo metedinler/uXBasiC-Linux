@@ -13780,3 +13780,23 @@ ikiye bölündüğünde sonuçlar sırasıyla 3 ve -3 oldu.
 Paket koşusu 15/15, bağımsız ELF64 koşusu 379/379 geçti. R2 ve paket
 ikilisi aynı. Sayısal IR, bellek, FFI ve iki semantik kontrol geçti.
 Tarama dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.
+
+### KAPSAM-190 • Linux 345 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_345.tsv) içinde ELF64 için 329 SAMPLE_PASS,
+15 REMOVED_PASS, 61 FAIL, 15 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4730/4760 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 952/952,
+ELF64 922/952. Linux 344 ile ortak kontrollerde kayıp veya gerileme yok.
+Üç sınıf örneği düzeldi. OBJECT satırında ayrıca aranan object örneği
+başarısız kaldığı için satır toplamları değişmedi.
+
+### KAPSAM-205 • Sınıf kalıtımında ISTYPE
+
+ELF64, INSTANCEOF için ortak MIR sınıf hizmetini ve UXBMIRClassMatches
+kalıtım sınamasını kullanıyor. Boş veya silinmiş nesne hiçbir sınıfla
+eşleşmiyor. Geçersiz nesneyle yöntem çağrısındaki hata denetimi korundu.
+Paket koşusunda sınıf zinciri, kardeş sınıf, boş nesne ve silinen nesneye
+ikinci değişken üzerinden erişim dahil 15 karşılaştırma geçti.
+Sayısal IR, bellek, FFI ve iki semantik kontrol geçti. Tarama dispatch 0,
+arşiv 609 ve diğer 25 eşleşme bildirdi.
+Bağımsız ELF64 koşusu 379/379 geçti. R2 ve paket ikilileri aynı.

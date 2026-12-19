@@ -331,3 +331,10 @@ Text *uxb_string_each_next(TextEach *it) {
     it->position += width;
     return it->item;
 }
+
+/* ISTYPE is a predicate. An empty or deleted handle matches no class,
+   including class zero. Method invocation still uses the checked lookup. */
+int32_t uxb_object_class_or_none(uint64_t handle) {
+    Object *obj = *find_object(handle);
+    return obj ? (int32_t)obj->class_id : -1;
+}
