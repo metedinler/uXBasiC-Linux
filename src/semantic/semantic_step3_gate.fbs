@@ -1,3 +1,4 @@
+#include once "../common/uxb_parse_family.fbs"
 #include once "../mir/mir_collection_service.bi"
 #include once "../mir/mir_shell_service.bi"
 #include once "../parser/ast_kind_index.fbs"
@@ -169,7 +170,8 @@ Private Function Step3ScopeForNode(ByRef ps As ParseState, ByVal nodeIdx As Inte
     Do While p >= 0 And p < ps.ast.count
         Dim kId As Integer = Step3NodeKindId(ps, p)
         Select Case kId
-        Case UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_STMT, UXB_AST_KIND_INTERFACE_STMT, UXB_AST_KIND_MODULE_STMT, UXB_AST_KIND_NAMESPACE_STMT, _
+        Case UXB_AST_KIND_THREAD_STMT, UXB_AST_KIND_PARALEL_STMT, _
+             UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_STMT, UXB_AST_KIND_INTERFACE_STMT, UXB_AST_KIND_MODULE_STMT, UXB_AST_KIND_NAMESPACE_STMT, _
              UXB_AST_KIND_CLASS_METHOD_DECL, UXB_AST_KIND_CLASS_CONSTRUCTOR_DECL, UXB_AST_KIND_CLASS_DESTRUCTOR_DECL, UXB_AST_KIND_CLASS_OPERATOR_DECL, UXB_AST_KIND_CLASS_PROPERTY_GET_STMT, UXB_AST_KIND_CLASS_PROPERTY_SET_STMT, UXB_AST_KIND_INTERFACE_METHOD_DECL
             Return p + 1
         End Select
@@ -193,7 +195,8 @@ Private Function Step3EachScopeForNode(ByRef ps As ParseState, ByVal nodeIdx As 
     Loop
     Do While p >= 0 And p < ps.ast.count
         Select Case Step3NodeKindId(ps, p)
-        Case UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_STMT, UXB_AST_KIND_INTERFACE_STMT, UXB_AST_KIND_MODULE_STMT, UXB_AST_KIND_NAMESPACE_STMT, _
+        Case UXB_AST_KIND_THREAD_STMT, UXB_AST_KIND_PARALEL_STMT, _
+             UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_CLASS_STMT, UXB_AST_KIND_TYPE_STMT, UXB_AST_KIND_ENUM_STMT, UXB_AST_KIND_INTERFACE_STMT, UXB_AST_KIND_MODULE_STMT, UXB_AST_KIND_NAMESPACE_STMT, _
              UXB_AST_KIND_CLASS_METHOD_DECL, UXB_AST_KIND_CLASS_CONSTRUCTOR_DECL, UXB_AST_KIND_CLASS_DESTRUCTOR_DECL, UXB_AST_KIND_CLASS_OPERATOR_DECL, UXB_AST_KIND_CLASS_PROPERTY_GET_STMT, UXB_AST_KIND_CLASS_PROPERTY_SET_STMT, UXB_AST_KIND_INTERFACE_METHOD_DECL
             Return p + 1
         End Select
@@ -904,6 +907,21 @@ Private Function Step3BindDeclarations(ByRef ps As ParseState, ByRef errText As 
                 End If
             End If
         Case UXB_AST_KIND_PARAM_DECL, UXB_AST_KIND_DIM_DECL, UXB_AST_KIND_DIM_STMT, UXB_AST_KIND_REDIM_DECL, UXB_AST_KIND_REDIM_STMT
+            ' Bind after the enclosing routine parameters are in scope, before
+            ' resolving the generated declaration or its TYPE_REF child.
+            If kId = UXB_AST_KIND_DIM_DECL AndAlso (ps.ast.nodes(i).role = "PIPE_INPUT" OrElse ps.ast.nodes(i).role = "MATCH_INPUT") Then
+                Dim pipeType As Integer = Step3ChildAt(ps, i, 0)
+                Dim pipeInit As Integer = Step3ChildAt(ps, i, 1)
+                Dim inferred As String
+                If pipeType < 0 OrElse pipeInit < 0 Then errText = "PIPE: missing input": Return 0
+                If UXBStep3InferExprType(ps, ps.ast.nodes(pipeInit).left, inferred, errText) = 0 Then Return 0
+                If inferred = "" OrElse inferred = TYPE_UNKNOWN OrElse inferred = TYPE_VOID Then
+                    errText = "PIPE: cannot infer input type"
+                    Return 0
+                End If
+                ps.ast.nodes(pipeType).value = UXBStep3TypeLegacyName(inferred)
+                ps.ast.nodes(i).typeName = inferred
+            End If
             Dim declType As String
             If Step3InferNodeDeclaredOrInitializerType(ps, i, declType, errText) = 0 Then Return 0
             If Trim(ps.ast.nodes(i).value) <> "" Then
@@ -1088,6 +1106,14 @@ End Function
 Private Function Step3ValidateExpressionsCore(ByRef ps As ParseState, ByRef errText As String, ByRef diagnostic As UXBSemanticDiagnostic) As Integer
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
+        If ps.ast.nodes(i).role = "MATCH_GUARD" Then
+            Dim guardType As String
+            If UXBStep3InferExprType(ps, Step3ChildAt(ps, i, 0), guardType, errText) = 0 Then Return 0
+            If UXBStep3TypeCanonical(guardType) <> TYPE_BOOL Then
+                errText = "MATCH WHEN requires BOOLEAN"
+                Return 0
+            End If
+        End If
         If Step3AstNodeIsRuntimeExpression(ps, i) <> 0 Then
             Dim exprKindId As Integer = Step3NodeKindId(ps, i)
             If exprKindId = UXB_AST_KIND_IDENTIFIER Or exprKindId = UXB_AST_KIND_LONG_IDENTIFIER Or exprKindId = UXB_AST_KIND_KEYWORD_REF Then
@@ -1904,6 +1930,12 @@ Private Function Step3ValidateAssignments(ByRef ps As ParseState, ByRef errText 
                 Dim lhsKind As String
                 lhsKind = Step3NodeKind(ps, lhs)
                 Dim lhsKindId As Integer = Step3NodeKindId(ps, lhs)
+                If lhsKindId = UXB_AST_KIND_FIELD_EXPR Then
+                    If UXBCheckFieldWrite(ps, lhs, errText) = 0 Then
+                        failureNodeOut = i
+                        Return 0
+                    End If
+                End If
                 If lhsKindId = UXB_AST_KIND_IDENTIFIER Or lhsKindId = UXB_AST_KIND_LONG_IDENTIFIER Or lhsKindId = UXB_AST_KIND_KEYWORD_REF Then
                     Dim constLhsName As String
                     constLhsName = Trim(ps.ast.nodes(lhs).value)
@@ -2023,6 +2055,29 @@ Private Function Step3ValidateAssignments(ByRef ps As ParseState, ByRef errText 
     Return 1
 End Function
 
+' B-018: resolve calls after binding, before inferred types can mask the
+' missing value with an unrelated assignment or conversion diagnostic.
+Private Function Step3ValidateVoidUses(ByRef ps As ParseState, ByRef errText As String) As Integer
+    For i As Integer = 0 To ps.ast.count - 1
+        If Step3NodeKindId(ps, i) <> UXB_AST_KIND_CALL_EXPR Then Continue For
+        Dim owner As Integer = ps.ast.nodes(i).parent
+        If owner < 0 Then Continue For
+        Select Case Step3NodeKindId(ps, owner)
+        Case UXB_AST_KIND_EXPR_STMT, UXB_AST_KIND_SPAWN_EXPR
+            Continue For
+        End Select
+        Dim callName As String = UCase(Trim(ps.ast.nodes(i).value))
+        Dim callDecl As Integer = UXBStep3FindVisibleDeclAt(ps, callName, i)
+        If callDecl < 0 Then Continue For
+        Select Case Step3NodeKindId(ps, callDecl)
+        Case UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_DECLARE_SUB_STMT
+            errText = "semantic: UXB_VOID_VALUE: SUB " & callName & " does not return a value (line " & LTrim(Str(ps.ast.nodes(i).lineNo)) & ")"
+            Return 0
+        End Select
+    Next i
+    Return 1
+End Function
+
 Private Function Step3ValidateCallsAndReturns(ByRef ps As ParseState, ByRef errText As String) As Integer
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
@@ -2034,6 +2089,135 @@ Private Function Step3ValidateCallsAndReturns(ByRef ps As ParseState, ByRef errT
             Dim callName As String
             callName = UCase(Trim(ps.ast.nodes(i).value))
             If callName = "" Then callName = UCase(Trim(ps.ast.nodes(i).symbolName))
+            If ps.ast.nodes(i).left >= 0 Then
+                Dim member As String = UCase(Trim(ps.ast.nodes(i).value))
+                member = Mid(member, InStrRev(member, ".") + 1)
+                Select Case member
+                Case "JOIN", "WAIT", "CANCEL", "ADD"
+                    Dim ownerType As String, ownerErr As String
+                    Dim recv As Integer = ps.ast.nodes(i).left
+                    If UXBStep3InferExprType(ps, recv, ownerType, ownerErr) Then
+                        ownerType = UXBStep3TypeCanonical(ownerType)
+                        Dim required As Integer = -1
+                        If ownerType = TYPE_TASK AndAlso member <> "ADD" Then required = 0
+                        If ownerType = TYPE_TASKGROUP AndAlso member = "JOIN" Then required = 0
+                        If ownerType = TYPE_TASKGROUP AndAlso member = "ADD" Then required = 1
+                        If required >= 0 AndAlso Step3ChildCount(ps, i) <> required Then
+                            errText = "UXB_TASK_ARITY: " & IIf(ownerType = TYPE_TASK, "TASK.", "TASKGROUP.") & member & "() " & LTrim(Str(required)) & " arguman ister, gelen " & LTrim(Str(Step3ChildCount(ps, i)))
+                            Return 0
+                        End If
+                        If required = 1 Then
+                            Dim taskArgType As String
+                            If UXBStep3InferExprType(ps, Step3ChildAt(ps, i, 0), taskArgType, errText) = 0 Then Return 0
+                            If UXBStep3TypeCanonical(taskArgType) <> TYPE_TASK Then
+                                errText = "UXB_TASK_ARGUMENT: TASKGROUP.ADD requires a TASK"
+                                Return 0
+                            End If
+                        End If
+                    End If
+                End Select
+            End If
+            If callName = "CASTPTR" Then
+                Dim selector As Integer = Step3ChildAt(ps, i, 0)
+                Dim addressNode As Integer = Step3ChildAt(ps, i, 1)
+                If selector < 0 OrElse addressNode < 0 OrElse Step3ChildAt(ps, i, 2) >= 0 Then
+                    errText = "semantic: CASTPTR expects exactly 2 argument(s)"
+                    Return 0
+                End If
+                Dim stride As Integer, addressType As String
+                If TypeLayoutStrideOf(ps, ps.ast.nodes(selector).value, stride, errText) = 0 OrElse stride <= 0 Then
+                    errText = "semantic: CASTPTR requires a concrete type"
+                    Return 0
+                End If
+                If UXBStep3InferExprType(ps, addressNode, addressType, errText) = 0 Then Return 0
+                If UXBStep3TypeIsBytePointer(addressType) = 0 AndAlso UXBStep3TypeIsTypedPointer(addressType) = 0 AndAlso UXBStep3TypeIsInteger(addressType) = 0 Then
+                    errText = "semantic: CASTPTR requires a pointer or integer address"
+                    Return 0
+                End If
+                ' The registry specifies TYPE_PTR. Only the address is evaluated at runtime.
+                ps.ast.nodes(selector).nextSibling = -1
+                ps.ast.nodes(selector).parent = -1
+                ps.ast.nodes(i).firstChild = addressNode
+                ps.ast.nodes(i).value = "PTR"
+                ps.ast.nodes(i).symbolName = "PTR"
+                ps.ast.nodes(i).typeName = TYPE_PTR
+                callName = "PTR"
+            End If
+            If UXBExactOpcodeId(callName) = UXB_OPID_GETKEY AndAlso Step3ChildAt(ps, i, 0) >= 0 Then
+                errText = "semantic: GETKEY expects exactly 0 argument(s)"
+                Return 0
+            End If
+            If UXBExactOpcodeId(callName) = UXB_OPID_INKEY Then
+                Dim keyFlags As Integer = Step3ChildAt(ps, i, 0)
+                Dim keyState As Integer = Step3ChildAt(ps, i, 1)
+                If keyFlags < 0 OrElse Step3ChildAt(ps, i, 2) >= 0 Then
+                    errText = "semantic: INKEY expects flags and an optional state variable"
+                    Return 0
+                End If
+                Dim keyType As String
+                If UXBStep3InferExprType(ps, keyFlags, keyType, errText) = 0 Then Return 0
+                If UXBStep3TypeIsInteger(keyType) = 0 Then
+                    errText = "semantic: INKEY flags must be integer"
+                    Return 0
+                End If
+                If keyState >= 0 Then
+                    If Step3NodeKindId(ps, keyState) <> UXB_AST_KIND_IDENTIFIER Then
+                        errText = "semantic: INKEY state requires an integer variable"
+                        Return 0
+                    End If
+                    If UXBStep3InferExprType(ps, keyState, keyType, errText) = 0 Then Return 0
+                    Dim stateSymbol As UXBSymbolResolveResult
+                    If UXBStep3TypeIsInteger(keyType) = 0 OrElse UXBSymbolResolveAnyKindLexical(Step3ScopeForNode(ps, keyState), ps.ast.nodes(keyState).value, stateSymbol) = 0 OrElse _
+                       (stateSymbol.kind <> SYM_VAR AndAlso stateSymbol.kind <> SYM_PARAM) Then
+                        errText = "semantic: INKEY state requires an integer variable"
+                        Return 0
+                    End If
+                End If
+            End If
+            If UXBExactOpcodeId(callName) = UXB_OPID_SADD OrElse UXBExactOpcodeId(callName) = UXB_OPID_STRPTR OrElse UXBExactOpcodeId(callName) = UXB_OPID_WSTRPTR Then
+                Dim textNode As Integer = Step3ChildAt(ps, i, 0)
+                If textNode < 0 OrElse Step3ChildAt(ps, i, 1) <> -1 Then
+                    errText = "semantic: " & callName & " expects exactly 1 argument(s)"
+                    Return 0
+                End If
+                Dim textType As String
+                If UXBStep3InferExprType(ps, textNode, textType, errText) = 0 Then Return 0
+                If UXBExactOpcodeId(callName) = UXB_OPID_WSTRPTR Then
+                    If UXBStep3TypeCanonical(textType) <> TYPE_WSTRING Then
+                        errText = "semantic: WSTRPTR requires a WSTRING argument"
+                        Return 0
+                    End If
+                ElseIf UXBStep3TypeCanonical(textType) <> TYPE_STRING Then
+                    errText = "semantic: " & callName & " requires a STRING argument"
+                    Return 0
+                End If
+            End If
+            If UXBExactOpcodeId(callName) = UXB_OPID_LEN AndAlso Step3ChildAt(ps, i, 1) <> -1 Then
+                Dim selectedType As String
+                If UXBStep3InferExprType(ps, Step3ChildAt(ps, i, 1), selectedType, errText) = 0 Then Return 0
+                If UXBStep3TypeIsString(selectedType) = 0 Then
+                    errText = "semantic: UXB_LEN_TEXT_REQUIRED: LEN selector expects text"
+                    Return 0
+                End If
+            End If
+            ' D-050: validate after symbol binding so variables resolve in their own scope.
+            If Left(callName, 8) = "_UXB_VAL" Then
+                Dim separator As Integer = InStr(9, callName, "_")
+                If separator > 9 Then
+                    Dim parseKind As Integer = UXBParseFamilyKindOfType(Mid(callName, 9, separator - 9))
+                    If parseKind <> 0 AndAlso (callName = UXBParseFamilyHelperName(parseKind, 1) OrElse _
+                       callName = UXBParseFamilyHelperName(parseKind, 2) OrElse callName = UXBParseFamilyHelperName(parseKind, 3)) Then
+                        Dim parseArg As Integer = Step3ChildAt(ps, i, 0)
+                        Dim parseArgType As String
+                        If parseArg < 0 Then Return UXBSemanticFail(SEM_E_INVALID_CALL, "missing parse input", errText)
+                        If UXBStep3InferExprType(ps, parseArg, parseArgType, errText) = 0 Then Return 0
+                        If UXBStep3TypeIsString(parseArgType) = 0 Then
+                            errText = "semantic: UXB_PARSE_TEXT_REQUIRED: " & UXBParseFamilyCallName(parseKind) & " expects text"
+                            Return 0
+                        End If
+                    End If
+                End If
+            End If
             If callName = "BIGINIT" Then
                 Dim kNode As Integer
                 kNode = Step3ChildAt(ps, i, 0)
@@ -2530,6 +2714,7 @@ Function SemStep3SemanticTypeLayoutGate(ByRef ps As ParseState, ByRef errText As
     ' operation-specific gates instead of rejecting the type itself.
     UXB_SEM_MARK(".t1_tip_kayit")
     If Step3BindDeclarations(ps, errText) = 0 Then Return 0
+    If Step3ValidateVoidUses(ps, errText) = 0 Then Return 0
     UXB_SEM_MARK(".t2_bildirim")
     If Step3ValidateExpressions(ps, errText, diagnostic) = 0 Then Return 0
     UXB_SEM_MARK(".t3_ifade")

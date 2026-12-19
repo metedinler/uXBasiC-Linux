@@ -28,6 +28,7 @@ Private Const MIR_UXF_UNKNOWN = 0
 Private Const MIR_UXF_F32 = 1
 Private Const MIR_UXF_F64 = 2
 Private Const MIR_UXF_F80 = 3
+Private Const MIR_UXF_F128 = 4
 
 Dim Shared gMirLowerIfEnd(Any) As Integer
 Dim Shared gMirLowerIfDepth As Integer
@@ -612,10 +613,17 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
 
     ' Step3's bound type is authoritative for synthetic parameters and
     ' lexical scopes. An AST-name scan cannot find PROPERTY SET's VALUE.
+    ' A nested external quotient is not a machine float. Keep FDIV for
+    ' the quotient itself, but do not propagate its F64 fallback to callers.
+    Select Case UXBMIRTypeId(n.typeName)
+    Case UXB_TID_BIGINT, UXB_TID_BIGF, UXB_TID_BIGD, UXB_TID_BALL
+        Return MIR_UXF_UNKNOWN
+    End Select
     Select Case MIRCanonicalTypeName(n.typeName)
     Case "F32": Return MIR_UXF_F32
     Case "F64": Return MIR_UXF_F64
     Case "F80": Return MIR_UXF_F80
+    Case "F128": Return MIR_UXF_F128
     End Select
 
     Select Case kId
@@ -632,6 +640,7 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
             Case "F32": Return MIR_UXF_F32
             Case "F64": Return MIR_UXF_F64
             Case "F80": Return MIR_UXF_F80
+            Case "F128": Return MIR_UXF_F128
             End Select
         End If
         Return MIR_UXF_UNKNOWN
@@ -665,6 +674,7 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
         Case "F32": Return MIR_UXF_F32
         Case "F64": Return MIR_UXF_F64
         Case "F80": Return MIR_UXF_F80
+        Case "F128": Return MIR_UXF_F128
         End Select
         Return MIR_UXF_UNKNOWN
 
@@ -688,6 +698,7 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
         Dim rk As Integer
         lk = MIRInferExprFloatKind(ps, n.left)
         rk = MIRInferExprFloatKind(ps, n.right)
+        If lk = MIR_UXF_F128 Or rk = MIR_UXF_F128 Then Return MIR_UXF_F128
         If lk = MIR_UXF_F80 Or rk = MIR_UXF_F80 Then Return MIR_UXF_F80
         If lk = MIR_UXF_F64 Or rk = MIR_UXF_F64 Then Return MIR_UXF_F64
         If lk = MIR_UXF_F32 Or rk = MIR_UXF_F32 Then Return MIR_UXF_F32
@@ -713,6 +724,7 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
             Case "F32": Return MIR_UXF_F32
             Case "F64": Return MIR_UXF_F64
             Case "F80": Return MIR_UXF_F80
+            Case "F128": Return MIR_UXF_F128
             End Select
         Else
             ' S-068: an indexed access to a float-typed ARRAY (or an `arr AS F64[]`
@@ -727,6 +739,7 @@ Private Function MIRInferExprFloatKind(ByRef ps As ParseState, ByVal nodeIdx As 
                 Case "F32": Return MIR_UXF_F32
                 Case "F64": Return MIR_UXF_F64
                 Case "F80": Return MIR_UXF_F80
+                Case "F128": Return MIR_UXF_F128
                 End Select
             End If
         End If
@@ -1444,55 +1457,12 @@ Private Function MIRFindClassMethodDeclNode(ByRef ps As ParseState, ByRef classT
     Return -1
 End Function
 
+#include once "../mir/class_operator_id.fbs"
+
 Private Function MIROperatorTokenToRoutineSuffix(ByRef opRaw As String, ByRef suffixOut As String) As Integer
     Dim opText As String
     opText = UCase(Trim(opRaw))
-    suffixOut = ""
-
-    Select Case UXBExactOpcodeId(opText)
-    Case UXB_OPID_SYMBOL_2B, UXB_OPID_ADD, UXB_OP_LEGACY_OP_ADD
-        suffixOut = "OP_ADD"
-    Case UXB_OPID_SYMBOL_2D, UXB_OPID_SUB, UXB_OP_LEGACY_OP_SUB
-        suffixOut = "OP_SUB"
-    Case UXB_OPID_SYMBOL_2A, UXB_OPID_MUL, UXB_OP_LEGACY_OP_MUL
-        suffixOut = "OP_MUL"
-    Case UXB_OPID_SYMBOL_2F, UXB_OPID_DIV, UXB_OP_LEGACY_OP_DIV
-        suffixOut = "OP_DIV"
-    Case UXB_OPID_SYMBOL_5C, UXB_OPID_IDIV, UXB_OP_LEGACY_OP_IDIV
-        suffixOut = "OP_IDIV"
-    Case UXB_OPID_SYMBOL_25, UXB_OPID_MOD, UXB_OP_LEGACY_OP_MOD
-        suffixOut = "OP_MOD"
-    Case UXB_OPID_SYMBOL_26, UXB_OPID_BAND, UXB_OP_LEGACY_OP_BAND
-        suffixOut = "OP_BAND"
-    Case UXB_OPID_SYMBOL_7C, UXB_OPID_BOR, UXB_OP_LEGACY_OP_BOR
-        suffixOut = "OP_BOR"
-    Case UXB_OPID_AND, UXB_OP_LEGACY_OP_AND
-        suffixOut = "OP_AND"
-    Case UXB_OPID_OR, UXB_OP_LEGACY_OP_OR
-        suffixOut = "OP_OR"
-    Case UXB_OPID_XOR, UXB_OP_LEGACY_OP_XOR, UXB_OPID_SYMBOL_5E
-        suffixOut = "OP_XOR"
-    Case UXB_OPID_SHL, UXB_OPID_SYMBOL_3C3C, UXB_OP_LEGACY_OP_SHL
-        suffixOut = "OP_SHL"
-    Case UXB_OPID_SHR, UXB_OPID_SYMBOL_3E3E, UXB_OP_LEGACY_OP_SHR
-        suffixOut = "OP_SHR"
-    Case UXB_OPID_ROL, UXB_OP_LEGACY_OP_ROL
-        suffixOut = "OP_ROL"
-    Case UXB_OPID_ROR, UXB_OP_LEGACY_OP_ROR
-        suffixOut = "OP_ROR"
-    Case UXB_OPID_SYMBOL_3D, UXB_OPID_SYMBOL_3D3D, UXB_OP_LEGACY_OP_EQ
-        suffixOut = "OP_EQ"
-    Case UXB_OPID_SYMBOL_3C3E, UXB_OPID_SYMBOL_213D, UXB_OP_LEGACY_OP_NE
-        suffixOut = "OP_NE"
-    Case UXB_OPID_SYMBOL_3C, UXB_OP_LEGACY_OP_LT
-        suffixOut = "OP_LT"
-    Case UXB_OPID_SYMBOL_3C3D, UXB_OP_LEGACY_OP_LE
-        suffixOut = "OP_LE"
-    Case UXB_OPID_SYMBOL_3E, UXB_OP_LEGACY_OP_GT
-        suffixOut = "OP_GT"
-    Case UXB_OPID_SYMBOL_3E3D, UXB_OP_LEGACY_OP_GE
-        suffixOut = "OP_GE"
-    End Select
+    suffixOut = UXBClassOperatorSuffix(UXBExactOpcodeId(opText))
 
     If suffixOut = "" Then
         Dim cleaned As String
@@ -2022,6 +1992,15 @@ Private Function MIRNormalizeFieldPathForAccess(ByRef ps As ParseState, ByVal no
     Return 1
 End Function
 
+' Check field mutability and property setters before any execution engine runs.
+Function UXBCheckFieldWrite(ByRef ps As ParseState, ByVal lhs As Integer, ByRef errText As String) As Integer
+    Dim fieldPath As String
+    Dim pathError As String
+    ' Computed array receivers have their own lowering and are not flat paths.
+    If MIRBuildFieldPath(ps, lhs, fieldPath, pathError) = 0 Then Return 1
+    Return MIRNormalizeFieldPathForAccess(ps, lhs, fieldPath, 1, errText)
+End Function
+
 Private Function MIRResolvePropertyAccessorRoutine(ByRef ps As ParseState, ByVal nodeIdx As Integer, ByRef rootTypeRaw As String, ByRef pathText As String, ByRef accessorRaw As String, ByRef routineNameOut As String, ByRef propertyTypeOut As String) As Integer
     routineNameOut = ""
     propertyTypeOut = ""
@@ -2543,14 +2522,14 @@ Private Function MIRBuildFieldPath(ByRef ps As ParseState, ByVal nodeIdx As Inte
     Return 1
 End Function
 
-Private Function MIRIsStmtKind(ByRef kindText As String) As Integer
-    Dim k As String
-    k = UCase(Trim(kindText))
-
-    If Right(k, 5) = "_STMT" Then Return 1
-    If UXBAstExactKindId(k) = UXB_AST_LEGACY_EXIT Then Return 1
-    If k = "CONTINUE" Then Return 1
-    Return 0
+Private Function MIRIsStmtKind(ByRef node As ASTNode) As Integer
+    If node.kindNormalizedId = UXB_AST_LEGACY_EXIT Then Return 1
+    If node.kindNormalizedId > 0 AndAlso node.kindExactId = node.kindNormalizedId Then
+        Return IIf(node.family = AST_FAMILY_STMT, 1, 0)
+    End If
+    ' Legacy CONTINUE and extension nodes may have no registered AST id.
+    Dim spelling As String = UCase(Trim(node.kind))
+    Return IIf(Right(spelling, 5) = "_STMT" OrElse spelling = "CONTINUE", 1, 0)
 End Function
 
 Private Function MIRAllocBlock(ByRef module As MIRModule, ByVal fnIdx As Integer) As Integer

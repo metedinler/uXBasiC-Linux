@@ -1,0 +1,150 @@
+' Anonymous PIPE is an expression block, separate from named PIPE dispatch.
+' A one-pass body supplies an early exit for VALUE without returning from
+' the enclosing SUB or FUNCTION.
+Private Function PipeBodyTerminates(ByRef ps As ParseState, ByVal block As Integer) As Integer
+    Dim child As Integer = ps.ast.nodes(block).firstChild
+    Dim thisBranch As Integer = 0, hasElse As Integer = 0
+    Do While child >= 0
+        Select Case ps.ast.nodes(child).kindId
+        Case UXB_AST_KIND_ELSEIF_PART, UXB_AST_KIND_ELSE_PART
+            If thisBranch = 0 Then Return 0
+            thisBranch = PipeBodyTerminates(ps, child)
+            If ps.ast.nodes(child).kindId = UXB_AST_KIND_ELSE_PART Then hasElse = 1
+        Case UXB_AST_KIND_RETURN_STMT, UXB_AST_KIND_THROW_STMT
+            thisBranch = 1
+        Case UXB_AST_KIND_IF_STMT
+            If ps.ast.nodes(child).role = "PIPE_RESULT" OrElse PipeBodyTerminates(ps, child) Then thisBranch = 1
+        End Select
+        child = ps.ast.nodes(child).nextSibling
+    Loop
+    If ps.ast.nodes(block).kindId = UXB_AST_KIND_IF_STMT AndAlso hasElse = 0 Then Return 0
+    Return thisBranch
+End Function
+
+Private Function ParsePipeResult(ByRef ps As ParseState, ByRef tk As Token) As Integer
+    AdvanceTok ps
+    Dim rhs As Integer = ParseExpression(ps)
+    If rhs < 0 Then ps.lastError = "UXB_VALUE_PATH_MISSING: PIPE VALUE requires an expression": Return -1
+    Dim lhs As Integer = MakeNodeFromToken(ps, "IDENT", ps.pipeValueTarget, "", tk)
+    Dim store As Integer = MakeNodeFromToken(ps, "ASSIGN_STMT", "", "=", tk)
+    ASTSetLeft ps.ast, store, lhs
+    ASTSetRight ps.ast, store, rhs
+    Dim block As Integer = MakeNodeFromToken(ps, "IF_STMT", "", "", tk)
+    ps.ast.nodes(block).role = "PIPE_RESULT"
+    Dim cond As Integer = MakeSyntheticNumber(ps, "1")
+    Dim leave As Integer = MakeNodeFromToken(ps, "EXIT_STMT", "", "", tk)
+    ASTAddChild ps.ast, block, cond
+    ASTAddChild ps.ast, block, store
+    ASTAddChild ps.ast, block, leave
+    Return block
+End Function
+
+' Each early VALUE exits exactly one loop at a time. Propagate the exit
+' after nested loops, preserving the normal cleanup path at each level.
+Private Sub PipePropagateResults(ByRef ps As ParseState, ByVal body As Integer, ByRef tk As Token, ByRef inputName As String)
+    Dim limit As Integer = ps.ast.count
+    Dim doneName As String = inputName & "_DONE"
+    Dim registered() As Integer
+    Dim active As Integer = 0
+    For idx As Integer = body + 1 To limit - 1
+        If ps.ast.nodes(idx).role <> "PIPE_RESULT" Then Continue For
+        Dim ancestor As Integer = ps.ast.nodes(idx).parent
+        Dim nested As Integer = 0
+        Do While ancestor >= 0 AndAlso ancestor <> body
+            If ps.ast.nodes(ancestor).role = "PIPE_BODY" Then Exit Do
+            Select Case ps.ast.nodes(ancestor).kindId
+            Case UXB_AST_KIND_FOR_STMT, UXB_AST_KIND_DO_STMT, UXB_AST_KIND_FOR_EACH_STMT, UXB_AST_KIND_DO_EACH_STMT
+                nested = 1
+            End Select
+            ancestor = ps.ast.nodes(ancestor).parent
+        Loop
+        If ancestor <> body OrElse nested = 0 Then Continue For
+        If active = 0 Then
+            ReDim registered(0 To limit - 1)
+            active = 1
+            Dim decl As Integer = ps.ast.nodes(body).firstChild
+            Dim slot As Integer = MakeNodeFromToken(ps, "DIM_DECL", doneName, "", tk)
+            Dim typ As Integer = MakeNodeFromToken(ps, "TYPE_REF", "I32", "", tk)
+            ASTAddChild ps.ast, slot, typ
+            ASTAddChild ps.ast, decl, slot
+            Dim resetFlag As Integer = LoopElseStore(ps, tk, doneName, "0")
+            ps.ast.nodes(resetFlag).parent = body
+            ps.ast.nodes(resetFlag).nextSibling = ps.ast.nodes(decl).nextSibling
+            ps.ast.nodes(decl).nextSibling = resetFlag
+        End If
+        Dim store As Integer = ASTChildAt(ps, idx, 1)
+        Dim setFlag As Integer = LoopElseStore(ps, tk, doneName, "1")
+        ps.ast.nodes(setFlag).parent = idx
+        ps.ast.nodes(setFlag).nextSibling = ps.ast.nodes(store).nextSibling
+        ps.ast.nodes(store).nextSibling = setFlag
+        ancestor = ps.ast.nodes(idx).parent
+        Do While ancestor <> body
+            Select Case ps.ast.nodes(ancestor).kindId
+            Case UXB_AST_KIND_FOR_STMT, UXB_AST_KIND_DO_STMT, UXB_AST_KIND_FOR_EACH_STMT, UXB_AST_KIND_DO_EACH_STMT
+                If registered(ancestor) = 0 Then
+                    Dim guardNode As Integer = MakeNodeFromToken(ps, "IF_STMT", "", "", tk)
+                    Dim flag As Integer = MakeNodeFromToken(ps, "IDENT", doneName, "", tk)
+                    Dim leave As Integer = MakeNodeFromToken(ps, "EXIT_STMT", "", "", tk)
+                    ASTAddChild ps.ast, guardNode, flag
+                    ASTAddChild ps.ast, guardNode, leave
+                    ps.ast.nodes(guardNode).parent = ps.ast.nodes(ancestor).parent
+                    ps.ast.nodes(guardNode).nextSibling = ps.ast.nodes(ancestor).nextSibling
+                    ps.ast.nodes(ancestor).nextSibling = guardNode
+                    registered(ancestor) = 1
+                End If
+            End Select
+            ancestor = ps.ast.nodes(ancestor).parent
+        Loop
+    Next idx
+End Sub
+
+Private Function ParsePipeResultBody(ByRef ps As ParseState, ByRef tk As Token, ByRef destination As String) As Integer
+    Dim inputExpr As Integer = ParseExpression(ps)
+    If inputExpr < 0 Then ps.lastError = "PIPE requires an input expression": Return -1
+    Dim inputName As String = "_UXB_PIPE_INPUT_" & LTrim(Str(inputExpr))
+    For t As Integer = 0 To ps.lx.tokens.count - 1
+        If UCase(ps.lx.tokens.items(t).lexeme) = inputName OrElse UCase(ps.lx.tokens.items(t).lexeme) = inputName & "_DONE" Then
+            inputName &= "_"
+            t = -1
+        End If
+    Next
+    Dim body As Integer = MakeNodeFromToken(ps, "DO_STMT", "", "LOOP_UNTIL", tk)
+    ps.ast.nodes(body).role = "PIPE_BODY"
+    Dim decl As Integer = MakeNodeFromToken(ps, "DIM_STMT", "", "", tk)
+    Dim slot As Integer = MakeNodeFromToken(ps, "DIM_DECL", inputName, "", tk)
+    ps.ast.nodes(slot).role = "PIPE_INPUT"
+    Dim typ As Integer = MakeNodeFromToken(ps, "TYPE_REF", "PIPE_INPUT", "", tk)
+    Dim initial As Integer = MakeNodeFromToken(ps, "INIT_EXPR", "", "", tk)
+    ASTSetLeft ps.ast, initial, inputExpr
+    ASTAddChild ps.ast, slot, typ
+    ASTAddChild ps.ast, slot, initial
+    ASTAddChild ps.ast, decl, slot
+    ASTAddChild ps.ast, body, decl
+    Dim outerInput As String = ps.pipeInputName, outerTarget As String = ps.pipeValueTarget
+    ps.pipeInputName = inputName
+    ps.pipeValueTarget = destination
+    SkipSeparators ps
+    Dim ok As Integer = 1
+    Do While CurToken(ps).tokKind <> TOK_EOF
+        If IsKw(ps, "END") AndAlso UCase(TokenListAt(ps.lx.tokens, ps.cursorIndex + 1).lexeme) = "PIPE" Then Exit Do
+        Dim stmt As Integer = ParseSimpleStatement(ps)
+        If stmt < 0 Then ok = 0: Exit Do
+        ASTAddChild ps.ast, body, stmt
+        SkipSeparators ps
+    Loop
+    ps.pipeInputName = outerInput
+    ps.pipeValueTarget = outerTarget
+    If ok = 0 Then Return -1
+    If MatchKeyword(ps, "END") = 0 OrElse MatchKeyword(ps, "PIPE") = 0 Then
+        ps.lastError = "anonymous PIPE requires END PIPE"
+        Return -1
+    End If
+    If PipeBodyTerminates(ps, body) = 0 Then
+        ps.lastError = "UXB_VALUE_PATH_MISSING: PIPE requires a result on every normal path"
+        Return -1
+    End If
+    PipePropagateResults ps, body, tk, inputName
+    Dim done As Integer = MakeSyntheticNumber(ps, "1")
+    ASTAddChild ps.ast, body, done
+    Return body
+End Function

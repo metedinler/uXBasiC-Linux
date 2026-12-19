@@ -468,3 +468,37 @@ araç zinciri gerekir. Windows AST ve MIR çıktılarını Wine ile sınamak iç
 `linux/test_event_win64.sh "$runtime" --ref-generation` çalıştırın.
 `runtime` dizininde uxb_runtime.dll ve libuxb_runtime.a bulunmalıdır.
 Eski Windows AST üreticisinin sınırları KAPSAM-174 kaydındadır.
+
+### Bağımsız Linux derlemesi
+
+Çalışma zamanı kitaplıklarını hazırladıktan sonra depo kökünde çalıştırın.
+
+```bash
+linux/build_linux.sh "$PWD/linux/out/uxbasic"
+linux/test_ref_generation.sh
+linux/test_elf64.sh
+UXB_R2_COMPACT=1 python3 -B tests/r2_numeric_surface/run_tests.py linux/run_uxb.sh /tmp/uxb-r2-new --linux
+```
+
+R2 Linux profili AST, MIR, JS, WASM ve yerel ELF64 kullanır. Çıktı dizini yeni olmalıdır.
+
+Dosya eşleme ve sayısal görevlerin iptal testleri için aşağıdaki komutlar kullanılabilir.
+
+```bash
+gcc -pthread linux/tests/check_file_mapping.c linux/shim/kernel32_shim.c -ldl -o /tmp/uxb-map-test
+/tmp/uxb-map-test
+gcc -std=gnu11 -pthread linux/tests/check_isolated_worker.c -o /tmp/uxb-worker-test
+/tmp/uxb-worker-test
+```
+
+### Linux Daybreak
+
+Temel derlemeden sonra libarchive, libcurl, libffi, libsqlite3 ve libzstd geliştirme
+paketleriyle `linux/build_daybreak.sh` ve `tests/host_policy/run_linux.sh` çalıştırın.
+İkinci komut 176–184 kontrollerini geçici dizinde çalıştırır. GLib geliştirme
+dosyaları ayrı bir dizindeyse UXB_GLIB_FLAGS ile derleme ve bağlama seçenekleri verilebilir.
+Linux R2 raporu için koşumdan sonra aynı çıktı dizinini kullanın.
+
+```bash
+python3 -B tests/r2_numeric_surface/coverage.py /tmp/uxb-r2-new --linux
+```

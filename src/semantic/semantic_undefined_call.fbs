@@ -18,7 +18,7 @@
 ' A bare name N called at node C is defined when ANY of these holds:
 '   * N is a built-in: the built-in signature registry (type_builtin_registry.fbs), the language word registry
 '     (uxb_surface_registry.fbs) or the union of the engine dispatch lists spelled out in SemUndefIsBuiltinName
-'     (HEX, SUPER, CPLEN, ... are in neither registry);
+'     (HEX, SUPER, ... are in neither registry);
 '   * a type-like or task-like name N exists anywhere (CLASS / TYPE / ENUM / UNION / STRUCT / INTERFACE / THREAD / EVENT / PIPE /
 '     PARALEL / DEF FN), or a constant, class field or record field N: those are program-wide names;
 '   * a variable or parameter N of the routine C stands in, or of the main program (`a(2)` is an index expression: the parser
@@ -114,8 +114,8 @@ Private Function SemUndefIsLocalValueKind(ByRef k As String) As Integer
 End Function
 
 ' Built-in call names. The signature registry (type_builtin_registry.fbs) and the word registry (uxb_surface_registry.fbs)
-' do not list every name an engine dispatches (HEX, SUPER, CPLEN, ... are in neither), so the union of the engine dispatch
-' lists is spelled out here: ExecEvalBuiltinCall (memory_exec.fbs), UXBMIRInterpBuiltinOpcodeFromCall (mir_interp_builtin.fbs),
+' do not list every name an engine dispatches (HEX, SUPER, ... are in neither), so the union of the engine dispatch
+' lists is spelled out here: ExecEvalBuiltinCall (memory_exec.fbs), UXBMIRInterpBuiltinIdFromCall (mir_interp_builtin.fbs),
 ' UXBJsIsRuntimeBuiltinName (js_stmt_emit.fbs), MIRX64BuiltinRuntimeSymbol (mir_x64_builtins.fbs), X64BuiltinCallSymbol
 ' (code_generator.fbs). The compiler-internal MIR operations (STR_CONCAT, STR_COMPARE) are not callable from source and are left out.
 ' A name an engine adds later and nobody lists here is refused at compile time with the message below: add it to this list.
@@ -133,7 +133,7 @@ Private Function SemUndefIsBuiltinName(ByRef nameUpper As String) As Integer
     Case "ASC", "CHR", "STR", "VAL", "LEN", "CPLEN", "LEFT", "RIGHT", "MID", "INSTR", "LCASE", "UCASE", "LTRIM", "RTRIM", "TRIM", _
          "SPACE", "STRING", "HEX", "OCT", "BIN"
         Return 1    ' text
-    Case "PEEK", "PEEKB", "PEEKW", "PEEKD", "PEEKQ", "REF", "ERASE", "VARPTR", "SADD", "LPTR", "CODEPTR", "LBOUND", "UBOUND", "SIZEOF", "OFFSETOF", _
+    Case "PEEK", "PEEKB", "PEEKW", "PEEKD", "PEEKQ", "PEEKS", "REF", "ERASE", "VARPTR", "SADD", "STRPTR", "CASTPTR", "LPTR", "CODEPTR", "LBOUND", "UBOUND", "SIZEOF", "OFFSETOF", _
          "INSTANCEOF", "TYPEOF"
         Return 1    ' memory, arrays and layout
     Case "EOF", "LOF", "INKEY", "GETKEY", "CSRLIN", "POS"
@@ -387,12 +387,36 @@ Private Function SemValidateUndefinedRoutineCalls(ByRef ps As ParseState, ByRef 
             If SemUndefInsideClass(ps, i) <> 0 Then Continue For
         End If
 
+        ' Fixed collection signatures exclude variadic helpers such as CHAIN.
+        Dim collectionName As String = UXBPublicCollectionName(callName)
+        Dim collectionArity As Integer = -1
+        Select Case collectionName
+        Case "LISTNEW", "DICTNEW", "SETNEW"
+            collectionArity = 0
+        Case "LISTLEN", "LISTCLEAR", "DICTLEN", "DICTCLEAR", "SETLEN", "SETCLEAR"
+            collectionArity = 1
+        Case "LISTGET", "LISTADD", "LISTREMOVE", "DICTGET", "DICTHAS", "SETADD", "SETHAS", "SETREMOVE"
+            collectionArity = 2
+        Case "LISTSET", "DICTSET"
+            collectionArity = 3
+        End Select
+        If collectionArity >= 0 AndAlso SemChildCount(ps, i) <> collectionArity Then
+            errText = "semantic: UXB_COLLECTION_ARGUMENT_COUNT: " & collectionName & " expects " & LTrim(Str(collectionArity)) & " argument(s) [line " & lineShown & "]"
+            Return 0
+        End If
+
         ' Validate only unresolved builtin names, after local and scoped declarations.
         Select Case callName
         Case "LEFT", "RIGHT", "TRIM"
             Dim requiredArgs As Integer = IIf(callName = "TRIM", 1, 2)
             If SemChildCount(ps, i) <> requiredArgs Then
                 errText = "semantic: UXB_TEXT_ARGUMENT_COUNT: " & callName & " expects exactly " & LTrim(Str(requiredArgs)) & " argument(s) [line " & lineShown & "]"
+                Return 0
+            End If
+        Case "INSTR"
+            Dim searchArgs As Integer = SemChildCount(ps, i)
+            If searchArgs < 2 Or searchArgs > 3 Then
+                errText = "semantic: UXB_TEXT_ARGUMENT_COUNT: INSTR expects 2 or 3 arguments [line " & lineShown & "]"
                 Return 0
             End If
         Case "HEX", "OCT", "BIN"

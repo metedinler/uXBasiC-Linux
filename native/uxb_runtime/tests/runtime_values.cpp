@@ -110,8 +110,10 @@ static void files() {
     assert(RT(file_eof, 1) == -1);
     assert(RT(file_close, 1) == 1 && RT(file_delete, path) == 1);
     assert(RT(file_open, path, "BINARY", 1, 0) == 1);
-    assert(RT(file_put, 1, 0, 4, 0x12345678) == 4);
-    assert(RT(file_lof, 1) == 4 && RT(file_seek, 1, 0) == 0);
+    assert(RT(file_put, 1, 0, 4, 0x12345678) == 0);
+    assert(RT(file_lof, 1) == 0 && RT(file_seek, 1, 0) == -1);
+    assert(RT(file_put, 1, 1, 4, 0x12345678) == 4);
+    assert(RT(file_lof, 1) == 4 && RT(file_seek, 1, 1) == 0);
     assert(RT(file_get, 1, -1, 4) == 0x12345678);
     assert(RT(file_close, 1) == 1 && RT(file_delete, path) == 1);
     std::fprintf(stderr, "@uxb_text_file_write\n");

@@ -2,7 +2,9 @@
 #include once "src/mir/mir_file_service.bi"
 #include once "src/mir/mir_print_service.bi"
 #include once "src/parser/ast.fbs"
+#include once "src/mir/mir_memory_width.bi"
 #include once "src/parser/ast_node_kind_id.fbs"
+#include once "src/mir/class_operator_id.fbs"
 Private Sub CheckKindKeys(ByVal spelling As String)
     Dim node As ASTNode
     node.kind = spelling
@@ -59,9 +61,26 @@ If UXBAstFirstChildById(pool,rootIdx,UXB_AST_KIND_UNKNOWN) <> AST_NULL Then End 
 
 #include once "src/mir/mir_instruction_record.fbs"
 Dim raw As MIRIRInstruction, canonical As UXBMIRInstructionRecord
+Dim activeOpcodes As Integer
+raw.SetOpcodeId(501)
+If raw.opcodeId <> UXB_OPID_INVALID OrElse raw.opcode <> "" Then End 134
+If UXBOpcodeNameFromId(501) <> "" OrElse UXBOpcodeRegistered(501) Then End 135
+If UXBExactOpcodeId("MIR_SQRT") <> 0 OrElse UXBOpcodeIdFromName(" mir_sqrt ") <> 0 Then End 136
+If UXBOpcodeIdFromName(" mir_sqr ") <> UXB_OPID_MIR_SQR Then End 137
+raw.SetOpcodeId(650)
+If raw.opcodeId <> UXB_OPID_INVALID OrElse raw.opcode <> "" Then End 122
+If UXBOpcodeNameFromId(650) <> "" OrElse UXBOpcodeRegistered(650) Then End 115
+If UXBExactOpcodeId("SQRT") <> 0 OrElse UXBOpcodeIdFromName(" sqrt ") <> 0 Then End 116
+If UXBExactOpcodeId("") <> 0 OrElse UXBOpcodeIdFromName("sqr") <> UXB_OPID_SQR Then End 117
+If UXBOpcodeAliasId(UXB_OPID_SQR) <> UXB_OPID_MIR_SQR Then End 118
+If UXBJSOpcodeId(UXB_OPID_MIR_SQR) <> UXB_OPID_SQR Then End 119
+If UXBWasmOpcodeId(UXB_OPID_MIR_SQR) <> UXB_OPID_SQR Then End 120
+If UXBX64OpcodeId(UXB_OPID_MIR_SQR) <> UXB_OPID_SQR Then End 121
 For i As Integer = 1 To UXB_OPID_MAX
+    If i = UXB_RETIRED_OPCODE_501 OrElse i = UXB_RETIRED_OPCODE_650 Then Continue For
     Dim spelling As String = UXBOpcodeNameFromId(i)
     If Len(spelling) = 0 OrElse UXBOpcodeIdFromName(spelling) <> i Then End 10
+    activeOpcodes += 1
     raw.opcode = spelling
     canonical = raw
     If canonical.opcodeId <> i OrElse canonical.opcode <> spelling Then End 11
@@ -123,10 +142,11 @@ If raw.operandTypeIds(0) <> UXB_TID_PTR OrElse raw.operandTypes(0) <> "PTR TO I3
 If raw.operandTypeIds(1) <> UXB_TID_NAMED OrElse raw.operandTypes(1) <> "Tür.Point" Then End 30
 If UXBMIRTypeIdKnown(UXB_TID_ERROR) OrElse UXBMIRTypeIdKnown(UXB_TID_UNKNOWN) Then End 31
 If UXBMIRTypeIdKnown(UXBMIRTypeId("TYPE_NOT_A_CARRIER")) Then End 32
-Print "AST"; UXB_AST_KIND_COUNT - 1; " MIR"; UXB_OPID_MAX
+Print "AST"; UXB_AST_KIND_COUNT - 1; " MIR"; activeOpcodes
 
 ' Exact keys must never normalize an operator or promote a legacy spelling.
 For i As Integer = 1 To UXB_OPID_MAX
+    If i = UXB_RETIRED_OPCODE_501 OrElse i = UXB_RETIRED_OPCODE_650 Then Continue For
     Dim opName As String = UXBOpcodeNameFromId(i)
     CheckOpKeys opName
     CheckOpKeys LCase(opName)
@@ -169,6 +189,7 @@ Dim unknownOp As String = "UNREGISTERED_16_DEC"
 If UXBMIRGroupId(unknownOp) <> UXB_GROUP_INVALID Then End 46
 If UXBMIRInterpDecisionId(unknownOp) <> MIR_EXEC_MISSING Then End 47
 For i As Integer = 1 To UXB_OPID_MAX
+    If i = UXB_RETIRED_OPCODE_501 OrElse i = UXB_RETIRED_OPCODE_650 Then Continue For
     Dim spelling As String = UXBOpcodeNameFromId(i)
     Dim ruleName As String = UXBMIRStep4VerifyRuleForOpcode(spelling)
     If UXBMIRStep4HasVerifyRule(spelling) <> IIf(ruleName <> "", 1, 0) Then End 48
@@ -214,8 +235,11 @@ If UXBRoundModeId("ROUND_USER") <> UXB_ROUND_UNKNOWN Then End 105
 If UXBRoundModeId("ROUND_EVEN", 1) <> UXB_ROUND_UNKNOWN Then End 106
 If UXBRoundModeId("CEIL") <> UXB_ROUND_UNKNOWN Then End 107
 If UXBLoopHasPreTest(UXB_OPID_DO) OrElse UXBLoopHasPostTest(UXB_OPID_DO) Then End 90
-For modeKey As Integer = UXB_OP_LEGACY_LOOP_UNTIL To UXB_OP_LEGACY_DO_WHILE
-    If UXBLoopHasPreTest(modeKey) = UXBLoopHasPostTest(modeKey) Then End 91
+Dim loopModes(0 To 3) As Integer = {UXB_OP_LEGACY_LOOP_UNTIL, UXB_OP_LEGACY_LOOP_WHILE, UXB_OP_LEGACY_DO_UNTIL, UXB_OP_LEGACY_DO_WHILE}
+For modeIndex As Integer = 0 To UBound(loopModes)
+    Dim modeKey As Integer = loopModes(modeIndex)
+    If UXBLoopHasPreTest(modeKey) <> (modeIndex >= 2) Then End 91
+    If UXBLoopHasPostTest(modeKey) <> (modeIndex < 2) Then End 120
 Next
 If UXBLoopHasPreTest(UXB_OP_LEGACY_WHILE_WEND) = 0 Then End 92
 If UXBShortCircuitId(UXB_OPID_SYMBOL_2626) <> UXB_OPID_ANDALSO Then End 93
@@ -223,5 +247,47 @@ If UXBShortCircuitId(UXB_OPID_SYMBOL_7C7C) <> UXB_OPID_ORELSE Then End 94
 If UXBShortCircuitId(UXB_OPID_AND) <> UXB_OPID_INVALID Then End 95
 If UXBShortCircuitId(UXB_OPID_OR) <> UXB_OPID_INVALID Then End 96
 If UXBShortCircuitId(UXB_OP_LEGACY_SYMBOL_7C3E) <> UXB_OPID_INVALID Then End 97
+
+' Lookup-only spellings must never become registered MIR instructions.
+#define UXB_KEY(symbol, number, spelling) If UXBExactOpcodeId(spelling) <> symbol OrElse UXBOpcodeIdFromName(spelling) <> UXB_OPID_INVALID Then End 112
+#include "src/mir/op_legacy_keys.bi"
+#undef UXB_KEY
+If UXBExactOpcodeId("SQR$") <> UXB_OPID_INVALID Then End 113
+If UXBExactOpcodeId("LEFT$") = UXBExactOpcodeId("LEFT") Then End 114
+
+If MIRPeekWidth(UXB_OPID_PEEK) <> 4 Then End 115
+If MIRPeekWidth(UXB_OPID_PEEKS) <> 0 Then End 116
+If MIRStmtMemoryWidth(UXB_AST_KIND_VIRTUAL_STMT) <> 0 Then End 117
+If MIRPeekWidth(UXB_OPID_PEEKB) <> 1 Then End 118
+If MIRStmtMemoryWidth(UXB_AST_KIND_POKEB_STMT) <> 1 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMCOPYB_STMT) <> 1 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMFILLB_STMT) <> 1 Then End 119
+If MIRPeekWidth(UXB_OPID_PEEKW) <> 2 Then End 118
+If MIRStmtMemoryWidth(UXB_AST_KIND_POKEW_STMT) <> 2 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMCOPYW_STMT) <> 2 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMFILLW_STMT) <> 2 Then End 119
+If MIRPeekWidth(UXB_OPID_PEEKD) <> 4 Then End 118
+If MIRStmtMemoryWidth(UXB_AST_KIND_POKED_STMT) <> 4 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMCOPYD_STMT) <> 4 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMFILLD_STMT) <> 4 Then End 119
+If MIRPeekWidth(UXB_OPID_PEEKQ) <> 8 Then End 118
+If MIRStmtMemoryWidth(UXB_AST_KIND_POKEQ_STMT) <> 8 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMCOPYQ_STMT) <> 8 Then End 119
+If MIRStmtMemoryWidth(UXB_AST_KIND_MEMFILLQ_STMT) <> 8 Then End 119
+
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_2B) <> "OP_ADD" Then End 120
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_2D) <> "OP_SUB" Then End 121
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_2A) <> "OP_MUL" Then End 122
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_2F) <> "OP_DIV" Then End 123
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_5C) <> "OP_IDIV" Then End 124
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_25) <> "OP_MOD" Then End 125
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_26) <> "OP_BAND" Then End 126
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_7C) <> "OP_BOR" Then End 127
+If UXBClassOperatorSuffix(UXB_OPID_SHL) <> "OP_SHL" Then End 128
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_3E3E) <> "OP_SHR" Then End 129
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_3D) <> "OP_EQ" Then End 130
+If UXBClassOperatorSuffix(UXB_OPID_SYMBOL_3C3E) <> "OP_NE" Then End 131
+If UXBClassOperatorSuffix(UXB_OPID_INVALID) <> "" Then End 132
+If UXBClassOperatorSuffix(UXB_OPID_SQR) <> "" Then End 133
 
 Print "PASS numeric IR"

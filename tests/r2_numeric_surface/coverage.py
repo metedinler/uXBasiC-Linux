@@ -1,9 +1,10 @@
 """Join this suite's actual results to all 490 R2 rows. No inference from spelling."""
 import csv
+import hashlib
 import json
 from pathlib import Path
 import sys
-from flow_cases import FLOW, RETIRED
+from flow_cases import FLOW, RETIRED, TYPES, SYNTAX, PARSE_RETIRED, COLLECTION_RETIRED, OTHER_RETIRED
 from operator_cases import OPERATORS, operator_id
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,10 +18,125 @@ PROBES = {
 }
 
 
-def write_coverage(directory):
+def read_checks(directory):
     data = json.loads((directory / "results.json").read_text(encoding="utf-8"))
-    checks = {item["name"]: item["passed"] for item in data["checks"]}
-    if len(checks) != len(data["checks"]):
+    keyboard = directory / "keyboard/six_engines/results.json"
+    if keyboard.exists():
+        report = json.loads(keyboard.read_text(encoding="utf-8"))
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        for key in ("compiler", "compilerSha256", "nativeRuntime"):
+            if report[key] != main[key]:
+                raise ValueError(f"Keyboard {key} mismatch")
+        fixture = ROOT / "tests/r2_numeric_surface/keyboard"
+        digest = hashlib.sha256((fixture / "key_queue.uxb").read_bytes()).hexdigest()
+        expected = (fixture / "expected/key_queue.txt").read_text(encoding="utf-8")
+        for case in report["cases"]:
+            if case["sourceSha256"] != digest or case["expected"] != expected:
+                raise ValueError("Keyboard source or oracle mismatch")
+            data["checks"].append({"name": "key_queue/" + case["engine"],
+                                   "passed": case["passed"] and case["actual"] == expected})
+    internal = directory / "internal_val/results.json"
+    if internal.exists():
+        extra = json.loads(internal.read_text(encoding="utf-8"))
+        digest = hashlib.sha256((directory / "positive/val.uxb").read_bytes()).hexdigest()
+        if extra["compiler"] != data["compiler"] or extra["val_sha256"] != digest:
+            raise ValueError("Compiler or VAL fixture mismatch")
+        data["checks"].extend(extra["checks"])
+    wstring = directory / "wstring/results.json"
+    if wstring.exists():
+        report = json.loads(wstring.read_text(encoding="utf-8"))
+        positive = report["positive"]
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        for key in ("compiler", "compilerSha256", "nativeRuntime"):
+            if positive.get(key) != main.get(key):
+                raise ValueError(f"WSTRING {key} mismatch")
+        fixtures = ROOT / "tests/r2_wstring_each"
+        def verify_source(filename, digest):
+            if hashlib.sha256((fixtures / filename).read_bytes()).hexdigest() != digest:
+                raise ValueError(f"WSTRING source mismatch for {filename}")
+
+        verify_source("negative_invalid.uxb", report["negativeSha256"])
+        for case in positive["cases"]:
+            path = Path(case["source"])
+            verify_source(path.name, case["sourceSha256"])
+            data["checks"].append({"name": path.stem + "/" + case["engine"], "passed": case["passed"]})
+        for item in report["diagnostics"]:
+            if item["engine"] in ENGINES:
+                data["checks"].append({"name": "invalid_wstring/" + item["engine"], "passed": item["passed"]})
+    filetypes = directory / "filetypes/results.json"
+    if filetypes.exists():
+        report = json.loads(filetypes.read_text(encoding="utf-8"))
+        parity = json.loads((filetypes.parent / "six_engines/results.json").read_text(encoding="utf-8"))
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        for key in ("compiler", "compilerSha256", "nativeRuntime"):
+            if parity[key] != main[key]:
+                raise ValueError(f"Header suite {key} mismatch")
+        if not report["compilerUnchanged"] or report["compilerSha256"] != main["compilerSha256"]:
+            raise ValueError("File role compiler mismatch")
+        for case in parity["cases"]:
+            stem = Path(case["source"]).stem
+            if stem.startswith(("plain_", "raw_")):
+                data["checks"].append({"name": stem + "/" + case["engine"], "passed": case["passed"]})
+        for item in report["checks"]:
+            stem, _, engine = item["name"].rpartition("_")
+            if engine in ENGINES and stem.startswith(("reject_entry_", "reject_include_")):
+                data["checks"].append({"name": stem + "/" + engine, "passed": item["passed"]})
+    exports = directory / "exports"
+    if exports.exists():
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        data["checks"].extend(export_checks(exports, main))
+    declarations = directory / "declare"
+    if declarations.exists():
+        from check_declare import checks
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        data["checks"].extend(checks(declarations.resolve(), main))
+    events = directory / "events"
+    if events.exists():
+        from check_events import checks as event_checks
+        main = json.loads((directory / "six_engines/results.json").read_text(encoding="utf-8"))
+        data["checks"].extend(event_checks(events.resolve(), main))
+    return data["checks"]
+
+
+def export_checks(exports, main):
+    def read(filename):
+        return json.loads((exports / filename).read_text(encoding="utf-8"))
+
+    parity = read("six_engines/results.json")
+    for key in ("compiler", "compilerSha256", "nativeRuntime"):
+        if parity[key] != main[key]:
+            raise ValueError(f"Response job {key} mismatch")
+    hashes = read("hashes.json")
+    expected = {(stem, engine) for stem in ("sample_bas", "sample_uxb") for engine in ENGINES[:6]}
+    actual = {(Path(c["source"]).stem, c["engine"]) for c in parity["cases"]}
+    if actual != expected or len(parity["cases"]) != len(expected):
+        raise ValueError("Incomplete response artifact matrix")
+    if not all(c["passed"] for c in parity["cases"] if c["engine"] in ("JS", "WASM")):
+        raise ValueError("Failed web artifact execution")
+    for case in parity["cases"]:
+        source = Path(case["source"])
+        engine = case["engine"]
+        if engine not in ENGINES or source.name not in ("sample_bas.bas", "sample_uxb.uxb"):
+            raise ValueError("Unexpected export fixture")
+        artifacts = {"JS": ("program.js",), "WASM": ("program.wat", "program.wasm")}
+        for name in (source.name, "compile.uxcli", "tokens.json", "pre.txt", "sample.ast.json",
+                     "sample.mir.json", *artifacts.get(engine, ())):
+            key = f"six_engines/{source.stem}/{engine}/{name}"
+            path = exports / key
+            if not path.is_file() or hashes.get(key) != hashlib.sha256(path.read_bytes()).hexdigest():
+                raise ValueError(f"Missing or modified export: {key}")
+            if name == source.name and hashes[key] != case["sourceSha256"]:
+                raise ValueError(f"Unexpected source copy: {key}")
+        yield {"name": source.stem + "/" + engine, "passed": case["passed"]}
+    for item in read("diagnostics.json"):
+        yield {"name": "reject_" + item["name"] + "/" + item["engine"], "passed": item["passed"]}
+
+
+def write_coverage(directory):
+    engines = [e for e in ENGINES if not e.endswith("-x64")] if "--linux" in sys.argv[2:] else ENGINES
+    items = read_checks(directory)
+    checks = {item["name"]: item["passed"] for item in items}
+    if len(checks) != len(items):
         raise ValueError("Duplicate test result")
     with MATRIX.open(encoding="utf-8-sig") as stream:
         rows = list(csv.DictReader(stream, delimiter="\t"))
@@ -31,18 +147,21 @@ def write_coverage(directory):
     probes.update(operators)
     flow = {name: "flow_" + case for case, (_, _, names) in FLOW.items() for name in names.split()}
     probes.update(dict.fromkeys(flow, "flow"))
+    probes.update(dict.fromkeys(TYPES, "types"))
+    probes.update({name: keys[0] for name, keys in SYNTAX.items()})
     retired = {name: "retired_" + name for name in RETIRED}
+    retired.update({fn: "removed_" + fn for fn in (*PARSE_RETIRED, *COLLECTION_RETIRED, *OTHER_RETIRED)})
     retired["SQRT"] = "negative_sqrt"
     if probes.keys() - {row["Öğe"] for row in rows}:
         raise ValueError("Unknown R2 item")
     with (directory / "r2.tsv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
-        writer.writerow(["R2", "Öğe", "Tür", "Test", *ENGINES])
+        writer.writerow(["R2", "Öğe", "Tür", "Test", *engines])
         for index, row in enumerate(rows, 1):
             name = row["Öğe"]
             stem = retired.get(name, probes.get(name))
             statuses = []
-            for engine in ENGINES:
+            for engine in engines:
                 status = "UNMAPPED"
                 if name in retired:
                     rejected = checks.get(f"{stem}/{engine}")
@@ -50,6 +169,15 @@ def write_coverage(directory):
                 elif stem:
                     keys = [stem, operator_id(name)] if name in operators else [
                         stem, "missing_" + name, "extra_" + name]
+                    if name in SYNTAX:
+                        keys = SYNTAX[name]
+                    if name in TYPES:
+                        keys = [stem, "invalid_" + name]
+                    if name == "LEN":
+                        keys.extend(("lengths", "len_bad_selector", "len_bad_ascii"))
+                        keys.extend(("grapheme", "grapheme_missing", "grapheme_extra", "grapheme_type"))
+                    if name == "LOG":
+                        keys.extend(("edges", "text_LOG"))
                     if name == "SQR":
                         keys.extend(("edges", "text_SQR"))
                     if name in flow:

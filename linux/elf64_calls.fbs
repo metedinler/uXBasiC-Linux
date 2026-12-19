@@ -224,7 +224,6 @@ Private Function ElfUserCall(ByRef model As MIRModule, ByRef m As UXBSemanticToC
                 If argLoc < 0 Then code &= "movq [rsp+" & ElfNum(ElfStackArgOffset(argLoc)) & "], " & xmm & Chr(10)
                 Continue For
             End If
-            If routines(j).indirect(argPosition) = 0 AndAlso (slots(slot).carrier = UXB_TID_F64 OrElse slots(slot).carrier = UXB_TID_F32) Then Return 0
             Dim reg As String = ElfArgRegister(argLoc)
             If argLoc < 0 Then reg = "r11"
             If routines(j).indirect(argPosition) Then
@@ -237,6 +236,13 @@ Private Function ElfUserCall(ByRef model As MIRModule, ByRef m As UXBSemanticToC
                 Else
                     code &= "lea " & reg & ", " & ElfDirect(slots(), slot) & Chr(10)
                 End If
+            ElseIf slots(slot).carrier = UXB_TID_F64 OrElse slots(slot).carrier = UXB_TID_F32 Then
+                ' Passing a floating expression to a signed BYVAL argument
+                ' truncates toward zero. XMM0..7 may already contain arguments.
+                If ElfSigned(carrier) = 0 Then Return 0
+                code &= ElfResolve(slots(), slot, "r10")
+                code &= ElfLoadFloat(slots(), slot, "r10", "xmm8")
+                code &= "cvttsd2si " & reg & ", xmm8" & Chr(10)
             Else
                 code &= ElfResolve(slots(), slot, "r10")
                 code &= "mov " & reg & ", " & ElfOperand(slots(), slot, "r10") & Chr(10)

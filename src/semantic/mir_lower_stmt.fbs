@@ -1,3 +1,4 @@
+#include once "../mir/mir_memory_width.bi"
 #include once "../mir/mir_shell_service.bi"
 #include once "../mir/mir_opcode_id.fbs"
 #include once "../parser/ast_kind_index.fbs"
@@ -7,7 +8,7 @@
 #include once "mir_exc_pass.fbs"
 #include once "mir_lower_catch.fbs"
 
-Declare Function MIRIsRoutineBoundaryKind(ByRef kindText As String) As Integer
+Declare Function MIRIsRoutineBoundaryKind(ByVal kindId As Integer) As Integer
 
 ' Routine-defining nodes: a RETURN walk (returnMode) never crosses them.
 ' FOR STEP derleme zamani sabitse isareti: 1 pozitif, -1 negatif, 0 bilinmiyor/sifir (genel kosul yolu).
@@ -67,8 +68,8 @@ Private Sub MIRLowerIteratorUnwindForThrow(ByRef module As MIRModule, ByVal fnId
     Next
 End Sub
 
-Private Function MIRIsRoutineBoundaryKind(ByRef kindText As String) As Integer
-    Select Case UXBAstExactKindId(kindText)
+Private Function MIRIsRoutineBoundaryKind(ByVal kindId As Integer) As Integer
+    Select Case kindId
     Case UXB_AST_KIND_SUB_STMT, UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_CLASS_METHOD_DECL, UXB_AST_KIND_CLASS_OPERATOR_DECL, UXB_AST_KIND_CLASS_CONSTRUCTOR_DECL, UXB_AST_KIND_CLASS_DESTRUCTOR_DECL, _
          UXB_AST_KIND_CLASS_PROPERTY_GET_STMT, UXB_AST_KIND_CLASS_PROPERTY_SET_STMT, UXB_AST_KIND_THREAD_STMT, UXB_AST_KIND_PARALEL_STMT, UXB_AST_KIND_PIPE_STMT, UXB_AST_KIND_EVENT_STMT
         Return 1
@@ -82,9 +83,8 @@ Private Function MIRReturnCrossesFinally(ByRef ps As ParseState, ByVal stmtIdx A
     Dim child As Integer = stmtIdx
     Dim ancestor As Integer = ps.ast.nodes(child).parent
     Do While ancestor >= 0 And ancestor < ps.ast.count
-        Dim kindText As String = UCase(ps.ast.nodes(ancestor).kind)
         Dim kindTextDecisionId As Integer = ps.ast.nodes(ancestor).kindUpperId
-        If MIRIsRoutineBoundaryKind(kindText) <> 0 Then Exit Do
+        If MIRIsRoutineBoundaryKind(kindTextDecisionId) <> 0 Then Exit Do
         If kindTextDecisionId = UXB_AST_KIND_TRY_STMT Then
             If ps.ast.nodes(child).kindId <> UXB_AST_KIND_FINALLY_PART Then
                 Dim part As Integer = ps.ast.nodes(ancestor).firstChild
@@ -219,7 +219,6 @@ Private Function MIRLowerContinueUnwind(ByRef ps As ParseState, ByVal stmtIdx As
     End If
     Dim ok As Integer = 1
     Do While ancestor >= 0 And ancestor < ps.ast.count
-        Dim kindText As String = UCase(ps.ast.nodes(ancestor).kind)
         Dim kindTextDecisionId As Integer = ps.ast.nodes(ancestor).kindUpperId
         Dim loopKind As String = ""
         Dim kindKey1 As Integer = kindTextDecisionId
@@ -227,7 +226,7 @@ Private Function MIRLowerContinueUnwind(ByRef ps As ParseState, ByVal stmtIdx As
         If kindTextDecisionId = UXB_AST_KIND_DO_EACH_STMT Then loopKind = "DO"
         If kindTextDecisionId = UXB_AST_KIND_DO_STMT Then loopKind = IIf(ps.ast.nodes(ancestor).opUpperId = UXB_OP_LEGACY_WHILE_WEND, "WHILE", "DO")
         If returnMode <> 0 Then
-            If MIRIsRoutineBoundaryKind(kindText) <> 0 Then Exit Do
+            If MIRIsRoutineBoundaryKind(kindTextDecisionId) <> 0 Then Exit Do
         End If
         If returnMode = 0 And loopKind <> "" And (wanted = "" Or wanted = loopKind) Then Exit Do
         If loopKind <> "" And gMirLowerLoopDepth > 0 Then
@@ -350,25 +349,16 @@ Private Function MIRStmtMemoryMode(ByRef ps As ParseState, ByVal stmtIdx As Inte
     ' too and fails closed (checked) if invalid -- write the mode explicitly
     ' to mix intentionally.
     If modeOut = "AUTO" Then
-        Dim autoKind As String = UCase(Trim(ps.ast.nodes(stmtIdx).kind))
         If UXBMemoryAddrIsPointer(ps, MIRChildAt(ps, stmtIdx, offsetOut)) <> 0 Then
             modeOut = "NATIVE"
-        ElseIf Left(autoKind, 7) = "MEMCOPY" Then
-            If UXBMemoryAddrIsPointer(ps, MIRChildAt(ps, stmtIdx, offsetOut + 1)) <> 0 Then modeOut = "NATIVE"
+        Else
+            Select Case ps.ast.nodes(stmtIdx).kindNormalizedId
+            Case UXB_AST_KIND_MEMCOPYB_STMT, UXB_AST_KIND_MEMCOPYW_STMT, UXB_AST_KIND_MEMCOPYD_STMT, UXB_AST_KIND_MEMCOPYQ_STMT
+                If UXBMemoryAddrIsPointer(ps, MIRChildAt(ps, stmtIdx, offsetOut + 1)) <> 0 Then modeOut = "NATIVE"
+            End Select
         End If
     End If
     Return 1
-End Function
-
-Private Function MIRStmtMemoryWidth(ByRef kindName As String) As Integer
-    Select Case UXBAstExactKindId(UCase(Trim(kindName)))
-    Case UXB_AST_KIND_POKEB_STMT, UXB_AST_KIND_MEMCOPYB_STMT, UXB_AST_KIND_MEMFILLB_STMT: Return 1
-    Case UXB_AST_KIND_POKEW_STMT, UXB_AST_KIND_MEMCOPYW_STMT, UXB_AST_KIND_MEMFILLW_STMT: Return 2
-    Case UXB_AST_KIND_POKED_STMT, UXB_AST_KIND_MEMCOPYD_STMT, UXB_AST_KIND_MEMFILLD_STMT: Return 4
-    ' S-055: Q (64-bit) memory family, parallel to B/W/D above.
-    Case UXB_AST_KIND_POKEQ_STMT, UXB_AST_KIND_MEMCOPYQ_STMT, UXB_AST_KIND_MEMFILLQ_STMT: Return 8
-    End Select
-    Return 0
 End Function
 
 Private Function MIRLowerTopLevelStmtIoConsole(ByRef ps As ParseState, ByVal stmtIdx As Integer, ByRef module As MIRModule, ByVal fnIdx As Integer, ByRef blkIdx As Integer, ByRef tempSeed As Integer, ByRef handledOut As Integer, ByRef errText As String) As Integer
@@ -378,8 +368,6 @@ Private Function MIRLowerTopLevelStmtIoConsole(ByRef ps As ParseState, ByVal stm
 
     Dim st As ASTNode
     st = ps.ast.nodes(stmtIdx)
-    Dim k As String
-    k = UCase(st.kind)
 
     Select Case st.kindId
     Case UXB_AST_KIND_PRINT_STMT
@@ -510,11 +498,11 @@ Private Function MIRLowerTopLevelStmtIoConsole(ByRef ps As ParseState, ByVal stm
                     If shellPayload <> -1 Then
                         Dim shellPayloadName As String
                         If MIRLowerExprNode(ps, shellPayload, module, fnIdx, blkIdx, tempSeed, shellPayloadName, errText) = 0 Then Return 0
-                        MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, "", 3, "SHELL_" & shellOptName, shellPayloadName
+                        MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, "", 2, "SHELL_" & shellOptName, shellPayloadName
                     End If
                 Case UXB_MIR_SHELL_OUTVAR, UXB_MIR_SHELL_ERRVAR, UXB_MIR_SHELL_CODEVAR
                     If shellPayload <> -1 Then
-                        MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, "", 3, "SHELL_" & shellOptName, ps.ast.nodes(shellPayload).value
+                        MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, "", 2, "SHELL_" & shellOptName, ps.ast.nodes(shellPayload).value
                     End If
                 End Select
             End If
@@ -555,7 +543,7 @@ Private Function MIRLowerTopLevelStmtIoConsole(ByRef ps As ParseState, ByVal stm
         Next inputPos
         Return 1
 
-    Case UXB_AST_KIND_INPUT_FILE_STMT
+    Case UXB_AST_KIND_INPUT_FILE_STMT, UXB_AST_KIND_INPUTF_STMT
         Dim inputFileCount As Integer
         inputFileCount = MIRChildCount(ps, stmtIdx)
         If inputFileCount < 2 Then errText = "mir: INPUT# handle/target missing": Return 0
@@ -579,10 +567,16 @@ Private Function MIRLowerTopLevelStmtIoConsole(ByRef ps As ParseState, ByVal stm
             Dim inputFileTypeErr As String
             If UXBStep3InferExprType(ps, inputFileTarget, inputFileTargetType, inputFileTypeErr) = 0 Then inputFileTargetType = ""
             inputFileTargetType = UXBStep3TypeCanonical(inputFileTargetType)
-            If inputFileTargetType <> "" AndAlso inputFileTargetType <> TYPE_STRING Then
+            If inputFileTargetType <> "" AndAlso UXBStep3TypeIsString(inputFileTargetType) = 0 Then
                 Dim inputFileNum As String = MIRNextTemp(tempSeed)
                 MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, inputFileNum, 2, "VAL", inputFileTemp
+                MIRSetLastInstructionMetadata module, fnIdx, blkIdx, "F64"
                 inputFileTemp = inputFileNum
+                If inputFileTargetType <> TYPE_F64 Then
+                    inputFileTemp = MIRNextTemp(tempSeed)
+                    MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CAST, inputFileTemp, 1, inputFileNum
+                    MIRSetLastInstructionMetadata module, fnIdx, blkIdx, inputFileTargetType
+                End If
             End If
             MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_STORE_VAR, ps.ast.nodes(inputFileTarget).value, 1, inputFileTemp
         Next inputFilePos
@@ -724,8 +718,6 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
 
     Dim st As ASTNode
     st = ps.ast.nodes(stmtIdx)
-    Dim k As String
-    k = UCase(st.kind)
 
     Select Case st.kindId
     Case UXB_AST_KIND_POKES_STMT
@@ -753,12 +745,12 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
         MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_WRITE_SEQUENCE", "", 4, psMode, psAddrName, psTextName, psLenName
         Return 1
 
-    Case UXB_AST_KIND_MEMCOPYB_STMT, UXB_AST_KIND_MEMCOPYW_STMT, UXB_AST_KIND_MEMCOPYD_STMT
+    Case UXB_AST_KIND_MEMCOPYB_STMT, UXB_AST_KIND_MEMCOPYW_STMT, UXB_AST_KIND_MEMCOPYD_STMT, UXB_AST_KIND_MEMCOPYQ_STMT
         Dim mcMode As String
         Dim mcOffset As Integer
         MIRStmtMemoryMode ps, stmtIdx, mcMode, mcOffset
         If MIRChildCount(ps, stmtIdx) - mcOffset <> 3 Then
-            errText = "mir: " & k & " expects dst,src,length"
+            errText = "mir: " & UCase(st.kind) & " expects dst,src,length"
             Return 0
         End If
         Dim mcSrcName As String
@@ -782,15 +774,15 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
         ' (a false "unsupported width") for a temp name; the canonical-MIR
         ' interpreter's operand resolver already falls back to literal parsing
         ' when a name isn't a known var/temp, so this is unchanged there.
-        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_COPY", "", 5, mcMode, mcSrcName, mcDstName, mcLenName, LTrim(Str(MIRStmtMemoryWidth(k)))
+        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_COPY", "", 5, mcMode, mcSrcName, mcDstName, mcLenName, LTrim(Str(MIRStmtMemoryWidth(st.kindId)))
         Return 1
 
-    Case UXB_AST_KIND_MEMFILLB_STMT, UXB_AST_KIND_MEMFILLW_STMT, UXB_AST_KIND_MEMFILLD_STMT
+    Case UXB_AST_KIND_MEMFILLB_STMT, UXB_AST_KIND_MEMFILLW_STMT, UXB_AST_KIND_MEMFILLD_STMT, UXB_AST_KIND_MEMFILLQ_STMT
         Dim mfMode As String
         Dim mfOffset As Integer
         MIRStmtMemoryMode ps, stmtIdx, mfMode, mfOffset
         If MIRChildCount(ps, stmtIdx) - mfOffset <> 3 Then
-            errText = "mir: " & k & " expects address,value,length"
+            errText = "mir: " & UCase(st.kind) & " expects address,value,length"
             Return 0
         End If
         Dim mfAddrName As String
@@ -800,7 +792,7 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
         If MIRLowerExprNode(ps, MIRChildAt(ps, stmtIdx, mfOffset + 1), module, fnIdx, blkIdx, tempSeed, mfValName, errText) = 0 Then Return 0
         If MIRLowerExprNode(ps, MIRChildAt(ps, stmtIdx, mfOffset + 2), module, fnIdx, blkIdx, tempSeed, mfLenName, errText) = 0 Then Return 0
         ' S-021/S-049: literal width operand -- see MEMCOPY case above for why.
-        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_FILL", "", 5, mfMode, mfAddrName, mfValName, mfLenName, LTrim(Str(MIRStmtMemoryWidth(k)))
+        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_FILL", "", 5, mfMode, mfAddrName, mfValName, mfLenName, LTrim(Str(MIRStmtMemoryWidth(st.kindId)))
         Return 1
 
     Case UXB_AST_KIND_SETNEWOFFSET_STMT
@@ -816,12 +808,12 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
         MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, "", 3, "SETNEWOFFSET", setOffsetNameConst, setOffsetAddrName
         Return 1
 
-    Case UXB_AST_KIND_POKEB_STMT, UXB_AST_KIND_POKEW_STMT, UXB_AST_KIND_POKED_STMT
+    Case UXB_AST_KIND_POKEB_STMT, UXB_AST_KIND_POKEW_STMT, UXB_AST_KIND_POKED_STMT, UXB_AST_KIND_POKEQ_STMT
         Dim pkMode As String
         Dim pkOffset As Integer
         MIRStmtMemoryMode ps, stmtIdx, pkMode, pkOffset
         If MIRChildCount(ps, stmtIdx) - pkOffset <> 2 Then
-            errText = "mir: " & k & " expects address,value"
+            errText = "mir: " & UCase(st.kind) & " expects address,value"
             Return 0
         End If
         Dim pkAddrName As String
@@ -829,7 +821,7 @@ Private Function MIRLowerTopLevelStmtMemory(ByRef ps As ParseState, ByVal stmtId
         If MIRLowerExprNode(ps, MIRChildAt(ps, stmtIdx, pkOffset), module, fnIdx, blkIdx, tempSeed, pkAddrName, errText) = 0 Then Return 0
         If MIRLowerExprNode(ps, MIRChildAt(ps, stmtIdx, pkOffset + 1), module, fnIdx, blkIdx, tempSeed, pkValName, errText) = 0 Then Return 0
         ' S-021/S-049: literal width operand -- see MEMCOPY case above for why.
-        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_STORE", "", 4, pkMode, pkAddrName, pkValName, LTrim(Str(MIRStmtMemoryWidth(k)))
+        MIRAppendInstruction module, fnIdx, blkIdx, "MIR_MEMORY_STORE", "", 4, pkMode, pkAddrName, pkValName, LTrim(Str(MIRStmtMemoryWidth(st.kindId)))
         Return 1
 
     Case Else
@@ -886,8 +878,6 @@ Private Function MIRLowerTopLevelStmtFlowCore(ByRef ps As ParseState, ByVal stmt
 
     Dim st As ASTNode
     st = ps.ast.nodes(stmtIdx)
-    Dim k As String
-    k = UCase(st.kind)
 
     Select Case st.kindId
     Case UXB_AST_KIND_RETURN_STMT
@@ -1029,9 +1019,7 @@ Private Function MIRLowerTopLevelStmtCallDispatch(ByRef ps As ParseState, ByVal 
     End If
 
     If stmtCallName = "CALL" And st.firstChild <> -1 Then
-        Dim stmtMarkerKind As String
         Dim stmtMarkerValue As String
-        stmtMarkerKind = UCase(Trim(ps.ast.nodes(st.firstChild).kind))
         Dim stmtMarkerKindDecisionId As Integer = ps.ast.nodes(st.firstChild).kindNormalizedId
         stmtMarkerValue = UCase(Trim(ps.ast.nodes(st.firstChild).value))
         If (stmtMarkerKindDecisionId = UXB_AST_KIND_IDENTIFIER Or stmtMarkerKindDecisionId = UXB_AST_KIND_KEYWORD_REF) And stmtMarkerValue = "DLL" Then
@@ -1144,8 +1132,6 @@ Private Function MIRLowerTopLevelStmtErrorFlow(ByRef ps As ParseState, ByVal stm
 
     Dim st As ASTNode
     st = ps.ast.nodes(stmtIdx)
-    Dim k As String
-    k = UCase(st.kind)
 
     Select Case st.kindId
     Case UXB_AST_KIND_THROW_STMT
@@ -1387,8 +1373,6 @@ Private Function MIRLowerTopLevelStmtAssignIncDec(ByRef ps As ParseState, ByVal 
 
     Dim st As ASTNode
     st = ps.ast.nodes(stmtIdx)
-    Dim k As String
-    k = UCase(st.kind)
 
     Select Case st.kindId
     Case UXB_AST_KIND_ASSIGN_STMT
@@ -1404,9 +1388,9 @@ Private Function MIRLowerTopLevelStmtAssignIncDec(ByRef ps As ParseState, ByVal 
         End If
         Dim rhsName As String
         If MIRLowerExprNode(ps, st.right, module, fnIdx, blkIdx, tempSeed, rhsName, errText) = 0 Then Return 0
-        Dim lhsKind As String, assignTarget As String, assignIndexName As String, indexedAssign As Integer
+        Dim assignTarget As String, assignIndexName As String, indexedAssign As Integer
         Dim refAssignSource As String
-        lhsKind = UCase(ps.ast.nodes(st.left).kind): indexedAssign = 0
+        indexedAssign = 0
         Dim lhsKindDecisionId As Integer = ps.ast.nodes(st.left).kindUpperId
 
         ' R2: inline TYPE field arrays (h.Names(i)) use a root-attached MIR
@@ -1495,8 +1479,6 @@ Private Function MIRLowerTopLevelStmtAssignIncDec(ByRef ps As ParseState, ByVal 
                     ' scalar field. Provider-produced temporaries retain their
                     ' transfer ownership and are deliberately not cloned here.
                     If UXBExactOpcodeId(opText) = UXB_OPID_SYMBOL_3D Then
-                        Dim afRhsKindCopy As String
-                        afRhsKindCopy = UCase(Trim(ps.ast.nodes(st.right).kind))
                         Dim afRhsKindCopyDecisionId As Integer = ps.ast.nodes(st.right).kindNormalizedId
                         If (afRhsKindCopyDecisionId = UXB_AST_KIND_IDENTIFIER Or afRhsKindCopyDecisionId = UXB_AST_KIND_LONG_IDENTIFIER Or afRhsKindCopyDecisionId = UXB_AST_KIND_FIELD_EXPR) And UXBLibraryTypeNeedsManagedCopy(arrFieldStoreType) <> 0 Then
                             Dim afCopyTmp As String
@@ -1632,8 +1614,6 @@ Private Function MIRLowerTopLevelStmtAssignIncDec(ByRef ps As ParseState, ByVal 
                     MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_STORE_VAR, assignTarget, 1, rhsName
                     ' S-134 B6: a managed value copied into a record field must
                     ' follow the field's COPY contract just like a plain variable.
-                    Dim fieldRhsKind As String
-                    fieldRhsKind = UCase(Trim(ps.ast.nodes(st.right).kind))
                     Dim fieldRhsKindDecisionId As Integer = ps.ast.nodes(st.right).kindNormalizedId
                     If fieldRhsKindDecisionId = UXB_AST_KIND_IDENTIFIER Or fieldRhsKindDecisionId = UXB_AST_KIND_LONG_IDENTIFIER Or fieldRhsKindDecisionId = UXB_AST_KIND_FIELD_EXPR Then
                         Dim managedFieldType As String
@@ -1960,7 +1940,6 @@ Private Function MIRLowerTopLevelStmtBody(ByRef ps As ParseState, ByVal stmtIdx 
 
         Do
             Dim partNode As Integer
-            Dim partKind As String
             Dim condExpr As Integer
             Dim bodyStart As Integer
             Dim bodyEnd As Integer
@@ -1969,7 +1948,6 @@ Private Function MIRLowerTopLevelStmtBody(ByRef ps As ParseState, ByVal stmtIdx 
 
             If partPos = 0 Then
                 partNode = stmtIdx
-                partKind = "IF_STMT"
                 condExpr = MIRChildAt(ps, stmtIdx, 0)
                 bodyStart = 1
 
@@ -1979,9 +1957,8 @@ Private Function MIRLowerTopLevelStmtBody(ByRef ps As ParseState, ByVal stmtIdx 
                     Dim zn As Integer
                     zn = MIRChildAt(ps, stmtIdx, z)
                     If zn <> -1 Then
-                        Dim zk As String
-                        zk = UCase(ps.ast.nodes(zn).kind)
-                        If zk = "ELSEIF_PART" Or zk = "ELSE_PART" Then
+                        Dim zk As Integer = ps.ast.nodes(zn).kindUpperId
+                        If zk = UXB_AST_KIND_ELSEIF_PART Or zk = UXB_AST_KIND_ELSE_PART Then
                             bodyEnd = z - 1
                             nextPartPos = z
                             Exit For
@@ -1991,7 +1968,6 @@ Private Function MIRLowerTopLevelStmtBody(ByRef ps As ParseState, ByVal stmtIdx 
             Else
                 partNode = MIRChildAt(ps, stmtIdx, partPos)
                 If partNode = -1 Then Exit Do
-                partKind = UCase(ps.ast.nodes(partNode).kind)
                 Dim partKindDecisionId As Integer = ps.ast.nodes(partNode).kindUpperId
 
                 If partKindDecisionId = UXB_AST_KIND_ELSE_PART Then
@@ -2110,7 +2086,7 @@ Private Function MIRLowerTopLevelStmtBody(ByRef ps As ParseState, ByVal stmtIdx 
             For cp = 0 To caseChildCount - 1
                 Dim cchild As Integer
                 cchild = MIRChildAt(ps, caseNode, cp)
-                If cchild <> -1 AndAlso MIRIsStmtKind(ps.ast.nodes(cchild).kind) <> 0 Then
+                If cchild <> -1 AndAlso MIRIsStmtKind(ps.ast.nodes(cchild)) <> 0 Then
                     bodyStart = cp
                     Exit For
                 End If

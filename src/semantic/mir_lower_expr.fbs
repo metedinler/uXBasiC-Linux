@@ -1,3 +1,4 @@
+#include once "../mir/mir_memory_width.bi"
 #include once "../common/integer_magnitude.bi"
 #include once "../mir/mir_collection_service.bi"
 #include once "../mir/mir_round_mode.bi"
@@ -135,17 +136,6 @@ Private Function MIRMemoryModeFromArgs(ByRef ps As ParseState, ByVal nodeIdx As 
         If UXBMemoryAddrIsPointer(ps, MIRChildAt(ps, nodeIdx, argOffsetOut)) <> 0 Then modeOut = "NATIVE"
     End If
     Return 1
-End Function
-
-Private Function MIRMemoryWidthForName(ByRef nameText As String) As Integer
-    Select Case UCase(Trim(nameText))
-    Case "PEEKB", "POKEB", "MEMCOPYB", "MEMFILLB": Return 1
-    Case "PEEKW", "POKEW", "MEMCOPYW", "MEMFILLW": Return 2
-    Case "PEEK", "PEEKD", "POKED", "POKE", "MEMCOPYD", "MEMFILLD": Return 4
-    ' S-055: Q (64-bit) memory family, parallel to B/W/D above.
-    Case "PEEKQ", "POKEQ", "MEMCOPYQ", "MEMFILLQ": Return 8
-    End Select
-    Return 0
 End Function
 
 Private Function MIRLibraryTypeOperandTypeName(ByRef ps As ParseState, ByRef module As MIRModule, ByVal fnIdx As Integer, ByVal nodeIdx As Integer, ByRef operandName As String, ByRef typeOut As String) As Integer
@@ -1362,6 +1352,7 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
         Case "F32": incKind = MIR_UXF_F32
         Case "F64": incKind = MIR_UXF_F64
         Case "F80": incKind = MIR_UXF_F80
+        Case "F128": incKind = MIR_UXF_F128
         Case Else: incKind = MIR_UXF_UNKNOWN
         End Select
         MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_LOAD_CONST, incOne, 1, IIf(incKind <> MIR_UXF_UNKNOWN, "1.0", "1")
@@ -1374,10 +1365,10 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
 
         ' Both the write and prefix result have the target's storage type.
         ' Carry the conversion in shared MIR; no backend-specific narrow fix.
-        ' F80 already has its external-FP storage type.  A generic MIR CAST
+        ' F80 and F128 already have external-FP storage types.  A generic MIR CAST
         ' would send it to backends that intentionally do not implement a
         ' scalar CAST target; preserve the typed arithmetic result directly.
-        If incKind <> MIR_UXF_F80 Then
+        If incKind <> MIR_UXF_F80 And incKind <> MIR_UXF_F128 Then
             Dim incStoredName As String = MIRNextTemp(tempSeed)
             MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CAST, incStoredName, 1, incNewName
             MIRSetLastInstructionMetadata module, fnIdx, blkIdx, incStoredType
@@ -1541,60 +1532,6 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
         If MIRLowerExprNode(ps, n.left, module, fnIdx, blkIdx, tempSeed, lName, errText) = 0 Then Return 0
         If MIRLowerExprNode(ps, n.right, module, fnIdx, blkIdx, tempSeed, rName, errText) = 0 Then Return 0
 
-        ' R2 A-11/S-113: preserve typed-pointer element stride in the common
-        ' MIR path. PTR TO T is a host pointer at runtime, but its integer
-        ' offset is measured in pointee elements, not bytes. Scale the integer
-        ' operand before the generic ADD/SUB opcode so every backend consumes
-        ' one canonical byte-address operation.
-        Dim mirLeftTypeForPtr As String
-        Dim mirRightTypeForPtr As String
-        Dim mirPtrStride As Integer
-        Dim mirPtrStrideConst As String
-        Dim mirPtrScaled As String
-        Dim mirLeftTypeKnown As Integer = MIRTryInferExprTypeName(ps, n.left, mirLeftTypeForPtr)
-        Dim mirRightTypeKnown As Integer = MIRTryInferExprTypeName(ps, n.right, mirRightTypeForPtr)
-        ' In a lowered VARPTR/typed-pointer expression the type-inference pass
-        ' may see a temporary node instead of the declared variable. Recover
-        ' the declaration directly so native MIR still receives the explicit
-        ' stride multiply (S-113).
-        If mirLeftTypeKnown = 0 Then
-            If ps.ast.nodes(n.left).kindExactId = UXB_AST_KIND_IDENTIFIER Then mirLeftTypeKnown = MIRFindNearestDeclaredType(ps, n.left, ps.ast.nodes(n.left).value, mirLeftTypeForPtr)
-        End If
-        If mirRightTypeKnown = 0 Then
-            If ps.ast.nodes(n.right).kindExactId = UXB_AST_KIND_IDENTIFIER Then mirRightTypeKnown = MIRFindNearestDeclaredType(ps, n.right, ps.ast.nodes(n.right).value, mirRightTypeForPtr)
-        End If
-        If ps.ast.nodes(n.left).kindExactId = UXB_AST_KIND_IDENTIFIER And UXBStep3TypeIsTypedPointer(mirLeftTypeForPtr) = 0 Then
-            For mirDeclScan As Integer = 0 To module.globalVarCount - 1
-                If UCase(Trim(module.globalVars(mirDeclScan))) = UCase(Trim(ps.ast.nodes(n.left).value)) Then
-                    mirLeftTypeForPtr = UCase(Trim(module.globalVarTypes(mirDeclScan)))
-                    mirLeftTypeKnown = IIf(UXBStep3TypeIsTypedPointer(mirLeftTypeForPtr) <> 0, 1, 0)
-                    Exit For
-                End If
-            Next mirDeclScan
-        End If
-        Dim mirPtrScaledApplied As Integer
-        If mirLeftTypeKnown <> 0 And mirRightTypeKnown <> 0 Then
-            mirLeftTypeForPtr = UCase(Trim(mirLeftTypeForPtr))
-            mirRightTypeForPtr = UCase(Trim(mirRightTypeForPtr))
-            If (n.opNormalizedId = UXB_OPID_SYMBOL_2B Or n.opNormalizedId = UXB_OPID_SYMBOL_2D) And UXBStep3TypeIsTypedPointer(mirLeftTypeForPtr) <> 0 And UXBStep3TypeIsInteger(mirRightTypeForPtr) <> 0 Then
-                mirPtrStride = UXBStep3TypedPointerStrideBytes(mirLeftTypeForPtr)
-                If mirPtrStride <= 0 Then errText = "mir: typed pointer pointee has no concrete stride": Return 0
-                mirPtrStrideConst = MIRNextTemp(tempSeed)
-                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_LOAD_CONST, mirPtrStrideConst, 1, LTrim(Str(mirPtrStride))
-                mirPtrScaled = MIRNextTemp(tempSeed)
-                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_MUL, mirPtrScaled, 2, rName, mirPtrStrideConst
-                rName = mirPtrScaled
-            ElseIf n.opNormalizedId = UXB_OPID_SYMBOL_2B And UXBStep3TypeIsInteger(mirLeftTypeForPtr) <> 0 And Left(mirRightTypeForPtr, 7) = "PTR TO " Then
-                mirPtrStride = UXBStep3TypedPointerStrideBytes(mirRightTypeForPtr)
-                If mirPtrStride <= 0 Then errText = "mir: typed pointer pointee has no concrete stride": Return 0
-                mirPtrStrideConst = MIRNextTemp(tempSeed)
-                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_LOAD_CONST, mirPtrStrideConst, 1, LTrim(Str(mirPtrStride))
-                mirPtrScaled = MIRNextTemp(tempSeed)
-                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_MUL, mirPtrScaled, 2, lName, mirPtrStrideConst
-                lName = mirPtrScaled
-            End If
-        End If
-
         Dim libLeftType As String
         Dim libRightType As String
         If MIRLibraryTypeOperandTypeName(ps, module, fnIdx, n.left, lName, libLeftType) <> 0 And MIRLibraryTypeOperandTypeName(ps, module, fnIdx, n.right, rName, libRightType) <> 0 Then
@@ -1639,6 +1576,7 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
         Dim bop As String
         Dim preferFloatKind As Integer
         preferFloatKind = MIRInferExprFloatKind(ps, nodeIdx)
+        If n.opTrimmedId = UXB_OPID_SYMBOL_2F AndAlso preferFloatKind = MIR_UXF_UNKNOWN Then preferFloatKind = MIR_UXF_F64
         ' S-424/R2: F80 arithmetic is lowered through the normal float MIR
         ' surface.  Native AST-x64 uses the ext-FP runtime route; MIR
         ' interpreters retain the same operation contract (with their
@@ -1703,6 +1641,19 @@ Private Function MIRLowerExprNode(ByRef ps As ParseState, ByVal nodeIdx As Integ
         Case Else
             binaryResultType = ""
         End Select
+        ' Floating division of external numbers still produces an external value.
+        If UXBExactOpcodeId(bop) = UXB_OPID_FDIV Then
+            Dim externalKind As String
+            For side As Integer = 0 To 1
+                If MIRTryInferExprTypeName(ps, IIf(side = 0, n.left, n.right), externalKind) Then
+                    Select Case UXBMIRTypeId(externalKind)
+                    Case UXB_TID_BIGINT, UXB_TID_BIGF, UXB_TID_BIGD, UXB_TID_BALL
+                        binaryResultType = MIRCanonicalTypeName(externalKind)
+                        Exit For
+                    End Select
+                End If
+            Next
+        End If
         ' S-219: ROL/ROR are width-preserving integer operations.  The
         ' machine implementation may use a 64-bit scratch register, but the
         ' language result has the left operand's declared integer type.
@@ -1963,13 +1914,15 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Return 1
         End If
 
-        If callName = "PEEK" Or callName = "PEEKB" Or callName = "PEEKW" Or callName = "PEEKD" Or callName = "PEEKQ" Or callName = "PEEKS" Then
+        Dim peekOpId As Integer = UXBExactOpcodeId(callName)
+        Dim memWidth As Integer = MIRPeekWidth(peekOpId)
+        If memWidth <> 0 OrElse peekOpId = UXB_OPID_PEEKS Then
             Dim memMode As String
             Dim memArgOffset As Integer
             MIRMemoryModeFromArgs ps, nodeIdx, memMode, memArgOffset
             Dim memArgCount As Integer
             memArgCount = MIRChildCount(ps, nodeIdx) - memArgOffset
-            If callName = "PEEKS" Then
+            If peekOpId = UXB_OPID_PEEKS Then
                 If memArgCount <> 2 Then
                     errText = "mir: PEEKS expects address,length"
                     Return 0
@@ -1984,7 +1937,7 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Dim memAddrName As String
             If MIRLowerExprNode(ps, memAddrNode, module, fnIdx, blkIdx, tempSeed, memAddrName, errText) = 0 Then Return 0
 
-            If callName = "PEEKS" Then
+            If peekOpId = UXB_OPID_PEEKS Then
                 Dim seqLenNode As Integer
                 seqLenNode = MIRChildAt(ps, nodeIdx, memArgOffset + 1)
                 Dim seqLenName As String
@@ -1998,9 +1951,6 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
                 Return 1
             End If
 
-            Dim memWidth As Integer
-            memWidth = MIRMemoryWidthForName(callName)
-            If memWidth <= 0 Then errText = "mir: unsupported memory read width " & callName: Return 0
             ' S-021/S-049: literal width operand instead of a temp+LOAD_CONST
             ' indirection -- the x64 emitter resolves this operand with a
             ' plain Val(), which returns 0 (a false "unsupported width") for
@@ -2305,6 +2255,13 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
                 End If
             End Select
             If (UCase(Trim(callName)) = "ROUND" Or Left(UCase(Trim(callName)), 6) = "ROUND_") And Trim(ps.ast.nodes(nodeIdx).typeName) <> "" Then callResultType = MIRCanonicalTypeName(ps.ast.nodes(nodeIdx).typeName)
+            ' BIGINIT is polymorphic. Its first argument determines the result,
+            ' including inside a larger expression with no assignment target.
+            If UXBExactOpcodeId(callName) = UXB_OPID_BIGINIT Then
+                Dim initKind As String
+                If UXBStep3InferExprType(ps, nodeIdx, initKind, errText) = 0 Then Return 0
+                callResultType = MIRCanonicalTypeName(initKind)
+            End If
             ' Keep canonical MIR result metadata aligned with the shared builtin
             ' type registry. Without this, calls such as STRING()/CHR() lower
             ' as untyped values even though semantic inference knows their types;
@@ -2415,8 +2372,20 @@ If callName = "CHAIN" Then Return MIRLowerChainExpr(ps, nodeIdx, module, fnIdx, 
             Loop
 
             MIRSetCurrentSourceFromAstNode ps, nodeIdx
+            Dim keyStateTarget As String
+            If childCount = 2 AndAlso UXBExactOpcodeId(callName) = UXB_OPID_INKEY Then
+                keyStateTarget = callOps(2)
+                ReDim Preserve callOps(0 To 1)
+            End If
             MIRAppendCall module, fnIdx, blkIdx, t, callOps()
             MIRSetLastInstructionMetadata module, fnIdx, blkIdx, callResultType, ffiStubId, ffiArgStart
+            If keyStateTarget <> "" Then
+                ' The key code is nonnegative. Derive presence from the same poll.
+                Dim keyPresent As String = MIRNextTemp(tempSeed)
+                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_CALL, keyPresent, 2, "SGN", t
+                MIRSetLastInstructionMetadata module, fnIdx, blkIdx, "I32"
+                MIRAppendInstruction module, fnIdx, blkIdx, MIR_OP_STORE_VAR, keyStateTarget, 1, keyPresent
+            End If
             For wbI As Integer = 0 To exprByRefWbCount - 1
                 If MIREmitByRefWriteback(ps, module, fnIdx, blkIdx, tempSeed, exprByRefWb(wbI), errText) = 0 Then Return 0
             Next wbI

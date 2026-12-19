@@ -1,3 +1,4 @@
+#include once "../../common/uxb_len_mode.bi"
 #include once "../ast_kind_index.fbs"
 #include once "../../common/array_memory_ref.fbs"
 #include once "../../semantic/library_type_manifest_io.fbs"
@@ -526,6 +527,11 @@ Private Function ValidateVarPtrCall(ByRef ps As ParseState, ByVal callNode As In
         ps.lastError = "VARPTR expects an identifier argument"
         Return 0
     End If
+    ' A nested address operation produces a temporary, never an array element.
+    If ps.ast.nodes(a0).kindId = UXB_AST_KIND_CALL_EXPR AndAlso UCase(Trim(ps.ast.nodes(a0).value)) = "VARPTR" Then
+        ps.lastError = "VARPTR expects an identifier or an array element argument"
+        Return 0
+    End If
     If ps.ast.nodes(a0).kindId <> UXB_AST_KIND_IDENTIFIER And ps.ast.nodes(a0).kindId <> UXB_AST_KIND_CALL_EXPR Then
         ps.lastError = "VARPTR expects an identifier or an array element argument"
         Return 0
@@ -534,20 +540,20 @@ Private Function ValidateVarPtrCall(ByRef ps As ParseState, ByVal callNode As In
     Return 1
 End Function
 
-Private Function ValidateSaddCall(ByRef ps As ParseState, ByVal callNode As Integer) As Integer
-    If ValidateArgCountInRange(ps, callNode, "SADD", 1, 1) = 0 Then Return 0
+Private Function ValidateSaddCall(ByRef ps As ParseState, ByVal callNode As Integer, ByRef callName As String) As Integer
+    If ValidateArgCountInRange(ps, callNode, callName, 1, 1) = 0 Then Return 0
 
     Dim a0 As Integer
     a0 = ASTChildAt(ps, callNode, 0)
     If a0 = -1 Then
-        ps.lastError = "SADD expects one argument"
+        ps.lastError = callName & " expects one argument"
         Return 0
     End If
 
     Dim argKind As Integer
     argKind = ps.ast.nodes(a0).kindUpperId
     If argKind <> UXB_AST_KIND_STRING And argKind <> UXB_AST_KIND_IDENTIFIER Then
-        ps.lastError = "SADD expects a string literal or identifier argument"
+        ps.lastError = callName & " expects a string literal or identifier argument"
         Return 0
     End If
 
@@ -586,14 +592,57 @@ Private Function ValidateCoreIntrinsicCall(ByRef ps As ParseState, ByVal callNod
     callName = UCase(ps.ast.nodes(callNode).value)
 
     Select Case callName
+    Case "CASTPTR"
+        If ValidateArgCountInRange(ps, callNode, callName, 2, 2) = 0 Then Return 0
+        Dim typeNode As Integer = ASTChildAt(ps, callNode, 0)
+        Select Case ps.ast.nodes(typeNode).kindId
+        Case UXB_AST_KIND_KEYWORD_REF, UXB_AST_KIND_IDENTIFIER, UXB_AST_KIND_TYPE_REF
+            Return 1
+        Case Else
+            ps.lastError = "CASTPTR requires a type name as its first argument"
+            Return 0
+        End Select
     Case "SIZEOF"
         Return ValidateSizeOfCall(ps, callNode)
     Case "OFFSETOF"
         Return ValidateOffsetOfCall(ps, callNode)
     Case "LEN"
+        If ValidateArgCountInRange(ps, callNode, callName, 1, 2) = 0 Then Return 0
+        Dim selectorNode As Integer = ps.ast.nodes(callNode).firstChild
+        Dim sourceNode As Integer = ps.ast.nodes(selectorNode).nextSibling
+        If sourceNode = -1 Then Return 1
+        Dim modeId As Integer = UXBLenModeId(ps.ast.nodes(selectorNode).value)
+        If modeId = UXB_LEN_INVALID Then
+            ps.lastError = "UXB_LEN_SELECTOR: unknown LEN selector"
+            Return 0
+        End If
+        If modeId = UXB_LEN_ASCII AndAlso ps.ast.nodes(sourceNode).kindId = UXB_AST_KIND_STRING Then
+            Dim literalText As String = ps.ast.nodes(sourceNode).value
+            For bytePos As Integer = 1 To Len(literalText)
+                If Asc(literalText, bytePos) > 127 Then
+                    ps.lastError = "UXB_LEN_ASCII: LEN invalid selector or text encoding: ASCII"
+                    Return 0
+                End If
+            Next
+        End If
+        Return 1
+    Case "CPLEN"
         Return ValidateArgCountInRange(ps, callNode, callName, 1, 2)
     Case "STR", "VAL", "ABS", "INT", "UCASE", "LCASE", "ASC", "CHR", "LTRIM", "RTRIM", "SPACE", "SGN", "SIN", "COS", "TAN", "ATN", "EXP", "LOG", "CINT", "CLNG", "CDBL", "CSNG", "FIX", "SQR", "ISNAN", "ISINF", "ISFINITE"
         Return ValidateArgCountInRange(ps, callNode, callName, 1, 1)
+    Case "BIGINIT"
+        If ValidateArgCountInRange(ps, callNode, callName, 2, 3) = 0 Then Return 0
+        Dim bigKind As Integer = ASTChildAt(ps, callNode, 0)
+        If UCase(Trim(ps.ast.nodes(bigKind).value)) = "BIGINT" Then
+            ps.lastError = "BIGINT kaldirildi; BIGI kullanin (S-808)"
+            Return 0
+        End If
+        ' Quoted BIGI is a legacy type specifier, never a run-time variable.
+        If ps.ast.nodes(bigKind).kindId = UXB_AST_KIND_STRING AndAlso UCase(ps.ast.nodes(bigKind).value) = "BIGI" Then
+            ps.ast.nodes(bigKind).kind = "IDENT"
+            ps.ast.nodes(bigKind).value = "bigi"
+        End If
+        Return 1
     Case "SQRT"
         ' TIP-P6 (2026-11-22): SQRT kaldirildi, yalniz SQR (eskiye uyum yok)
         ps.lastError = "SQRT kaldirildi; SQR kullanin (TIP-P6)"
@@ -614,8 +663,8 @@ Private Function ValidateCoreIntrinsicCall(ByRef ps As ParseState, ByVal callNod
         Return ValidateArgCountInRange(ps, callNode, callName, 2, 3)
     Case "VARPTR"
         Return ValidateVarPtrCall(ps, callNode)
-    Case "SADD"
-        Return ValidateSaddCall(ps, callNode)
+    Case "SADD", "STRPTR", "WSTRPTR"
+        Return ValidateSaddCall(ps, callNode, callName)
     Case "LPTR", "CODEPTR"
         Return ValidateLabelPtrCall(ps, callNode, callName)
     Case "INKEY_LEGACY"

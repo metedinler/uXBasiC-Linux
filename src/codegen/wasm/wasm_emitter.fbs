@@ -1,3 +1,4 @@
+#include once "../../common/virtual_size.bi"
 #ifndef UXB_WASM_EMITTER_FBS
 #define UXB_WASM_EMITTER_FBS
 #include once "runtime/wasm_string_runtime_generated.fbs"
@@ -58,34 +59,6 @@ Private Function UXBWasmTryEmitDataCall(ByRef ins As MIRIRInstruction, ByRef han
         outText &= "      call $uxb_host_call4" & Chr(10) & UXBWasmEmitVarSet(ins.operands(j))
     Next j
     Return outText
-End Function
-
-' S-070: VIRTUAL sizes arrive as literal text ("64K", "2M", "0"). Same K/M/G/T
-' 1024-based grammar as the other engines' copies (ExecParseByteSizeLiteral,
-' UXBMIRInterpParseVirtualBytes, MIRX64VirtualSizeLiteral); the n<>0 guard is
-' nested because FreeBASIC's And does not short-circuit (see S-057 follow-up).
-Private Function UXBWasmParseVirtualBytes(ByRef rawText As String, ByRef bytesOut As ULongInt) As Integer
-    Dim s As String = Trim(rawText)
-    If s = "" Then Return 0
-    Dim suffix As String = UCase(Right(s, 1))
-    Dim mult As ULongInt = 1
-    If suffix = "K" Then mult = 1024: s = Left(s, Len(s) - 1)
-    If suffix = "M" Then mult = 1048576: s = Left(s, Len(s) - 1)
-    If suffix = "G" Then mult = 1073741824: s = Left(s, Len(s) - 1)
-    If suffix = "T" Then mult = 1099511627776ULL: s = Left(s, Len(s) - 1)
-    s = Trim(s)
-    If s = "" Then Return 0
-    Dim i As Integer
-    For i = 1 To Len(s)
-        Dim c As String = Mid(s, i, 1)
-        If c < "0" Or c > "9" Then Return 0
-    Next i
-    Dim n As ULongInt = CULngInt(Val(s))
-    If n <> 0 Then
-        If mult > &hFFFFFFFFFFFFFFFFULL \ n Then Return 0
-    End If
-    bytesOut = n * mult
-    Return 1
 End Function
 
 Private Function UXBWasmDirOf(ByRef filePath As String) As String
@@ -359,6 +332,7 @@ Private Function UXBWasmEmitUnionFieldStore(ByRef ins As MIRIRInstruction, ByRef
 End Function
 
 #include once "wasm_typed_instructions.fbs"
+#include once "wasm_address.fbs"
 
 ' Host check returns the receiver for direct calls. Virtual dispatch passes it separately.
 Private Function UXBWasmCheckedReceiver(ByRef ins As MIRIRInstruction) As String
@@ -867,19 +841,15 @@ Private Function UXBWasmEmitOneInstruction(ByRef module As MIRModule, ByRef ins 
         ' region of linear memory, so anything larger is rejected at compile
         ' time instead of being silently truncated.
         If ins.operandCount <> 2 Then errText = "WASM MIR_VIRTUAL_INIT requires ram,disk": Return ""
-        Dim wasmVirtRam As ULongInt
-        Dim wasmVirtDisk As ULongInt
-        If UXBWasmParseVirtualBytes(ins.operands(0), wasmVirtRam) = 0 Or UXBWasmParseVirtualBytes(ins.operands(1), wasmVirtDisk) = 0 Then errText = "WASM VIRTUAL size is invalid": Return ""
-        If wasmVirtRam < 65536 Or wasmVirtRam > 2147483647ULL Then errText = "WASM VIRTUAL ram size must be between 64K and 2G": Return ""
-        If wasmVirtRam + wasmVirtDisk > 1048576ULL Then errText = "WASM VIRTUAL total size " & Str(wasmVirtRam + wasmVirtDisk) & " bytes exceeds the 1 MiB linear-memory sandbox (wasm has no disk-backed VIRTUAL extension)": Return ""
-        outText &= "      i32.const " & LTrim(Str(wasmVirtRam + wasmVirtDisk)) & Chr(10)
+        Dim wasmVirtTotal As ULongInt
+        If UXBSandboxVirtualBytes(ins.operands(0), ins.operands(1), wasmVirtTotal, errText) = 0 Then errText = "WASM " & errText: Return ""
+        outText &= "      i32.const " & LTrim(Str(wasmVirtTotal)) & Chr(10)
         outText &= "      call $uxb_mem_virtual_init" & Chr(10)
         outText &= "      drop" & Chr(10)
         Return outText
 
     Case UXB_OPID_MEMORY_LOAD, UXB_OPID_MIR_MEMORY_LOAD, UXB_OPID_MIR_MEM_LOAD, UXB_OPID_MIR_PEEK
         If ins.operandCount <> 3 Or Trim(ins.result) = "" Then errText = "WASM MEMORY_LOAD requires mode,address,width": Return ""
-        If Val(Trim(ins.operands(2))) = 8 Then errText = "WASM MEMORY_LOAD: 8-byte (Q) access is not supported (linear-memory helpers are i32-only)": Return ""
         Dim memModeLoad As String
         memModeLoad = UCase(Trim(ins.operands(0)))
         If memModeLoad = "NATIVE" Then errText = "WASM MEMORY_LOAD cannot address native process memory": Return ""
@@ -887,26 +857,34 @@ Private Function UXBWasmEmitOneInstruction(ByRef module As MIRModule, ByRef ins 
         modeValueLoad = IIf(memModeLoad = "VIRTUAL", 1, 0)
         outText &= "      i32.const " & LTrim(Str(modeValueLoad)) & Chr(10)
         outText &= UXBWasmTypedValue(ins.operands(1), "I32")
-        outText &= UXBWasmTypedValue(ins.operands(2), "I32")
-        outText &= "      call $uxb_mem_load" & Chr(10)
-        outText &= UXBWasmConvert("I32", UXBWasmValueType(ins.result)) & UXBWasmEmitVarSet(ins.result)
+        If Trim(ins.operands(2)) = "8" Then
+            outText &= "      call $uxb_mem_loadq" & Chr(10)
+            outText &= UXBWasmConvert("I64", UXBWasmValueType(ins.result)) & UXBWasmEmitVarSet(ins.result)
+        Else
+            outText &= UXBWasmTypedValue(ins.operands(2), "I32")
+            outText &= "      call $uxb_mem_load" & Chr(10)
+            outText &= UXBWasmConvert("I32", UXBWasmValueType(ins.result)) & UXBWasmEmitVarSet(ins.result)
+        End If
         Return outText
     Case UXB_OPID_MEMORY_STORE, UXB_OPID_MIR_MEMORY_STORE, UXB_OPID_MIR_MEM_STORE, UXB_OPID_MIR_POKE
         If ins.operandCount <> 4 Then errText = "WASM MEMORY_STORE requires mode,address,value,width": Return ""
-        If Val(Trim(ins.operands(3))) = 8 Then errText = "WASM MEMORY_STORE: 8-byte (Q) access is not supported (linear-memory helpers are i32-only)": Return ""
         Dim memModeStore As String
         memModeStore = UCase(Trim(ins.operands(0)))
         If memModeStore = "NATIVE" Then errText = "WASM MEMORY_STORE cannot address native process memory": Return ""
         outText &= "      i32.const " & LTrim(Str(IIf(memModeStore = "VIRTUAL", 1, 0))) & Chr(10)
         outText &= UXBWasmTypedValue(ins.operands(1), "I32")
-        outText &= UXBWasmTypedValue(ins.operands(2), "I32")
-        outText &= UXBWasmTypedValue(ins.operands(3), "I32")
-        outText &= "      call $uxb_mem_store" & Chr(10)
+        If Trim(ins.operands(3)) = "8" Then
+            outText &= UXBWasmTypedValue(ins.operands(2), "I64")
+            outText &= "      call $uxb_mem_storeq" & Chr(10)
+        Else
+            outText &= UXBWasmTypedValue(ins.operands(2), "I32")
+            outText &= UXBWasmTypedValue(ins.operands(3), "I32")
+            outText &= "      call $uxb_mem_store" & Chr(10)
+        End If
         outText &= "      drop" & Chr(10)
         Return outText
     Case UXB_OPID_MEMORY_COPY, UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEM_COPY
         If ins.operandCount <> 5 Then errText = "WASM MEMORY_COPY requires mode,src,dst,count,width": Return ""
-        If Val(Trim(ins.operands(4))) = 8 Then errText = "WASM MEMORY_COPY: 8-byte (Q) access is not supported (linear-memory helpers are i32-only)": Return ""
         Dim memModeCopy As String
         memModeCopy = UCase(Trim(ins.operands(0)))
         If memModeCopy = "NATIVE" Then errText = "WASM MEMORY_COPY cannot address native process memory": Return ""
@@ -917,13 +895,19 @@ Private Function UXBWasmEmitOneInstruction(ByRef module As MIRModule, ByRef ins 
         Return outText
     Case UXB_OPID_MEMORY_FILL, UXB_OPID_MIR_MEMORY_FILL, UXB_OPID_MIR_MEM_FILL
         If ins.operandCount <> 5 Then errText = "WASM MEMORY_FILL requires mode,dst,value,count,width": Return ""
-        If Val(Trim(ins.operands(4))) = 8 Then errText = "WASM MEMORY_FILL: 8-byte (Q) access is not supported (linear-memory helpers are i32-only)": Return ""
         Dim memModeFill As String
         memModeFill = UCase(Trim(ins.operands(0)))
         If memModeFill = "NATIVE" Then errText = "WASM MEMORY_FILL cannot address native process memory": Return ""
         outText &= "      i32.const " & LTrim(Str(IIf(memModeFill = "VIRTUAL", 1, 0))) & Chr(10)
-        outText &= UXBWasmTypedValue(ins.operands(1), "I32") & UXBWasmTypedValue(ins.operands(2), "I32") & UXBWasmTypedValue(ins.operands(3), "I32") & UXBWasmTypedValue(ins.operands(4), "I32")
-        outText &= "      call $uxb_mem_fill" & Chr(10)
+        outText &= UXBWasmTypedValue(ins.operands(1), "I32")
+        If Trim(ins.operands(4)) = "8" Then
+            outText &= UXBWasmTypedValue(ins.operands(2), "I64")
+            outText &= UXBWasmTypedValue(ins.operands(3), "I32")
+            outText &= "      call $uxb_mem_fillq" & Chr(10)
+        Else
+            outText &= UXBWasmTypedValue(ins.operands(2), "I32") & UXBWasmTypedValue(ins.operands(3), "I32") & UXBWasmTypedValue(ins.operands(4), "I32")
+            outText &= "      call $uxb_mem_fill" & Chr(10)
+        End If
         outText &= "      drop" & Chr(10)
         Return outText
     Case UXB_OPID_MEMORY_READ_SEQUENCE, UXB_OPID_MIR_MEMORY_READ_SEQUENCE
@@ -1055,6 +1039,7 @@ Private Function UXBWasmEmitFunction(ByRef module As MIRModule, ByRef originalFn
     Dim blockWatText As String
     Dim fnName As String
     Dim knownNames As String
+    Dim bulkLocals As Integer = 0
     Dim localDecls As String
     Dim safeName As String
     Dim nextBlockId As Integer
@@ -1111,9 +1096,14 @@ Private Function UXBWasmEmitFunction(ByRef module As MIRModule, ByRef originalFn
         For j = 0 To fn.blocks(b).instructionCount - 1
             ins = fn.blocks(b).instructions(j)
             UXBWasmCollectInstructionNames ins, knownNames, localDecls
+            Select Case UXBMIRCanonicalId(ins)
+            Case UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEMORY_FILL
+                If ins.operandCount = 5 AndAlso ins.operands(0) = "NATIVE" Then bulkLocals = 1
+            End Select
         Next j
     Next b
 
+    If bulkLocals Then outText &= "    (local $bulk.src i32) (local $bulk.dst i32) (local $bulk.n i32) (local $bulk.k i32) (local $bulk.i i32) (local $bulk.v i32)" & Chr(10)
     outText &= localDecls
     ' S-001: normalize a BYVAL parameter at entry, also for exported/virtual calls.
     For p = 0 To fn.paramVarCount - 1
@@ -1148,7 +1138,12 @@ Private Function UXBWasmEmitFunction(ByRef module As MIRModule, ByRef originalFn
             Else
                 nextBlockId = -1
             End If
-            blockWatText = UXBWasmEmitOneInstruction(module, ins, nextBlockId, errText)
+            Dim slotInfo As UXBWebAddress, dstInfo As UXBWebAddress
+            If UXBWebResolveAddress(module, fn, ins, slotInfo, dstInfo, b, j) Then
+                blockWatText = UXBWasmAddress(ins, slotInfo, dstInfo)
+            Else
+                blockWatText = UXBWasmEmitOneInstruction(module, ins, nextBlockId, errText)
+            End If
             If errText <> "" Then Return ""
             outText &= blockWatText
         Next j
@@ -1256,17 +1251,33 @@ Public Function UXBWasmEmitWatFromMIR(ByRef module As MIRModule, ByRef watPath A
 
     outText = "(module" & Chr(10)
     outText &= UXBWasmEmitHostImports()
-    outText &= UXBWatDefaultMemory()
-    outText &= UXBWasmStringRuntimeWat()
+    Dim needsTaskHost As Integer = 0
     gUxbWasmHasGosub = 0
     Dim gsFn As Integer, gsBlock As Integer, gsIns As Integer
     For gsFn = 0 To module.functionCount - 1
         For gsBlock = 0 To module.functions(gsFn).blockCount - 1
             For gsIns = 0 To module.functions(gsFn).blocks(gsBlock).instructionCount - 1
+                Dim op As MIRIRInstruction Ptr = @module.functions(gsFn).blocks(gsBlock).instructions(gsIns)
+                If op->opcodeId = UXB_OPID_CALL AndAlso op->operandCount > 0 Then
+                    Select Case UXBWebTaskService(op->operands(0))
+                    Case UXB_WEB_TASK_SPAWN, UXB_WEB_TASK_JOIN: needsTaskHost = 1
+                    End Select
+                End If
                 If module.functions(gsFn).blocks(gsBlock).instructions(gsIns).opcodeId = UXB_OPID_GOSUB Then gUxbWasmHasGosub = 1
             Next gsIns
         Next gsBlock
     Next gsFn
+    If needsTaskHost Then
+        outText &= "  (import ""ux"" ""task_spawn"" (func $uxb_task_spawn (param i32"
+        For argIndex As Integer = 1 To UXB_TASK_ARG_LIMIT
+            outText &= " i64"
+        Next
+        outText &= ") (result i32)))" & Chr(10)
+        outText &= "  (import ""ux"" ""task_join_i64"" (func $uxb_task_join_i64 (param i32) (result i64)))" & Chr(10)
+    End If
+    outText &= UXBWatDefaultMemory()
+    outText &= UXBWasmStringRuntimeWat()
+
     If gUxbWasmHasGosub <> 0 Then
         ' One reusable page beyond VIRTUAL and sequence scratch memory.
         ' Each activation saves its base; RETURN cannot pop its caller's GOSUB.

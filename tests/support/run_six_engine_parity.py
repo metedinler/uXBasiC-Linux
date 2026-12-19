@@ -2,9 +2,11 @@
 
 Each compiler invocation gets a fresh directory. No rejected feature, missing
 artifact or stale output is counted as a successful positive-language probe.
-Outputs are kept as evidence; the runner deletes no workspace files.
+Outputs are retained unless --compact is requested for a fresh output tree.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -13,6 +15,8 @@ import re
 import shutil
 import subprocess
 import time
+import sys
+import signal
 
 ROOT = Path(__file__).resolve().parents[2]
 ENGINES = ('AST', 'MIR', 'MIR-x64', 'AST-x64', 'JS', 'WASM')
@@ -24,10 +28,11 @@ def normalized(text):
     return '\n'.join(line.strip() for line in text.replace('\r', '').splitlines()
                      if line.strip() and not re.match(r'^(?:INFO:|WARN:)', line))
 
-def run(args, cwd, timeout):
+def run(args, cwd, timeout, *, env=None):
     start = time.monotonic()
-    p = subprocess.Popen([str(a) for a in args], cwd=cwd, stdin=subprocess.DEVNULL,
+    p = subprocess.Popen([str(a) for a in args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         start_new_session=(os.name == "posix"),
                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     timed_out = False
     try:
@@ -38,11 +43,77 @@ def run(args, cwd, timeout):
             subprocess.run(['taskkill', '/PID', str(p.pid), '/T', '/F'], capture_output=True,
                            creationflags=subprocess.CREATE_NO_WINDOW, check=False)
         else:
-            p.kill()
-        stdout, stderr = p.communicate()
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        # A Wine debugger or another descendant may still hold the output pipes.
+        # Keep the timeout bounded even when the original process has exited.
+        try:
+            stdout, stderr = p.communicate(timeout=3)
+        except subprocess.TimeoutExpired as exc:
+            stdout, stderr = exc.output or b'', exc.stderr or b''
+            p.stdout.close()
+            p.stderr.close()
+            p.wait(timeout=3)
     return {'args': [str(a) for a in args], 'exitCode': p.returncode, 'timedOut': timed_out,
             'seconds': round(time.monotonic() - start, 3),
             'stdout': stdout.decode('utf8', 'surrogateescape'), 'stderr': stderr.decode('utf8', 'replace')}
+
+
+def resource_sample(out):
+    # tmpfs is charged to the memory cgroup. Keep it separate from process RSS.
+    sample = {'unixTime': time.time(), 'freeBytes': shutil.disk_usage(out).free}
+    if sys.platform == 'linux':
+        root = Path('/sys/fs/cgroup')
+        for name in ('pids.current', 'memory.current'):
+            try:
+                sample[name] = int((root / name).read_text())
+            except (OSError, ValueError):
+                pass
+        try:
+            for entry in (root / 'memory.stat').read_text().splitlines():
+                name, size = entry.split()
+                if name in ('anon', 'file', 'shmem', 'kernel'):
+                    sample[name] = int(size)
+        except (OSError, ValueError):
+            pass
+    return sample
+
+
+def supervised_main():
+    if sys.platform != 'linux':
+        return main()
+    # Adopt orphaned Wine grandchildren in a separate supervisor. Only this
+    # process calls waitpid(-1), so it cannot steal Popen's children.
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
+        raise OSError(ctypes.get_errno(), 'cannot enable child subreaper')
+    runner = os.fork()
+    if runner == 0:
+        return main()
+    status = None
+    adopted = 0
+    deadline = None
+    while True:
+        try:
+            pid, code = os.waitpid(-1, 0 if deadline is None else os.WNOHANG)
+            if pid == 0:
+                if time.monotonic() >= deadline:
+                    print('Child processes still alive 30s after runner exit', file=sys.stderr)
+                    return status or 1
+                time.sleep(0.1)
+                continue
+        except ChildProcessError:
+            break
+        if pid == runner:
+            status = os.waitstatus_to_exitcode(code)
+            deadline = time.monotonic() + 30
+        else:
+            adopted += 1
+    print(f'Collected {adopted} adopted child processes', file=sys.stderr)
+    return status if status is not None and status >= 0 else 1
 
 def main():
     parser = argparse.ArgumentParser()
@@ -57,10 +128,16 @@ def main():
                         help='Allow CRLF/LF differences only, preserving spaces and blank lines')
     parser.add_argument('--runtime-errors', type=Path,
                         help='JSON mapping of negative case stems to required runtime diagnostics')
+    parser.add_argument('--response-artifacts', action='store_true',
+                        help='Run isolated .bas and .uxb fixtures via .uxcli and export frontend and MIR files')
+    parser.add_argument('--compact', action='store_true',
+                        help='Remove successful per-engine outputs after checking them. '
+                             'Do not use for follow-up artifact checks.')
     parser.add_argument('--only', nargs='*')
     opts = parser.parse_args()
     compiler, suite, out = opts.compiler.resolve(), opts.suite.resolve(), opts.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
+    initial_resources = resource_sample(out)
     node = shutil.which('node')
     w2w = ROOT / 'tools/wabt/bin/wat2wasm.exe'
     if os.name != 'nt':
@@ -81,7 +158,28 @@ def main():
         report['nativeRuntime'] = {'directory': str(runtime_dll.parent),
                                   'dllSha256': digest(runtime_dll),
                                   'importLibrarySha256': digest(implib)}
+        numeric_libs = []
+        for module, label in (("bigfp", "bigNumber"), ("fp80", "fp80"), ("fp128", "fp128")):
+            library = runtime_dll.parent / f'libuxb_{module}.dll.a'
+            if not library.is_file():
+                continue
+            dll = runtime_dll.parent / f'uxb_{module}.dll'
+            if not dll.is_file():
+                raise RuntimeError(f'Missing runtime for {library}')
+            numeric_libs.append(library)
+            report['nativeRuntime'][label + 'DllSha256'] = digest(dll)
+            report['nativeRuntime'][label + 'ImportLibrarySha256'] = digest(library)
     cross = os.name != 'nt' and runtime_dll is not None
+    # For large cross-target runs, share only private copies created in this
+    # fresh output tree. Never link a program directly to the toolchain.
+    runtime_cache = None
+    if cross and os.environ.get('UXB_TEST_LINK_RUNTIME') == '1':
+        runtime_cache = out / '.runtime'
+        runtime_cache.mkdir()
+        for dll in runtime_dll.parent.glob('*.dll'):
+            staged = runtime_cache / dll.name
+            shutil.copyfile(dll, staged)
+            staged.chmod(0o444)
     errors = {}
     if opts.runtime_errors:
         errors = json.loads(opts.runtime_errors.read_text(encoding="utf-8"))
@@ -92,9 +190,28 @@ def main():
     if opts.raw_cases:
         raw_cases = json.loads((suite / 'cases.json').read_text(encoding='utf-8-sig'))
         report['comparison'] = 'raw_stdout'
-    for source in sorted(suite.glob('*.uxb')):
-        if opts.only and source.stem not in opts.only:
-            continue
+    def compile_stage(argv, source, folder):
+        if opts.response_artifacts:
+            # Keep absolute output paths on the command line so cross-platform
+            # compiler wrappers can convert them for the Windows process.
+            shutil.copyfile(source, folder / source.name)
+            index = argv.index(source)
+            response = folder / "compile.uxcli"
+            text = ' '.join(argv[1:index]) + f' "{source.name}"'
+            text += ' --tokens-json-out tokens.json --preprocessed-out pre.txt'
+            text += ' --ast-json-out sample.ast.json --mir-json-out sample.mir.json'
+            response.write_text(text + '\n', encoding='utf-8')
+            argv = [compiler, '@' + response.name, *argv[index + 1:]]
+        if argv[1] == "elf64":
+            log = folder / "elf64.log"
+            result = run(argv, folder, opts.timeout, env=dict(os.environ, UXB_ELF64_LOG=str(log)))
+            if result["exitCode"] and log.is_file():
+                result["stderr"] += "\n" + log.read_text(errors="replace")
+            return result
+        return run(argv, folder, opts.timeout)
+
+    def execute_source(source):
+        cases = []
         expected_file = suite / 'expected' / (source.stem + '.txt')
         runtime_error = errors.get(source.stem)
         if runtime_error:
@@ -118,7 +235,7 @@ def main():
                 capture = folder / 'program_stdout.txt'
                 common += ['--interpreter-backend', engine, '--console-mode', 'CAPTURE',
                            '--program-output-out', capture]
-                stages.append(run(common, folder, opts.timeout))
+                stages.append(compile_stage(common, source, folder))
             else:
                 if engine == 'ELF64':
                     artifact = folder / 'program'
@@ -146,19 +263,22 @@ def main():
                              '--wat-out', folder / 'program.wat', '--wasm-out', artifact,
                              f'--wat2wasm={w2w}']
                     execute = [node, folder / 'run_wasm.js']
-                stages.append(run(build, folder, opts.timeout))
+                stages.append(compile_stage(build, source, folder))
                 if cross and engine in ('MIR-x64', 'AST-x64'):
                     for command in (
                         [os.environ.get('NASM', 'nasm'), '-f', 'win64', 'program.asm', '-o', 'program.obj'],
                         [os.environ.get('CCWIN', 'x86_64-w64-mingw32-gcc'), 'program.obj',
-                         implib, '-o', artifact],
+                         implib, *numeric_libs, '-o', artifact],
                     ):
                         if stages[-1]['exitCode'] or stages[-1]['timedOut']:
                             break
                         stages.append(run(command, folder, opts.timeout))
                     if artifact.is_file():
                         for dll in runtime_dll.parent.glob('*.dll'):
-                            shutil.copyfile(dll, folder / dll.name)
+                            if runtime_cache is None:
+                                shutil.copyfile(dll, folder / dll.name)
+                            else:
+                                os.link(runtime_cache / dll.name, folder / dll.name)
                 elif engine in ('MIR-x64', 'AST-x64'):
                     match = re.search(r'build tamamlandi:\s*([^\r\n]+)', stages[-1]['stdout'])
                     if match:
@@ -199,12 +319,37 @@ def main():
                     'expected': expected, 'actual': actual, 'passed': passed, 'stages': stages}
             if native_runtime is not None:
                 case['nativeRuntime'] = native_runtime
-            report['cases'].append(case)
-            report['passed' if passed else 'failed'] += 1
+            # Keep file-oracle outputs until the outer R2 runner verifies their bytes.
+            if opts.compact and passed and not any((folder / name).is_file() for name in
+                    ("uxb_roundtrip.txt", "fh_rw.txt", "records.bin", "bytes.bin")):
+                shutil.rmtree(folder)
+            cases.append(case)
+        return cases
+
+    # Each source owns its output tree. Only the caller updates the ordered report.
+    patterns = ('*.uxb', '*.bas') if opts.response_artifacts else ('*.uxb',)
+    sources = [s for pattern in patterns for s in sorted(suite.glob(pattern))
+               if not opts.only or s.stem in opts.only]
+    if len({s.stem for s in sources}) != len(sources):
+        raise ValueError('Source stems must be unique across extensions')
+    jobs = int(os.environ.get("UXB_PARITY_JOBS", "1"))
+    with (nullcontext() if jobs == 1 else ThreadPoolExecutor(max_workers=jobs)) as pool:
+        ordered_map = map if pool is None else pool.map
+        for cases in ordered_map(execute_source, sources):
+            for case in cases:
+                report['cases'].append(case)
+                report['passed' if case['passed'] else 'failed'] += 1
+                label = 'PASS' if case['passed'] else 'FAIL'
+                print(f"{label} {Path(case['source']).stem}/{case['engine']}", flush=True)
+                if not case['passed']:
+                    print(f"  wanted={case['expected']!r} actual={case['actual'][:1800]!r}", flush=True)
+            latest = resource_sample(out)
+            resources = report.setdefault('resources', {'start': initial_resources, 'samples': []})
+            resources['samples'].append(dict(latest, cases=len(report['cases'])))
+            report['compact'] = opts.compact
             (out / 'results.json').write_text(json.dumps(report, ensure_ascii=True, indent=2), encoding='utf8')
-            print(f"{'PASS' if passed else 'FAIL'} {source.stem}/{engine}", flush=True)
-            if not passed:
-                print(f'  wanted={expected!r} actual={actual[:1800]!r}', flush=True)
+    if opts.compact and runtime_cache is not None:
+        shutil.rmtree(runtime_cache)
     print(f"Total {len(report['cases'])}; PASS {report['passed']}; FAIL {report['failed']}", flush=True)
     observed = {Path(c["source"]).stem for c in report["cases"]}
     missing = (set(opts.only or []) | set(errors)) - observed
@@ -213,4 +358,4 @@ def main():
     return int(report['failed'] != 0 or not report['cases'] or bool(missing))
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    raise SystemExit(supervised_main())

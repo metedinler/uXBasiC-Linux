@@ -13368,3 +13368,27 @@ Kalan sınırlar: Çağrı sürerken başka bir bağ üzerinden yeniden boyutlan
 eşzamanlı erişim, ödünç alınmış üç alanlı dış tanımlayıcılar ve başarısız
 ayırma sonrası eski bağın korunması bu testlerle kanıtlanmadı. Bu alanlar
 doğrulanana kadar genel yaşam süresi maddesi açık kalıyor.
+
+### Linux aktarımı • Full 734abb8e • Linux 5eb57746 tabanı
+
+- KAPSAM-176–184 Daybreak Linux. tests/host_policy/run_linux.sh ile 13 derleyici
+  vakası ve 180–184 yerel kontrolleri geçti. COPY_DIR kaynak dizini ve POSIX
+  ayırıcıları, HTTP yöntem karşılaştırması ve libuxsqlite.so tanıma düzeltildi.
+  SQLite testi 65536 hazırlama/sonlandırma döngüsü kullanıyor. Bu sonuç yalnız
+  bu senaryoları kapsar. Bağımsız inceleme açık.
+- KAPSAM-188 AST/MIR. LOOP ELSE hedef seçimi mevcut opNormalizedId ve opUpperId
+  sabitlerine geçti. tools/audit_numeric_ir.py --strict --archive-baseline
+  taramasında dispatch 0, diğer 25, arşiv 609. Kural dışındaki olası metin
+  karşılaştırmalarına ilişkin inceleme açık.
+- KAPSAM-189 Linux çalışma zamanı. Dosya eşleme ve görev iptali testleri geçti.
+  21 kitaplıkta 1024 simge çağrı/bağlantı envanterinde eşleşti. Yeni Unicode
+  ve F128 negatif değer denetimleri gerçek dönüş değerlerini karşılaştırır.
+  Daybreak ek kitaplıkları bu 21 sayısına dahil değildir.
+- KAPSAM-174 Linux regresyonu 55/55. ELF64 temel paketi 350/350.
+- KAPSAM-190 AÇIK. [Linux R2](../docs/analiz/R2_LINUX_734abb8e.tsv)
+  4430 denetimde 4267 başarılı. 603 ret testi beş hedefte geçti. 283 yürütme
+  vakasında AST, MIR, JS ve WASM tam geçti. ELF64 120 geçti, 163 kaldı.
+  İlk tanılarda MIR_CALL 54, MIR_LOAD_CONST 46, MIR_VARPTR 20, MIR_VIRTUAL_INIT 17.
+  Bir vaka birden çok satıra karşılık gelebilir. ELF64 sütununda 207 örnek geçti,
+  15 kaldırılmış öğe reddedildi, 175 başarısız, 23 eksik, 70 eşlenmemiş.
+  Önceki Windows raporları Linux doğrulaması sayılmadı.

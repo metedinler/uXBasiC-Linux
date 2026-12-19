@@ -13,7 +13,11 @@ End Function
 Private Function UXBLibraryTypePathJoin(ByVal directory As String, ByVal relativePath As String) As String
     If directory = "" Then Return relativePath
     If Right(directory, 1) = "\" Or Right(directory, 1) = "/" Then Return directory & relativePath
+#ifdef __FB_LINUX__
+    Return directory & "/" & relativePath
+#else
     Return directory & "\" & relativePath
+#endif
 End Function
 
 Function UXBLibraryTypeResolveManifestPath(ByVal manifestPath As String, ByVal sourceFilePath As String) As String
@@ -26,7 +30,7 @@ Function UXBLibraryTypeResolveManifestPath(ByVal manifestPath As String, ByVal s
         candidate = UXBLibraryTypePathJoin(sourceDir, p)
         If Dir(candidate) <> "" Then Return candidate
     End If
-    Dim roots(0 To 3) As String = {"manifests\library_types", "manifests", "libs", "include\modules"}
+    Dim roots(0 To 3) As String = {UXBLibraryTypePathJoin("manifests", "library_types"), "manifests", "libs", UXBLibraryTypePathJoin("include", "modules")}
     For i As Integer = 0 To 3
         candidate = UXBLibraryTypePathJoin(roots(i), p)
         If Dir(candidate) <> "" Then Return candidate

@@ -48,22 +48,24 @@ Private Function ValidateExitIfSemanticsNode(ByRef ps As ParseState, ByVal nodeI
     Dim nodeKind As Integer
     nodeKind = ps.ast.nodes(nodeIdx).kindUpperId
 
-    If nodeKind = UXB_AST_KIND_CONTINUE_STMT Then
-        Dim wanted As String = UCase(Trim(ps.ast.nodes(nodeIdx).op))
+    Dim wanted As Integer = ps.ast.nodes(nodeIdx).opNormalizedId
+    If nodeKind = UXB_AST_KIND_CONTINUE_STMT OrElse (nodeKind = UXB_AST_KIND_EXIT_STMT AndAlso wanted <> UXB_OP_LEGACY_IF) Then
         Dim ancestor As Integer = ps.ast.nodes(nodeIdx).parent
         Dim found As Integer = 0
         Do While ancestor >= 0 And ancestor < ps.ast.count
             Dim ancestorKindId As Integer = ps.ast.nodes(ancestor).kindUpperId
             If ancestorKindId = UXB_AST_KIND_SUB_STMT Or ancestorKindId = UXB_AST_KIND_FUNCTION_STMT Or ancestorKindId = UXB_AST_LEGACY_CLASS_METHOD Or ancestorKindId = UXB_AST_LEGACY_TASK_STMT Then Exit Do
-            Dim loopKind As String = ""
-            If ancestorKindId = UXB_AST_KIND_FOR_STMT Or ancestorKindId = UXB_AST_KIND_FOR_EACH_STMT Then loopKind = "FOR"
-            If ancestorKindId = UXB_AST_KIND_DO_EACH_STMT Then loopKind = "DO"
-            If ancestorKindId = UXB_AST_KIND_DO_STMT Then loopKind = IIf(ps.ast.nodes(ancestor).opUpperId = UXB_OP_LEGACY_WHILE_WEND, "WHILE", "DO")
-            If loopKind <> "" And (wanted = "" Or wanted = loopKind) Then found = 1: Exit Do
+            Dim loopKind As Integer = UXB_OPID_INVALID
+            If ancestorKindId = UXB_AST_KIND_FOR_STMT Or ancestorKindId = UXB_AST_KIND_FOR_EACH_STMT Then loopKind = UXB_OPID_FOR
+            If ancestorKindId = UXB_AST_KIND_DO_EACH_STMT Then loopKind = UXB_OPID_DO
+            If ancestorKindId = UXB_AST_KIND_DO_STMT Then loopKind = IIf(ps.ast.nodes(ancestor).opUpperId = UXB_OP_LEGACY_WHILE_WEND, UXB_OPID_WHILE, UXB_OPID_DO)
+            If loopKind <> UXB_OPID_INVALID And (wanted = UXB_OPID_INVALID Or wanted = loopKind) Then found = 1: Exit Do
             ancestor = ps.ast.nodes(ancestor).parent
         Loop
         If found = 0 Then
-            ps.lastError = "CONTINUE used outside matching loop @" & LTrim(Str(ps.ast.nodes(nodeIdx).lineNo)) & ":" & LTrim(Str(ps.ast.nodes(nodeIdx).colNo))
+            Dim flowName As String = IIf(nodeKind = UXB_AST_KIND_CONTINUE_STMT, "CONTINUE", "EXIT")
+            If ps.ast.nodes(nodeIdx).value = "BREAK" Then flowName = "BREAK"
+            ps.lastError = flowName & " used outside matching loop @" & LTrim(Str(ps.ast.nodes(nodeIdx).lineNo)) & ":" & LTrim(Str(ps.ast.nodes(nodeIdx).colNo))
             Return 0
         End If
     End If
@@ -1093,7 +1095,7 @@ Private Function ValidatePointerIntrinsicCallNode(ByRef ps As ParseState, ByVal 
 
     Dim callName As String
     callName = UCase(Trim(ps.ast.nodes(nodeIdx).value))
-    If callName <> "VARPTR" And callName <> "SADD" And callName <> "LPTR" And callName <> "CODEPTR" Then Return 1
+    If callName <> "VARPTR" And callName <> "SADD" And callName <> "STRPTR" And callName <> "WSTRPTR" And callName <> "LPTR" And callName <> "CODEPTR" Then Return 1
 
     Dim argc As Integer
     argc = NodeChildCount(ps, nodeIdx)
@@ -1124,9 +1126,9 @@ Private Function ValidatePointerIntrinsicCallNode(ByRef ps As ParseState, ByVal 
             Return 0
         End If
 
-    Case "SADD"
+    Case "SADD", "STRPTR", "WSTRPTR"
         If argKind <> UXB_AST_KIND_STRING And argKind <> UXB_AST_KIND_IDENTIFIER Then
-            ps.lastError = "SADD expects a string literal or identifier argument"
+            ps.lastError = callName & " expects a string literal or identifier argument"
             Return 0
         End If
 
@@ -1355,7 +1357,11 @@ Sub ParserInit(ByRef ps As ParseState, ByRef lx As LexerState)
     PreRegisterLibraryTypeManifestNames ps.lx
 End Sub
 
+#include once "parser_def_defaults.bi"
+
 Function ParseProgram(ByRef ps As ParseState) As Integer
+    Dim defaults(65 To 90) As Integer
+    Dim hasDefaults As Integer
     If ps.lx.preprocessFailed <> 0 Then
         ps.lastError = ps.lx.preprocessError
         If ps.lastError = "" Then ps.lastError = "preprocess fail"
@@ -1366,6 +1372,16 @@ Function ParseProgram(ByRef ps As ParseState) As Integer
         ps.lastError = "empty token stream"
         Return 0
     End If
+
+    ' S-808: reject the retired source token before internal type canonicalization.
+    For tokenIndex As Integer = 0 To ps.lx.tokens.count - 1
+        With ps.lx.tokens.items(tokenIndex)
+            If (.tokKind = TOK_IDENT OrElse .tokKind = TOK_KEYWORD) AndAlso UCase(.lexeme) = "BIGINT" Then
+                ps.lastError = "BIGINT kaldirildi; BIGI kullanin (S-808) @" & LTrim(Str(.lineNo)) & ":" & LTrim(Str(.colNo))
+                Return 0
+            End If
+        End With
+    Next tokenIndex
 
     Dim rootTok As Token
     rootTok = CurToken(ps)
@@ -1387,6 +1403,12 @@ Function ParseProgram(ByRef ps As ParseState) As Integer
             Continue Do
         End If
 
+        If ps.ast.nodes(stmt).kindId = UXB_AST_KIND_DEFTYPE_STMT Then
+            UXBUpdateLetterDefaults ps, stmt, defaults()
+            hasDefaults = 1
+        ElseIf hasDefaults AndAlso ps.ast.nodes(stmt).kindId = UXB_AST_KIND_ASSIGN_STMT Then
+            UXBDeclareDefaultScalar ps, stmt, defaults()
+        End If
         ASTAddChild ps.ast, ps.rootNode, stmt
         SkipSeparators ps
     Loop

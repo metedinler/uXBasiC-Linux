@@ -159,7 +159,7 @@ Private Function ParseRoundFinishCall(ByRef ps As ParseState, ByVal callNode As 
     Return 1
 End Function
 
-Private Function ParseIdentOrKeywordPrimary(ByRef ps As ParseState, ByRef tk As Token) As Integer
+Private Function ParseIdentOrKeywordPrimary(ByRef ps As ParseState, ByRef tk As Token, ByVal pipeInput As Integer = AST_NULL) As Integer
     If tk.tokKind = TOK_IDENT Then
         If IsLegacyInlineName(tk.lexeme) Then
             ps.lastError = "legacy inline forms are disabled; use INLINE(...)"
@@ -177,6 +177,17 @@ Private Function ParseIdentOrKeywordPrimary(ByRef ps As ParseState, ByRef tk As 
     Dim callName As String
     callName = tk.lexeme
     AdvanceTok ps
+
+    ' BUILTIN.name(...) is a qualified call, not a receiver expression.
+    ' Avoid leaving a free-standing BUILTIN identifier in the flat AST.
+    If UCase(callName) = "BUILTIN" AndAlso CurToken(ps).lexeme = "." AndAlso LookToken(ps, 2).lexeme = "(" Then
+        Dim memberTok As Token = LookToken(ps, 1)
+        If memberTok.tokKind = TOK_IDENT OrElse memberTok.tokKind = TOK_KEYWORD Then
+            callName = "BUILTIN." & memberTok.lexeme
+            AdvanceTok ps
+            AdvanceTok ps
+        End If
+    End If
 
     If MatchOp(ps, "(") Then
         ' TIP-P2b/P6: VAL(OF T, text ...) -> VALT(text ...) (VALI8..VALF64 ile ayni dugum).
@@ -206,6 +217,8 @@ Private Function ParseIdentOrKeywordPrimary(ByRef ps As ParseState, ByRef tk As 
         End If
         Dim callNode As Integer
         callNode = MakeNodeFromToken(ps, "CALL_EXPR", callName, "", tk)
+        ' B-015: attach the input once, before normal arity and type validation.
+        If pipeInput <> AST_NULL Then ASTAddChild ps.ast, callNode, pipeInput
 
         If MatchOp(ps, ")") = 0 Then
             Do
@@ -244,7 +257,8 @@ Private Function ParseIdentOrKeywordPrimary(ByRef ps As ParseState, ByRef tk As 
     End If
 
     If tk.tokKind = TOK_KEYWORD And (UCase(tk.lexeme) = "RND" Or UCase(tk.lexeme) = "TIMER") Then
-        Return MakeNodeFromToken(ps, "CALL_EXPR", tk.lexeme, "", tk)
+        ps.lastError = "UXB_CALL_PAREN_REQUIRED: use " & UCase(tk.lexeme) & "()"
+        Return -1
     End If
 
     If tk.tokKind = TOK_KEYWORD Then
@@ -383,6 +397,11 @@ End Function
 Private Function ParsePrimary(ByRef ps As ParseState) As Integer
     Dim tk As Token
     tk = CurToken(ps)
+
+    If Len(ps.pipeInputName) > 0 AndAlso tk.tokKind = TOK_KEYWORD AndAlso UCase(tk.lexeme) = "INPUT" Then
+        AdvanceTok ps
+        Return MakeNodeFromToken(ps, "IDENT", ps.pipeInputName, "", tk)
+    End If
 
     ' R2-A3: first collection-literal vertical slice. Keep [] as a CALL_EXPR
     ' marker so existing AST child traversal and LIST_NEW/LISTADD providers are reused.
@@ -542,6 +561,14 @@ Private Function ParseUnary(ByRef ps As ParseState) As Integer
             unaryOp = UCase(tk.lexeme)
         End If
 
+        ' S-330: @ has the same lvalue and array-stride rules as VARPTR.
+        ' Keep the original operand once, including a side-effecting index.
+        If unaryOp = "@" Then
+            n = MakeNodeFromToken(ps, "CALL_EXPR", "VARPTR", "", tk)
+            ASTAddChild ps.ast, n, rightExpr
+            If ValidateVarPtrCall(ps, n) = 0 Then Return -1
+            Return n
+        End If
         n = MakeNodeFromToken(ps, "UNARY", "", unaryOp, tk)
         ps.ast.nodes(n).left = rightExpr
         Return n
@@ -929,6 +956,18 @@ Private Function ParsePipeExpression(ByRef ps As ParseState) As Integer
         If tk.tokKind <> TOK_OPERATOR Or tk.lexeme <> "|>" Then Exit Do
 
         AdvanceTok ps
+
+        ' A target with explicit arguments is an ordinary call. Preserve the
+        ' existing binary representation for bare routine and PIPE names.
+        Dim target As Token = CurToken(ps)
+        If target.tokKind = TOK_IDENT OrElse target.tokKind = TOK_KEYWORD Then
+            Dim following As Token = LookToken(ps, 1)
+            If following.tokKind = TOK_OPERATOR AndAlso following.lexeme = "(" Then
+                leftExpr = ParseIdentOrKeywordPrimary(ps, target, leftExpr)
+                If leftExpr = AST_NULL Then Return AST_NULL
+                Continue Do
+            End If
+        End If
 
         Dim rightExpr As Integer
         rightExpr = ParseLogicalOr(ps)

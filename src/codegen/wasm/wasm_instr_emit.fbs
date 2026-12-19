@@ -1,3 +1,7 @@
+#include once "../web_lock.fbs"
+#include once "../web_task.fbs"
+#include once "wasm_rational.bi"
+#include once "wasm_console.bi"
 #include once "../../mir/mir_collection_service.bi"
 #include once "../../mir/mir_round_mode.bi"
 #include once "../../mir/mir_file_service.bi"
@@ -256,6 +260,8 @@ End Function
 Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Dim n As String
     n = UCase(Trim(callName))
+    Dim lockId As Integer = UXBWebLockService(n)
+    If lockId Then Return lockId
     Dim collectionId As Integer = UXBMIRCollectionService(n)
     If collectionId <> 0 Then Return collectionId
     Dim roundId As Integer = UXBRoundModeId(n)
@@ -269,10 +275,13 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "TIMER": Return 3
     Case "RND": Return 4
     Case "RANDOMIZE": Return 5
+    Case "GETKEY": Return UXB_WASM_CONSOLE_GETKEY
+    Case "INKEY": Return UXB_WASM_CONSOLE_INKEY
     Case "CSRLIN": Return 6
     Case "POS": Return 7
     Case "CLS": Return 8
     Case "LOCATE": Return 9
+    Case "COLOR": Return UXB_WASM_CONSOLE_COLOR
     Case "ABS": Return 10
     Case "SQR": Return 11
     Case "SIN": Return 12
@@ -335,14 +344,18 @@ Public Function UXBWasmHostCallId(ByRef callName As String) As Integer
     Case "__UXB_DATA_APPEND": Return 160
     Case "__UXB_DATA_READ": Return 161
     Case "__UXB_DATA_RESTORE": Return 162
-    Case "RATIONAL.FROM_I64": Return 170
-    Case "RATIONAL.FROM_PAIR": Return 171
-    Case "RATIONAL.ADD": Return 172
-    Case "RATIONAL.SUB": Return 173
-    Case "RATIONAL.MUL": Return 174
-    Case "RATIONAL.DIV": Return 175
-    Case "RATIONAL.EQ": Return 176
-    Case "RATIONAL.GT": Return 177
+    Case "RATIONAL.FROM_I64": Return UXB_WASM_RAT_FROM_I64
+    Case "RATIONAL.FROM_PAIR": Return UXB_WASM_RAT_FROM_PAIR
+    Case "RATIONAL.ADD": Return UXB_WASM_RAT_ADD
+    Case "RATIONAL.SUB": Return UXB_WASM_RAT_SUB
+    Case "RATIONAL.MUL": Return UXB_WASM_RAT_MUL
+    Case "RATIONAL.DIV": Return UXB_WASM_RAT_DIV
+    Case "RATIONAL.EQ": Return UXB_WASM_RAT_EQ
+    Case "RATIONAL.GT": Return UXB_WASM_RAT_GT
+    Case "RATIONAL.NE": Return UXB_WASM_RAT_NE
+    Case "RATIONAL.LT": Return UXB_WASM_RAT_LT
+    Case "RATIONAL.LE": Return UXB_WASM_RAT_LE
+    Case "RATIONAL.GE": Return UXB_WASM_RAT_GE
     End Select
     Return -1
 End Function
@@ -360,6 +373,59 @@ Public Function UXBWasmEmitHostCall4(ByRef callName As String, ByRef ins As MIRI
     Dim i As Integer
     outText = ""
     Dim hostCallId As Integer
+    hostCallId = UXBWebTaskService(callName)
+    If hostCallId Then
+        If hostCallId = UXB_WEB_TASK_SPAWN Then
+            If ins.operandCount < 5 OrElse ins.operandCount > 5 + UXB_TASK_ARG_LIMIT OrElse (ins.operands(4) <> Chr(34) & "I32" & Chr(34) AndAlso ins.operands(4) <> Chr(34) & "I64" & Chr(34) AndAlso ins.operands(4) <> Chr(34) & Chr(34)) Then errText = "UXB_TASK_SIGNATURE_UNSUPPORTED": Return ""
+            outText = UXBWasmStringLiteral(ins.operands(1))
+            For i = 5 To 4 + UXB_TASK_ARG_LIMIT
+                If i < ins.operandCount Then
+                    outText &= UXBWasmTypedValue(ins.operands(i), "I64")
+                Else
+                    outText &= "      i64.const 0" & Chr(10)
+                End If
+            Next
+            outText &= "      call $uxb_task_spawn" & Chr(10)
+        ElseIf hostCallId = UXB_WEB_TASK_JOIN AndAlso resultName <> "" AndAlso UXBWasmCarrier(UXBWasmValueType(resultName)) = "i64" Then
+            Return UXBWasmTypedValue(ins.operands(1), "I32") & "      call $uxb_task_join_i64" & Chr(10) & UXBWasmEmitVarSet(resultName)
+        Else
+            outText = "      i32.const " & Str(hostCallId) & Chr(10)
+            For i = 1 To 4
+                If i < ins.operandCount Then
+                    outText &= UXBWasmTypedValue(ins.operands(i), "I32")
+                Else
+                    outText &= "      i32.const 0" & Chr(10)
+                End If
+            Next
+            outText &= "      call $uxb_host_call4" & Chr(10)
+        End If
+        If resultName = "" Then Return outText & "      drop" & Chr(10)
+        Return outText & UXBWasmConvert("I32", UXBWasmValueType(resultName)) & UXBWasmEmitVarSet(resultName)
+    End If
+    hostCallId = UXBWebLockService(callName)
+    If hostCallId Then
+        Dim zeros As String = ""
+        For i = 1 To 3
+            zeros &= "      i32.const 0" & Chr(10)
+        Next
+        Dim invoke As String = zeros & "      call $uxb_host_call4" & Chr(10)
+        Dim first As String = "      i32.const 0" & Chr(10)
+        Select Case hostCallId
+        Case UXB_WEB_LOCK_ENTER
+            If ins.operandCount < 3 Then errText = "Invalid LOCK_ENTER": Return ""
+            first = UXBWasmStringLiteral(ins.operands(1))
+            For i = 3 To ins.operandCount - 1
+                outText &= "      i32.const " & Str(UXB_WEB_LOCK_ARG) & Chr(10)
+                outText &= UXBWasmTypedValue(ins.operands(i), "I32") & invoke & "      drop" & Chr(10)
+            Next
+        Case UXB_WEB_LOCK_RELEASE_TO
+            If ins.operandCount <> 2 Then errText = "Invalid LOCK_RELEASE_TO": Return ""
+            first = UXBWasmTypedValue(ins.operands(1), "I32")
+        End Select
+        outText &= "      i32.const " & Str(hostCallId) & Chr(10) & first & invoke
+        If resultName = "" Then Return outText & "      drop" & Chr(10)
+        Return outText & UXBWasmConvert("I32", UXBWasmValueType(resultName)) & UXBWasmEmitVarSet(resultName)
+    End If
     hostCallId = UXBMIRSlotService(callName)
     If hostCallId = UXB_WEB_SLOT_ON Or hostCallId = UXB_WEB_SLOT_OFF Then
         If ins.operandCount <> 3 Then errText = "SLOT control requires a bound target": Return ""

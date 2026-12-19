@@ -43,7 +43,8 @@ End Function
 
 Private Function SemRoutineSignature(ByRef ps As ParseState, ByVal nodeIdx As Integer) As String
     Dim signature As String
-    signature = IIf(InStr(UCase(ps.ast.nodes(nodeIdx).kind), "FUNCTION") > 0, "FUNCTION", "SUB")
+    Dim routineKind As Integer = ps.ast.nodes(nodeIdx).kindUpperId
+    signature = IIf(routineKind = UXB_AST_KIND_FUNCTION_STMT Or routineKind = UXB_AST_KIND_DECLARE_FUNCTION_STMT, "FUNCTION", "SUB")
     Dim ch As Integer = ps.ast.nodes(nodeIdx).firstChild
     Do While ch <> -1
         Dim ck As Integer = ps.ast.nodes(ch).kindNormalizedId
@@ -98,8 +99,6 @@ Private Function SemValidateOverloadResolution(ByRef ps As ParseState, ByRef err
     Dim i As Integer
 
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(ps.ast.nodes(i).kind)
         Dim kDecisionId As Integer = ps.ast.nodes(i).kindUpperId
         Dim kindKey1 As Integer = kDecisionId
         If kindKey1 = UXB_AST_KIND_SUB_STMT Or kindKey1 = UXB_AST_KIND_FUNCTION_STMT Or kindKey1 = UXB_AST_KIND_DECLARE_SUB_STMT Or kindKey1 = UXB_AST_KIND_DECLARE_FUNCTION_STMT Then
@@ -112,7 +111,7 @@ Private Function SemValidateOverloadResolution(ByRef ps As ParseState, ByRef err
             gargc = SemCountRoutineGenericParams(ps, i)
 
             Dim j As Integer
-            Dim isDeclaration As Integer = IIf(Left(k, 8) = "DECLARE_", 1, 0)
+            Dim isDeclaration As Integer = IIf(kindKey1 = UXB_AST_KIND_DECLARE_FUNCTION_STMT Or kindKey1 = UXB_AST_KIND_DECLARE_SUB_STMT, 1, 0)
             Dim mergedPair As Integer = 0
             For j = 0 To sigCount - 1
                 If names(j) = nameKey And arities(j) = argc And genericArities(j) = gargc Then
@@ -658,10 +657,12 @@ Private Function SemFoldConstants(ByRef ps As ParseState, ByRef errText As Strin
     Return 1
 End Function
 
-Private Function SemIsHardTerminatorKind(ByRef kindRaw As String) As Integer
-    Dim k As String
-    k = UCase(Trim(kindRaw))
-    Return IIf(UXBAstExactKindId(k) = UXB_AST_KIND_RETURN_STMT Or UXBAstExactKindId(k) = UXB_AST_KIND_THROW_STMT Or UXBAstExactKindId(k) = UXB_AST_KIND_END_STMT, 1, 0)
+Private Function SemIsHardTerminatorKind(ByVal kindId As Integer) As Integer
+    Select Case kindId
+    Case UXB_AST_KIND_RETURN_STMT, UXB_AST_KIND_THROW_STMT, UXB_AST_KIND_END_STMT
+        Return 1
+    End Select
+    Return 0
 End Function
 
 ' S-568: dizi bildiriminde skaler baslangic degeri (`DIM a(2) AS I32 = 7`) sessizce yok sayiliyordu (AST, MIR, MIR-x64, JS);
@@ -699,9 +700,7 @@ Private Function SemLabelIsJumpTarget(ByRef ps As ParseState, ByRef labelName As
     Dim wantLabel As String = UCase(Trim(labelName))
     If wantLabel = "" Then Return 0
     Dim jumpScan As Integer
-    Dim jumpKind As String
     For jumpScan = 0 To ps.ast.count - 1
-        jumpKind = UCase(ps.ast.nodes(jumpScan).kind)
         Dim jumpKindDecisionId As Integer = ps.ast.nodes(jumpScan).kindUpperId
         If jumpKindDecisionId = UXB_AST_KIND_GOTO_STMT Or jumpKindDecisionId = UXB_AST_KIND_GOSUB_STMT Then
             If UCase(Trim(ps.ast.nodes(jumpScan).value)) = wantLabel Then Return 1
@@ -717,8 +716,6 @@ Private Function SemValidateReachabilityList(ByRef ps As ParseState, ByVal first
 
     ch = firstNode
     Do While ch <> -1
-        Dim k As String
-        k = UCase(ps.ast.nodes(ch).kind)
         Dim kDecisionId As Integer = ps.ast.nodes(ch).kindUpperId
 
         If terminated <> 0 And kDecisionId = UXB_AST_KIND_LABEL_STMT Then
@@ -730,9 +727,9 @@ Private Function SemValidateReachabilityList(ByRef ps As ParseState, ByVal first
             Return 0
         End If
 
-        If SemIsHardTerminatorKind(k) <> 0 Then
+        If SemIsHardTerminatorKind(ps.ast.nodes(ch).kindNormalizedId) <> 0 Then
             terminated = 1
-            termKind = k
+            termKind = UCase(ps.ast.nodes(ch).kind)
         End If
 
         ch = ps.ast.nodes(ch).nextSibling
@@ -777,8 +774,6 @@ Private Function SemValidateReachability(ByRef ps As ParseState, ByRef errText A
             Dim st As Integer
             st = bodyStart
             Do While st <> -1
-                Dim sk As String
-                sk = UCase(ps.ast.nodes(st).kind)
                 Dim skDecisionId As Integer = ps.ast.nodes(st).kindUpperId
                 If skDecisionId = UXB_AST_KIND_ELSEIF_PART Or skDecisionId = UXB_AST_KIND_ELSE_PART Then Exit Do
 
@@ -791,9 +786,9 @@ Private Function SemValidateReachability(ByRef ps As ParseState, ByRef errText A
                     Return 0
                 End If
 
-                If SemIsHardTerminatorKind(sk) <> 0 Then
+                If SemIsHardTerminatorKind(ps.ast.nodes(st).kindNormalizedId) <> 0 Then
                     terminated = 1
-                    termKind = sk
+                    termKind = UCase(ps.ast.nodes(st).kind)
                 End If
 
                 st = ps.ast.nodes(st).nextSibling
@@ -1391,16 +1386,13 @@ End Function
 ' deneyimdir -- ayni satirda kalan diger tum yanlislar (BYREF parametre,
 ' dizi parametre) zaten AYRI, onceden var olan denetimlerden geciyor
 ' (THREAD/PARALEL govde derleme kapisinin kendisi).
-Private Function SemFindTaskDeclNodeByName(ByRef ps As ParseState, ByRef nameRaw As String, ByRef kindOut As String) As Integer
+Private Function SemFindTaskDeclNodeByName(ByRef ps As ParseState, ByRef nameRaw As String) As Integer
     Dim wanted As String
     wanted = UCase(Trim(nameRaw))
-    kindOut = ""
     If wanted = "" Then Return -1
 
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
-        Dim k As String
-        k = UCase(Trim(ps.ast.nodes(i).kind))
         Select Case ps.ast.nodes(i).kindId
         Case UXB_AST_KIND_EVENT_STMT, UXB_AST_KIND_THREAD_STMT, UXB_AST_KIND_PARALEL_STMT, UXB_AST_KIND_PIPE_STMT, UXB_AST_KIND_FUNCTION_STMT, UXB_AST_KIND_SUB_STMT
             Dim v As String
@@ -1408,7 +1400,6 @@ Private Function SemFindTaskDeclNodeByName(ByRef ps As ParseState, ByRef nameRaw
             Dim q As String
             q = UCase(Trim(ps.ast.nodes(i).symbolName))
             If v = wanted Or q = wanted Then
-                kindOut = k
                 Return i
             End If
         End Select
@@ -1434,15 +1425,25 @@ Private Function SemValidateSpawnCalls(ByRef ps As ParseState, ByRef errText As 
 
         Dim taskName As String
         taskName = Trim(ps.ast.nodes(callExprIdx).value)
-        Dim declKind As String
         Dim declNode As Integer
-        declNode = SemFindTaskDeclNodeByName(ps, taskName, declKind)
+        declNode = SemFindTaskDeclNodeByName(ps, taskName)
         If declNode = -1 Then
             errText = "semantic: SPAWN: hedef bulunamadi: " & taskName
             Return 0
         End If
-        If UXBAstExactKindId(declKind) <> UXB_AST_KIND_THREAD_STMT And UXBAstExactKindId(declKind) <> UXB_AST_KIND_PARALEL_STMT Then
+        If ps.ast.nodes(declNode).kindId <> UXB_AST_KIND_THREAD_STMT And ps.ast.nodes(declNode).kindId <> UXB_AST_KIND_PARALEL_STMT Then
             errText = "semantic: SPAWN: hedef THREAD veya PARALEL gorevi olmali (EVENT/PIPE/FUNCTION/SUB zaten senkron -- SPAWN gerektirmez): " & taskName
+            Return 0
+        End If
+        Dim required As Integer = 0
+        Dim param As Integer = ps.ast.nodes(declNode).firstChild
+        Do While param <> -1
+            If ps.ast.nodes(param).kindId = UXB_AST_KIND_PARAM_DECL Then required += 1
+            param = ps.ast.nodes(param).nextSibling
+        Loop
+        Dim supplied As Integer = Step3ChildCount(ps, callExprIdx)
+        If required <> supplied Then
+            errText = "semantic: UXB_TASK_ARITY: SPAWN " & taskName & " beklenen=" & Str(required) & " gelen=" & Str(supplied)
             Return 0
         End If
     Next i
@@ -1786,6 +1787,47 @@ Private Function SemClassDerivesFrom(ByRef ps As ParseState, ByRef derivedNameRa
     Return 0
 End Function
 
+#include once "class_access.fbs"
+
+' Validate each FIELD_EXPR, including intermediate fields in a nested path.
+Private Function SemValidateFieldAccess(ByRef ps As ParseState, ByVal idx As Integer, ByRef errText As String) As Integer
+    Dim receiver As String, ignored As String
+    If MIRBuildFieldPath(ps, ps.ast.nodes(idx).left, receiver, ignored) = 0 Then Return 1
+    Dim dotAt As Integer = InStr(receiver, ".")
+    Dim rootName As String = receiver
+    If dotAt > 0 Then rootName = Left(receiver, dotAt - 1)
+    Dim receiverType As String
+    If MIRResolveFieldRootType(ps, idx, rootName, receiverType) = 0 Then Return 1
+    If dotAt > 0 Then
+        Dim nestedType As String, nestedNode As Integer
+        If MIRResolveFieldPathType(ps, receiverType, Mid(receiver, dotAt + 1), nestedType, nestedNode) = 0 Then Return 1
+        receiverType = nestedType
+    End If
+    Dim ownerName As String, memberNode As Integer
+    If MIRFindClassMemberInHierarchy(ps, receiverType, ps.ast.nodes(idx).value, ownerName, memberNode) = 0 Then Return 1
+    If ps.ast.nodes(memberNode).kindId <> UXB_AST_KIND_CLASS_FIELD Then Return 1
+    Dim flagNode As Integer = ps.ast.nodes(memberNode).firstChild
+    Do While flagNode >= 0
+        If ps.ast.nodes(flagNode).kindId = UXB_AST_KIND_CLASS_ACCESS Then Exit Do
+        flagNode = ps.ast.nodes(flagNode).nextSibling
+    Loop
+    If flagNode < 0 Then Return 1
+    Dim visibility As String = UCase(Trim(ps.ast.nodes(flagNode).value))
+    If visibility <> "PRIVATE" And visibility <> "PROTECTED" And visibility <> "RESTRICTED" Then Return 1
+    If SemClassGrantsAccess(ps, SemFindClassNode(ps, ownerName), idx, visibility) Then Return 1
+    For c As Integer = 0 To ps.ast.count - 1
+        If ps.ast.nodes(c).kindId <> UXB_AST_KIND_CLASS_STMT Then Continue For
+        If SemNodeInSubtree(ps, c, idx, 64) = 0 Then Continue For
+        Dim callerClass As String = UCase(Trim(ps.ast.nodes(c).value))
+        If callerClass = ownerName Then Return 1
+        If visibility = "PROTECTED" AndAlso SemClassDerivesFrom(ps, callerClass, ownerName) Then
+            If receiver = "SUPER" OrElse SemClassDerivesFrom(ps, receiverType, callerClass) Then Return 1
+        End If
+    Next
+    errText = "semantic: " & visibility & " field access denied " & ownerName & "." & UCase(ps.ast.nodes(memberNode).value)
+    Return 0
+End Function
+
 ' S-037: an EXPLICITLY declared PRIVATE / PROTECTED method could be called from anywhere by
 ' canonical-MIR, native x64 and the legacy backend; only the AST interpreter refused it, and
 ' only at run time. Enforce it once, at compile time, for every engine. (Members with NO access
@@ -1794,6 +1836,10 @@ End Function
 Private Function SemValidateExplicitMethodAccess(ByRef ps As ParseState, ByRef errText As String) As Integer
     Dim i As Integer
     For i = 0 To ps.ast.count - 1
+        If ps.ast.nodes(i).kindId = UXB_AST_KIND_FIELD_EXPR Then
+            If SemValidateFieldAccess(ps, i, errText) = 0 Then Return 0
+            Continue For
+        End If
         If ps.ast.nodes(i).kindId <> UXB_AST_KIND_CALL_EXPR And ps.ast.nodes(i).kindId <> UXB_AST_KIND_CALL_STMT Then Continue For
         Dim ownerName As String
         Dim methodName As String
@@ -1849,7 +1895,8 @@ Private Function SemValidateExplicitMethodAccess(ByRef ps As ParseState, ByRef e
             End If
             ac = ps.ast.nodes(ac).nextSibling
         Loop
-        If accessText <> "PRIVATE" And accessText <> "PROTECTED" Then Continue For
+        If accessText <> "PRIVATE" And accessText <> "PROTECTED" And accessText <> "RESTRICTED" Then Continue For
+        If SemClassGrantsAccess(ps, SemFindClassNode(ps, declClass), i, accessText) Then Continue For
 
         ' where is the call? inside the declaring class (or, for PROTECTED, a derived one)
         Dim allowed As Integer
@@ -1864,7 +1911,7 @@ Private Function SemValidateExplicitMethodAccess(ByRef ps As ParseState, ByRef e
             If accessText = "PROTECTED" And SemClassDerivesFrom(ps, insideClass, declClass) <> 0 Then allowed = 1: Exit For
         Next c
         If allowed = 0 Then
-            errText = "semantic: " & accessText & " method " & declClass & "." & methodName & " cannot be called from outside " & IIf(accessText = "PRIVATE", "its class", "its class hierarchy")
+            errText = "semantic: " & accessText & " method " & declClass & "." & methodName & " cannot be called from outside " & IIf(accessText = "PRIVATE", "its class", IIf(accessText = "RESTRICTED", "its module", "its class hierarchy"))
             Return 0
         End If
     Next i
@@ -1878,8 +1925,8 @@ End Function
 ' skipped on others. Declarations (TYPE, CLASS, INTERFACE, ENUM, SUB, FUNCTION, DECLARE,
 ' MODULE, NAMESPACE, CONST, global DIM, ALIAS/IMPORT/INCLUDE/USING, DEFxxx, task routines)
 ' stay legal anywhere.
-Private Function SemIsExecutableTopLevelKind(ByRef kindUpper As String) As Integer
-    Select Case UXBAstExactKindId(kindUpper)
+Private Function SemIsExecutableTopLevelKind(ByVal kindId As Integer) As Integer
+    Select Case kindId
     Case UXB_AST_KIND_ASSIGN_STMT, UXB_AST_KIND_EXPR_STMT, UXB_AST_KIND_PRINT_STMT, UXB_AST_KIND_INPUT_STMT, UXB_AST_KIND_INPUT_FILE_STMT, UXB_AST_KIND_INPUTF_STMT, _
          UXB_AST_KIND_IF_STMT, UXB_AST_KIND_SELECT_STMT, UXB_AST_KIND_FOR_STMT, UXB_AST_KIND_FOR_EACH_STMT, UXB_AST_KIND_DO_STMT, UXB_AST_KIND_DO_EACH_STMT, UXB_AST_KIND_EXIT_STMT, UXB_AST_KIND_CONTINUE_STMT, _
          UXB_AST_KIND_RETURN_STMT, UXB_AST_KIND_GOTO_STMT, UXB_AST_KIND_GOSUB_STMT, UXB_AST_KIND_LABEL_STMT, UXB_AST_KIND_CALL_STMT, UXB_AST_KIND_CALL_DLL_STMT, UXB_AST_KIND_CALL_API_STMT, _
@@ -1910,8 +1957,8 @@ Private Function SemValidateMainBlockExclusive(ByRef ps As ParseState, ByRef err
 
     ch = ps.ast.nodes(ps.rootNode).firstChild
     Do While ch <> -1
-        Dim kindUpper As String = UCase(Trim(ps.ast.nodes(ch).kind))
-        If SemIsExecutableTopLevelKind(kindUpper) <> 0 Then
+        If SemIsExecutableTopLevelKind(ps.ast.nodes(ch).kindNormalizedId) <> 0 Then
+            Dim kindUpper As String = UCase(Trim(ps.ast.nodes(ch).kind))
             errText = "semantic: MAIN: executable top-level statement outside explicit MAIN block (" & kindUpper & " at line " & LTrim(Str(ps.ast.nodes(ch).lineNo)) & "); with MAIN ... END MAIN, the block is the only program body"
             Return 0
         End If
@@ -1949,6 +1996,8 @@ Private Function SemNormalizeIffCalls(ByRef ps As ParseState, ByRef errText As S
 End Function
 
 #include once "semantic_static_locals.fbs"
+#include once "semantic_string_size.fbs"
+#include once "semantic_virtual_offset.fbs"
 #include once "semantic_mid_assignment.fbs"
 #include once "semantic_value_copy.fbs"
 #include once "semantic_parse_family.fbs"
@@ -1968,7 +2017,46 @@ End Function
 #include once "semantic_declare.fbs"
 #include once "semantic_using_ambiguity.fbs"
 #include once "semantic_undefined_call.fbs"
+#include once "semantic_shadow.fbs"
 #include once "semantic_contracts.fbs"
+
+' R2 E-005/E-006. Once types are bound, lower element counts to byte
+' offsets once for AST and MIR. Pointer subtraction already returns bytes.
+Private Function SemScalePointerOffsets(ByRef ps As ParseState, ByRef errText As String) As Integer
+    Dim originalCount As Integer = ps.ast.count
+    For i As Integer = 0 To originalCount - 1
+        If ps.ast.nodes(i).kindId <> UXB_AST_KIND_BINARY OrElse ps.ast.nodes(i).pointerOffsetScaled <> 0 Then Continue For
+        Dim opId As Integer = ps.ast.nodes(i).opNormalizedId
+        If opId <> UXB_OPID_SYMBOL_2B AndAlso opId <> UXB_OPID_SYMBOL_2D Then Continue For
+        Dim lhs As Integer = ps.ast.nodes(i).left, rhs As Integer = ps.ast.nodes(i).right
+        If lhs < 0 OrElse rhs < 0 Then Continue For
+        Dim leftPtr As Integer = UXBStep3TypeIsTypedPointer(ps.ast.nodes(lhs).typeName)
+        Dim rightPtr As Integer = UXBStep3TypeIsTypedPointer(ps.ast.nodes(rhs).typeName)
+        If leftPtr = rightPtr Then Continue For
+        If rightPtr AndAlso opId <> UXB_OPID_SYMBOL_2B Then Continue For
+        Dim ptrNode As Integer = IIf(leftPtr, lhs, rhs)
+        Dim countNode As Integer = IIf(leftPtr, rhs, lhs)
+        Dim pointee As String = UXBStep3TypedPointerPointee(ps.ast.nodes(ptrNode).typeName)
+        Dim stride As Integer
+        If TypeLayoutStrideOf(ps, pointee, stride, errText) = 0 Then Return 0
+        If stride <= 0 Then errText = "type: typed pointer pointee has no concrete stride": Return 0
+        If stride = 1 Then Continue For
+        Dim ln As Integer = ps.ast.nodes(i).lineNo, cn As Integer = ps.ast.nodes(i).colNo
+        Dim factor As Integer = ASTNewNode(ps.ast, "NUMBER", LTrim(Str(stride)), "", ln, cn)
+        Dim product As Integer = ASTNewNode(ps.ast, "BINARY", "", "*", ln, cn)
+        ps.ast.nodes(factor).typeName = TYPE_I64
+        ps.ast.nodes(product).typeName = TYPE_I64
+        ASTSetLeft ps.ast, product, countNode
+        ASTSetRight ps.ast, product, factor
+        If leftPtr Then
+            ASTSetRight ps.ast, i, product
+        Else
+            ASTSetLeft ps.ast, i, product
+        End If
+        ps.ast.nodes(i).pointerOffsetScaled = 1
+    Next
+    Return 1
+End Function
 
 Function SemanticAnalyze(ByRef ps As ParseState, ByRef errText As String, ByRef diagnostic As UXBSemanticDiagnostic) As Integer
     errText = ""
@@ -1986,10 +2074,13 @@ Function SemanticAnalyze(ByRef ps As ParseState, ByRef errText As String, ByRef 
     ' sonraki gecisler (IIF, implicit THIS, TipN) indirgenmis govdeyi gorur.
     If SemNormalizeErrorCatch(ps, errText) = 0 Then Return 0
     ' TIP-P6a: LISTNEW/DICTNEW/SETNEW kanonik adlari (semantic_naming.fbs)
+    If SemBindShadowFunctions(ps, errText) = 0 Then Return 0
     If SemNormalizeCanonicalNames(ps, errText) = 0 Then Return 0
     ' TIP-P5: CHECK ... END CHECK -> tasma denetimli _UXB_CK_* yardimcilari, blok ust listeye acilir (semantic_check_block.fbs)
     If SemNormalizeCheckBlocks(ps, errText) = 0 Then Return 0
     If SemNormalizeStaticLocals(ps, errText) = 0 Then Return 0
+    If SemNormalizeStringSize(ps, errText) = 0 Then Return 0
+    If SemNormalizeVirtualOffsets(ps, errText) = 0 Then Return 0
     ' --time-passes alt satirlari: gecitler gruplar halinde olculur (UXB_SEM_MARK, dosya basi)
     UXB_SEM_MARK(".s1_normal")
     ' S-766: ad dizini (ast_name_index.fbs) dugum sayisi degisince kendiliginden yenilenir; gecitler sayiyi
@@ -2111,6 +2202,14 @@ Function SemanticAnalyze(ByRef ps As ParseState, ByRef errText As String, ByRef 
         Return 0
     End If
 
+    If SemScalePointerOffsets(ps, errText) = 0 Then Return 0
+    ' Keep STRPTR type checking and pointer arithmetic, then share SADD storage.
+    For i As Integer = 0 To ps.ast.count - 1
+        If ps.ast.nodes(i).kindId <> UXB_AST_KIND_CALL_EXPR Then Continue For
+        If UXBExactOpcodeId(UCase(Trim(ps.ast.nodes(i).value))) <> UXB_OPID_STRPTR Then Continue For
+        ps.ast.nodes(i).value = "SADD"
+        ps.ast.nodes(i).symbolName = "SADD"
+    Next
     UXB_SEM_MARK(".s9_tip_yer")
     gUxbAstEpoch += 1
     ' S-146 (D6): SPAWN sinirinda gorev izolasyonu -- tip cikarimi hazir olduktan sonra.

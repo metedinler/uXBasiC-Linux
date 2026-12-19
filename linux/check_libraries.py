@@ -139,6 +139,30 @@ try:
 finally:
     call("uxb_bigfp", "uxb_bigf_free", None, [P], big)
 
+def check_unicode_and_negation():
+    lib = "uxb_runtime"
+    value = "e\u0301😀"
+    raw = value.encode()
+    for name, expected in (("graphemes", 2), ("cplen", 3), ("utf16len", 4)):
+        check(call(lib, "__uxb_rt_" + name, H, [S], raw), expected, name)
+    check(call(lib, "__uxb_rt_asciilen", H, [S], b"uxb"), 3, "ASCII length")
+    check(call(lib, "__uxb_rt_cpwidth", H, [S, H], raw, 3), 4, "UTF-8 width")
+    ptr = call(lib, "__uxb_rt_wstrptr", P, [S], raw)
+    if not ptr:
+        raise AssertionError("missing WSTRPTR")
+    check(c.string_at(ptr, 10), value.encode("utf-16le") + bytes(2), "UTF-16")
+    quad = "uxb_fp128"
+    size = call(quad, "uxb_f128_storage_size", I, [])
+    x, y, expected = (c.create_string_buffer(size) for _ in range(3))
+    call(quad, "uxb_f128_from_str", None, [S, P], b"1.25", x)
+    call(quad, "uxb_f128_from_str", None, [S, P], b"-1.25", expected)
+    call(quad, "uxb_f128_neg", None, [P, P], x, y)
+    check(call(quad, "uxb_f128_cmp", I, [P, P], y, expected), 0, "F128 negation")
+
+
+check_unicode_and_negation()
+
+
 def check_slot_runtime():
     lib = 'uxb_runtime'
     callback_type = c.CFUNCTYPE(I, I, I, c.POINTER(I), P)

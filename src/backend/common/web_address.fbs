@@ -1,0 +1,170 @@
+#ifndef UXB_WEB_ADDRESS_FBS
+#define UXB_WEB_ADDRESS_FBS
+
+' Module-relative addresses are offsets into disjoint regions. The storage
+' remains the web global or array, including writes made through its address.
+Type UXBWebAddress
+    symbol As String
+    firstByte As Integer
+    byteCount As Integer
+    arrayFlag As Integer
+    lowIndex As Integer
+    textKey As Integer
+    operation As Integer
+    valueType As String
+    elementSize As Integer
+End Type
+
+Private Function UXBWebRegion(ByRef m As MIRModule, ByRef fn As MIRFunction, ByRef rawSymbol As String, ByRef info As UXBWebAddress) As Integer
+    Dim key As String = UCase(Trim(Trim(rawSymbol), Chr(34)))
+    For g As Integer = 0 To m.globalVarCount - 1
+        If UCase(m.globalVars(g)) <> key Then Continue For
+        info.valueType = UCase(Trim(m.globalVarTypes(g)))
+        If Left(info.valueType, 5) = "TYPE_" Then info.valueType = Mid(info.valueType, 6)
+        Select Case info.valueType
+        Case "I8", "U8": info.elementSize = 1
+        Case "I16", "U16": info.elementSize = 2
+        Case "I32", "U32", "F32", "PTR": info.elementSize = 4
+        Case "I64", "U64", "F64": info.elementSize = 8
+        Case Else
+            Return 0
+        End Select
+        Dim span As Integer = (&H3FFFFFFF \ (m.globalVarCount + 1)) And -8
+        If span < 8 Then Return 0
+        info.symbol = key
+        info.firstByte = span * (g + 1)
+        info.byteCount = info.elementSize
+        info.arrayFlag = 0
+        For b As Integer = 0 To fn.blockCount - 1
+            For j As Integer = 0 To fn.blocks(b).instructionCount - 1
+                Dim decl As MIRIRInstruction Ptr = @fn.blocks(b).instructions(j)
+                If UXBMIRCanonicalId(*decl) <> UXB_OPID_MIR_LOCAL_DECL Then Continue For
+                If decl->operandCount = 0 OrElse UCase(decl->operands(0)) <> key Then Continue For
+                If decl->operandCount <> 5 OrElse decl->operands(3) <> LTrim(Str(info.elementSize)) Then Return 0
+                Dim lo As Integer = ValInt(decl->operands(1)), hi As Integer = ValInt(decl->operands(2))
+                If LTrim(Str(lo)) <> decl->operands(1) OrElse LTrim(Str(hi)) <> decl->operands(2) Then Return 0
+                If hi < lo OrElse hi - lo + 1 > span \ info.elementSize Then Return 0
+                info.arrayFlag = 1
+                info.lowIndex = lo
+                info.byteCount = (hi - lo + 1) * info.elementSize
+            Next j
+        Next b
+        If m.globalVarIsArray(g) AndAlso info.arrayFlag = 0 Then Return 0
+        Return 1
+    Next g
+    Return 0
+End Function
+
+Private Function UXBWebTextRegion(ByRef fn As MIRFunction, ByRef ins As MIRIRInstruction, ByRef info As UXBWebAddress) As Integer
+    If ins.operandCount <> 2 Then Return 0
+    Dim opId As Integer = UXBExactOpcodeId(UCase(ins.operands(0)))
+    If opId <> UXB_OPID_SADD AndAlso opId <> UXB_OPID_WSTRPTR Then Return 0
+    ' Use the first use of this binding as a stable per-function key.
+    Dim key As String = UCase(ins.operands(1))
+    Dim textOrdinal As Integer = 0
+    For b As Integer = 0 To fn.blockCount - 1
+        For j As Integer = 0 To fn.blocks(b).instructionCount - 1
+            Dim candidate As MIRIRInstruction Ptr = @fn.blocks(b).instructions(j)
+            If UXBMIRCanonicalId(*candidate) <> UXB_OPID_MIR_CALL OrElse candidate->operandCount <> 2 Then Continue For
+            Dim candidateId As Integer = UXBExactOpcodeId(UCase(candidate->operands(0)))
+            If candidateId <> UXB_OPID_SADD AndAlso candidateId <> UXB_OPID_WSTRPTR Then Continue For
+            textOrdinal += 1
+            If candidateId = opId AndAlso UCase(candidate->operands(1)) = key Then
+                ' Negative host keys select UTF-16LE. Addresses stay positive.
+                info.textKey = IIf(opId = UXB_OPID_WSTRPTR, -textOrdinal, textOrdinal)
+                Return 1
+            End If
+        Next j
+    Next b
+    Return 0
+End Function
+
+' Only an unambiguous VARPTR or SADD origin permits a native-mode load/store to
+' be handled in web storage. A zero initializer cannot authorize access.
+Private Function UXBWebAddressOrigin(ByRef m As MIRModule, ByRef fn As MIRFunction, ByRef valueName As String, ByRef info As UXBWebAddress, ByVal depth As Integer, ByVal useBlock As Integer, ByVal useIndex As Integer) As Integer
+    If depth > 16 Then Return 0
+    Dim key As String = UCase(Trim(valueName))
+    ' A later assignment in the same basic block kills earlier bindings.
+    ' Across block boundaries accept only a single non-null source.
+    Dim reaching As Integer = -1
+    For prev As Integer = useIndex - 1 To 0 Step -1
+        Dim op As MIRIRInstruction Ptr = @fn.blocks(useBlock).instructions(prev)
+        If UCase(op->result) = key Then
+            reaching = prev
+            Exit For
+        End If
+    Next prev
+    Dim found As Integer = 0
+    For b As Integer = 0 To fn.blockCount - 1
+        For j As Integer = 0 To fn.blocks(b).instructionCount - 1
+            If reaching >= 0 AndAlso (b <> useBlock OrElse j <> reaching) Then Continue For
+            Dim producer As MIRIRInstruction Ptr = @fn.blocks(b).instructions(j)
+            If UCase(producer->result) <> key OrElse producer->operandCount = 0 Then Continue For
+            Dim status As Integer
+            Select Case UXBMIRCanonicalId(*producer)
+            Case UXB_OPID_MIR_CALL
+                status = UXBWebTextRegion(fn, *producer, info)
+            Case UXB_OPID_MIR_VARPTR
+                status = UXBWebRegion(m, fn, producer->operands(0), info)
+            Case UXB_OPID_MIR_LOAD_CONST
+                If producer->operands(0) = "0" Then Return -1
+                Return 0
+            Case UXB_OPID_MIR_CAST
+                ' A PTR cast preserves a proven address. Numeric literals still fail origin checks.
+                If producer->operandCount <> 1 Then Return 0
+                If UXBStep3TypeCanonical(producer->resultType) <> TYPE_PTR Then Return 0
+                status = UXBWebAddressOrigin(m, fn, producer->operands(0), info, depth + 1, b, j)
+            Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_ADD, UXB_OPID_MIR_SUB
+                If UCase(producer->operands(0)) = key Then Return 0
+                status = UXBWebAddressOrigin(m, fn, producer->operands(0), info, depth + 1, b, j)
+            Case Else
+                Return 0
+            End Select
+            If status = 0 Then Return 0
+            If status = -1 Then Continue For
+            If found Then Return 0
+            found = 1
+        Next j
+    Next b
+    Return found
+End Function
+
+Private Function UXBWebResolveAddress(ByRef m As MIRModule, ByRef fn As MIRFunction, ByRef ins As MIRIRInstruction, ByRef info As UXBWebAddress, ByRef destination As UXBWebAddress, ByVal useBlock As Integer, ByVal useIndex As Integer) As Integer
+    info.operation = UXBMIRCanonicalId(ins)
+    info.textKey = 0
+    Select Case info.operation
+    Case UXB_OPID_MIR_CALL
+        If UCase(fn.name) <> "MAIN" Then Return 0
+        Return UXBWebTextRegion(fn, ins, info)
+    Case UXB_OPID_MIR_VARPTR
+        If ins.operandCount <> 1 OrElse UCase(fn.name) <> "MAIN" Then Return 0
+        Return UXBWebRegion(m, fn, ins.operands(0), info)
+    Case UXB_OPID_MIR_MEMORY_COPY, UXB_OPID_MIR_MEMORY_FILL
+        If ins.operandCount <> 5 OrElse ins.operands(0) <> "NATIVE" OrElse UCase(fn.name) <> "MAIN" Then Return 0
+        Dim copying As Integer = (info.operation = UXB_OPID_MIR_MEMORY_COPY)
+        Dim targetIndex As Integer = IIf(copying, 2, 1)
+        destination.textKey = 0
+        If UXBWebAddressOrigin(m, fn, ins.operands(targetIndex), destination, 0, useBlock, useIndex) <> 1 Then Return 0
+        If destination.valueType = "PTR" Then Return 0
+        If destination.textKey OrElse Left(destination.valueType, 1) = "F" OrElse destination.elementSize > 4 Then Return 0
+        If ins.operands(4) <> LTrim(Str(destination.elementSize)) Then Return 0
+        If copying Then
+            If UXBWebAddressOrigin(m, fn, ins.operands(1), info, 0, useBlock, useIndex) <> 1 Then Return 0
+            If info.textKey OrElse info.valueType <> destination.valueType Then Return 0
+        End If
+        Return 1
+    Case UXB_OPID_MIR_MEMORY_LOAD, UXB_OPID_MIR_MEMORY_STORE
+        If ins.operandCount <> IIf(info.operation = UXB_OPID_MIR_MEMORY_LOAD, 3, 4) Then Return 0
+        If ins.operands(0) <> "NATIVE" OrElse UCase(fn.name) <> "MAIN" Then Return 0
+        If UXBWebAddressOrigin(m, fn, ins.operands(1), info, 0, useBlock, useIndex) <> 1 Then Return 0
+        Dim widthText As String = ins.operands(ins.operandCount - 1)
+        If info.textKey <> 0 Then
+            If info.operation <> UXB_OPID_MIR_MEMORY_LOAD Then Return 0
+            Return (widthText = "1" OrElse widthText = "2" OrElse widthText = "4")
+        End If
+        If info.valueType = "PTR" Then Return 0
+        Return (widthText = LTrim(Str(info.elementSize)))
+    End Select
+    Return 0
+End Function
+#endif

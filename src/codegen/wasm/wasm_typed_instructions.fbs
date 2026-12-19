@@ -1,3 +1,9 @@
+#include once "../web_lock.fbs"
+#include once "../web_task.fbs"
+#include once "../web_bigfp.bi"
+#include once "../web_atomic.bi"
+#include once "wasm_rational.bi"
+#include once "../../common/uxb_len_mode.bi"
 #include once "../../mir/mir_collection_service.bi"
 #include once "../../mir/mir_class_service.bi"
 #include once "../../mir/mir_file_service.bi"
@@ -263,6 +269,12 @@ Private Function UXBWasmFindVirtualTargetFn(ByRef m As MIRModule, ByRef ins As M
     Return -1
 End Function
 
+Private Function UXBWasmBigIntOperand(ByVal operand As String, ByVal operandType As String) As String
+    If operandType = "BIGINT" Then Return UXBWasmEmitValue(operand)
+    Dim unsignedArg As Integer = IIf(operandType = "U64" Or operandType = "U32", 1, 0)
+    Return UXBWasmTypedValue(operand, IIf(unsignedArg, "U64", "I64")) & "      i32.const " & LTrim(Str(unsignedArg)) & Chr(10) & "      call $ux_str_i64" & Chr(10)
+End Function
+
 Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRIRInstruction, ByRef handled As Integer, ByRef errText As String) As String
     Dim dispatchId As Integer = UXBWasmCanonicalOpcodeId(ins)
     Dim op As String = UXBOpcodeNameFromId(dispatchId)
@@ -273,6 +285,30 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
     Dim resultType As String = UXBWasmValueType(ins.result)
     Dim s As String, i As Integer, target As Integer
     handled = 1
+    Dim fpOp As String = UXBWebFPOp(ins.opcodeId)
+    If fpOp <> "" AndAlso ins.operandCount >= 1 AndAlso (UXBWebFPKind(UXBWasmValueType(ins.operands(0))) OrElse _
+        (ins.operandCount > 1 AndAlso UXBWebFPKind(UXBWasmValueType(ins.operands(1))))) Then
+        Dim scalarMask As Integer = 0
+        s = "      i32.const 1061" & Chr(10) & UXBWasmStringLiteral(Chr(34) & fpOp & Chr(34))
+        For i = 0 To 1
+            If i >= ins.operandCount Then
+                s &= "      i32.const 0" & Chr(10)
+            Else
+                Dim operandType As String = UXBWasmValueType(ins.operands(i))
+                If UXBWebFPKind(operandType) Then
+                    s &= UXBWasmEmitValue(ins.operands(i))
+                ElseIf UXBWasmIsIntegral(operandType) Then
+                    scalarMask Or= 1 Shl i
+                    s &= UXBWasmBigIntOperand(ins.operands(i), operandType)
+                Else
+                    errText = "WASM unsupported extended precision operand " & operandType
+                    Return ""
+                End If
+            End If
+        Next
+        s &= "      i32.const " & Str(scalarMask) & Chr(10) & "      call $uxb_host_call4" & Chr(10)
+        Return s & UXBWasmConvert("I32", resultType) & UXBWasmEmitVarSet(ins.result)
+    End If
     Select Case dispatchId
     Case UXB_OPID_LOAD_CONST, UXB_OPID_LOAD_VAR, UXB_OPID_CAST
         If ins.operandCount < 1 Or Trim(ins.result) = "" Then errText = "WASM typed load/cast requires value and result": Return ""
@@ -365,6 +401,24 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
         Dim isCmp As Integer = IIf(dispatchId = UXB_OPID_EQ Or dispatchId = UXB_OPID_NE Or dispatchId = UXB_OPID_LT Or dispatchId = UXB_OPID_LE Or dispatchId = UXB_OPID_GT Or dispatchId = UXB_OPID_GE, 1, 0)
         Dim isFloat As Integer = IIf(Left(op, 1) = "F", 1, 0)
         If Left(UXBWasmCarrier(aType), 1) = "f" Or Left(UXBWasmCarrier(bType), 1) = "f" Or Left(UXBWasmCarrier(resultType), 1) = "f" Then isFloat = 1
+        If aType = "BIGINT" OrElse bType = "BIGINT" Then
+            Dim bigService As Integer
+            Select Case dispatchId
+            Case UXB_OPID_ADD: bigService = 22
+            Case UXB_OPID_SUB: bigService = 23
+            Case UXB_OPID_MUL: bigService = 24
+            Case UXB_OPID_DIV, UXB_OPID_FDIV: bigService = 25
+            Case UXB_OPID_MOD: bigService = 26
+            Case Else
+                If isCmp = 0 Then errText = "WASM unsupported BIGI operator " & op: Return ""
+                bigService = 28
+            End Select
+            s = "      i32.const " & LTrim(Str(bigService)) & Chr(10)
+            s &= UXBWasmBigIntOperand(ins.operands(0), aType) & UXBWasmBigIntOperand(ins.operands(1), bType)
+            s &= "      call $uxb_string_op" & Chr(10)
+            If isCmp <> 0 Then s &= "      i32.const 0" & Chr(10) & "      i32." & LCase(op) & IIf(dispatchId = UXB_OPID_EQ Or dispatchId = UXB_OPID_NE, "", "_s") & Chr(10) & "      i32.const -1" & Chr(10) & "      i32.mul" & Chr(10)
+            Return s & UXBWasmConvert("I32", resultType) & UXBWasmEmitVarSet(ins.result)
+        End If
         If UXBWasmIsText(aType) Or UXBWasmIsText(bType) Then
             If UXBWasmIsText(aType) = 0 Or UXBWasmIsText(bType) = 0 Then errText = "WASM text operator requires two strings": Return ""
             If dispatchId <> UXB_OPID_ADD And isCmp = 0 Then errText = "WASM invalid text arithmetic operator " & op: Return ""
@@ -375,6 +429,17 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
             Return s & UXBWasmEmitVarSet(ins.result)
         End If
         If isFloat = 0 Then
+            ' Linear memory offsets are unsigned i32 values. Widen both before
+            ' subtraction so a negative distance remains a signed i64.
+            If dispatchId = UXB_OPID_SUB AndAlso resultType = "I64" AndAlso UXBStep3TypeIsPointerLike(aType) AndAlso UXBStep3TypeIsPointerLike(bType) Then
+                s = UXBWasmTypedValue(ins.operands(0), "I32") & "      i64.extend_i32_u" & Chr(10)
+                s &= UXBWasmTypedValue(ins.operands(1), "I32") & "      i64.extend_i32_u" & Chr(10)
+                Return s & "      i64.sub" & Chr(10) & UXBWasmEmitVarSet(ins.result)
+            End If
+            If (dispatchId = UXB_OPID_ADD OrElse dispatchId = UXB_OPID_SUB) AndAlso UXBStep3TypeIsPointerLike(resultType) Then
+                s = UXBWasmTypedValue(ins.operands(0), "I32") & UXBWasmTypedValue(ins.operands(1), "I32")
+                Return s & "      i32." & LCase(op) & Chr(10) & UXBWasmEmitVarSet(ins.result)
+            End If
             If UXBWasmIsIntegral(aType) <> 0 And UXBWasmIsIntegral(bType) <> 0 And UXBWasmIsIntegral(resultType) <> 0 Then Return UXBWasmIntegerBinary(ins, op, resultType)
             handled = 0: Return ""
         End If
@@ -432,6 +497,9 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
         End If
     Case UXB_OPID_NEG, UXB_OPID_FNEG, UXB_OPID_NOT
         If ins.operandCount >= 1 And Trim(ins.result) <> "" Then
+            If dispatchId = UXB_OPID_NEG AndAlso UXBWasmValueType(ins.operands(0)) = "BIGINT" Then
+                Return "      i32.const 27" & Chr(10) & UXBWasmEmitValue(ins.operands(0)) & "      i32.const 0" & Chr(10) & "      call $uxb_string_op" & Chr(10) & UXBWasmEmitVarSet(ins.result)
+            End If
             Dim unCarrier As String = UXBWasmCarrier(resultType)
             If Left(unCarrier, 1) = "f" Then
                 If dispatchId = UXB_OPID_NOT Then handled = 0: Return ""
@@ -502,6 +570,62 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
     Case UXB_OPID_HOST_IMPORT
         If ins.operandCount < 1 Then handled = 0: Return ""
         Dim callName As String = UCase(Trim(ins.operands(0)))
+        If UXBWebLockService(callName) <> 0 OrElse UXBWebTaskService(callName) <> 0 Then handled = 0: Return ""
+        Dim atomicService As Integer = UXBWebAtomicService(callName)
+        If atomicService Then
+            ' Non-shared Wasm globals and locals belong to this instance.
+            ' Emit one uninterrupted sequence without calls into the host.
+            If ins.operandCount <> UXBWebAtomicOperandCount(atomicService) Then errText = "WASM invalid ATOMIC arity": Return ""
+            Dim slotName As String = ins.operands(1)
+            Dim slotType As String = UXBWasmValueType(slotName)
+            Dim lane As String = UXBWasmCarrier(slotType)
+            Dim oldValue As String = UXBWasmEmitValue(slotName)
+            Dim rhs As String, nl As String = Chr(10)
+            If ins.operandCount > 2 Then rhs = UXBWasmTypedValue(ins.operands(2), slotType)
+            Select Case atomicService
+            Case UXB_WEB_ATOMIC_CAS
+                s = oldValue & rhs & "      " & lane & ".eq" & nl & "      if (result i32)" & nl
+                s &= UXBWasmTypedValue(ins.operands(3), slotType) & UXBWasmEmitVarSet(slotName)
+                s &= "      i32.const -1" & nl & "      else" & nl & "      i32.const 0" & nl & "      end" & nl
+                slotType = "I32"
+            Case UXB_WEB_ATOMIC_LOAD
+                s = oldValue
+            Case UXB_WEB_ATOMIC_EXCHANGE
+                s = oldValue & rhs & UXBWasmEmitVarSet(slotName)
+            Case Else
+                If atomicService <> UXB_WEB_ATOMIC_STORE Then
+                    rhs = oldValue & rhs & "      " & lane & IIf(atomicService = UXB_WEB_ATOMIC_ADD, ".add", ".sub") & nl & UXBWasmConvert(slotType, slotType)
+                End If
+                s = rhs & UXBWasmEmitVarSet(slotName) & oldValue
+            End Select
+            If ins.result <> "" Then Return s & UXBWasmConvert(slotType, UXBWasmValueType(ins.result)) & UXBWasmEmitVarSet(ins.result)
+            Return s & "      drop" & nl
+        End If
+        If callName = "RATIONAL.FROM_I64" OrElse callName = "RATIONAL.FROM_PAIR" Then
+            ' Two i32 lanes per signed integer, including sign extension for narrow operands.
+            Dim ratArity As Integer = IIf(callName = "RATIONAL.FROM_PAIR", 2, 1)
+            If ins.operandCount <> ratArity + 1 Then errText = "WASM RATIONAL constructor arity": Return ""
+            s = "      i32.const " & Str(UXBWasmHostCallId(callName)) & Chr(10)
+            For ratIndex As Integer = 1 To ratArity
+                Dim ratBits As String = UXBWasmTypedValue(ins.operands(ratIndex), "I64")
+                s &= ratBits & "      i32.wrap_i64" & Chr(10)
+                s &= ratBits & "      i64.const 32" & Chr(10) & "      i64.shr_u" & Chr(10) & "      i32.wrap_i64" & Chr(10)
+            Next
+            If ratArity = 1 Then s &= "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10)
+            s &= "      call $uxb_host_call4" & Chr(10)
+            If ins.result <> "" Then Return s & UXBWasmEmitVarSet(ins.result)
+            Return s & "      drop" & Chr(10)
+        End If
+        If callName = "RANDOMIZE" AndAlso ins.operandCount = 2 AndAlso UXBWasmCarrier(UXBWasmValueType(ins.operands(1))) = "i64" Then
+            ' MIR operands are already evaluated. Carry the seed as two exact
+            ' i32 words and mark the wide form in the third host argument.
+            Dim seedBits As String = UXBWasmTypedValue(ins.operands(1), "I64")
+            s = "      i32.const " & LTrim(Str(UXBWasmHostCallId(callName))) & Chr(10)
+            s &= seedBits & "      i32.wrap_i64" & Chr(10)
+            s &= seedBits & "      i64.const 32" & Chr(10) & "      i64.shr_u" & Chr(10) & "      i32.wrap_i64" & Chr(10)
+            s &= "      i32.const 1" & Chr(10) & "      i32.const 0" & Chr(10)
+            Return s & "      call $uxb_host_call4" & Chr(10) & "      drop" & Chr(10)
+        End If
         If UXBMIRClassService(callName) = UXB_CLASS_INSTANCEOF Then
             If ins.operandCount <> 3 Then errText = "WASM INSTANCEOF requires object and class": Return ""
             Dim wanted As Integer = UXBMIRClassIndex(m.vtableClassNames(), m.vtableClassCount, ins.operands(2))
@@ -550,9 +674,54 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
             If ins.result <> "" Then Return s & UXBWasmConvert("F64", resultType) & UXBWasmEmitVarSet(ins.result)
             Return s & "      drop" & Chr(10)
         End If
+        If UXBExactOpcodeId(callName) = UXB_OPID_BIGINIT AndAlso ins.operandCount >= 3 Then
+            Dim bigKind As String = UCase(Trim(ins.operands(1)))
+            If UXBWebFPKind(ins.resultType) AndAlso Left(bigKind, 2) = "__" Then
+                s = "      i32.const 1060" & Chr(10) & UXBWasmEmitValue(ins.operands(1))
+                Dim sourceType As String = UXBWasmValueType(ins.operands(2))
+                If UXBWasmIsText(sourceType) Then
+                    s &= UXBWasmEmitValue(ins.operands(2))
+                ElseIf UXBWasmIsIntegral(sourceType) Then
+                    s &= UXBWasmBigIntOperand(ins.operands(2), sourceType)
+                Else
+                    errText = "WASM unsupported BIGINIT operand " & sourceType
+                    Return ""
+                End If
+                If ins.operandCount > 3 Then
+                    s &= UXBWasmTypedValue(ins.operands(3), "I32")
+                Else
+                    s &= "      i32.const 0" & Chr(10)
+                End If
+                s &= "      i32.const 0" & Chr(10) & "      call $uxb_host_call4" & Chr(10)
+                Return s & UXBWasmEmitVarSet(ins.result)
+            End If
+            If bigKind = "BIGI" OrElse bigKind = "BIGINT" Then
+                Dim initType As String = UXBWasmValueType(ins.operands(2))
+                s = "      i32.const 21" & Chr(10)
+                If UXBWasmIsText(initType) Then
+                    s &= UXBWasmEmitValue(ins.operands(2))
+                Else
+                    s &= UXBWasmBigIntOperand(ins.operands(2), initType)
+                End If
+                s &= "      i32.const 0" & Chr(10) & "      call $uxb_string_op" & Chr(10)
+                If ins.result = "" Then Return s & "      drop" & Chr(10)
+                Return s & UXBWasmEmitVarSet(ins.result)
+            End If
+        End If
+        If callName = "STR" AndAlso ins.operandCount = 2 AndAlso UXBWasmValueType(ins.operands(1)) = "BIGINT" Then Return UXBWasmEmitValue(ins.operands(1)) & UXBWasmEmitVarSet(ins.result)
         If callName = "PRINT" And ins.operandCount >= 2 Then
             Dim vType As String = UXBWasmValueType(ins.operands(1))
-            If UXBWasmIsText(vType) <> 0 Then Return UXBWasmEmitValue(ins.operands(1)) & "      call $uxb_print_string" & Chr(10)
+            If UXBWebFPKind(vType) Then
+                Return "      i32.const 1062" & Chr(10) & UXBWasmEmitValue(ins.operands(1)) & _
+                    "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & _
+                    "      call $uxb_host_call4" & Chr(10) & "      call $uxb_print_string" & Chr(10)
+            End If
+            If vType = "RATIONAL" Then
+                Return "      i32.const " & Str(UXB_WASM_RAT_PRINT) & Chr(10) & UXBWasmTypedValue(ins.operands(1), "I32") & _
+                    "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & "      i32.const 0" & Chr(10) & _
+                    "      call $uxb_host_call4" & Chr(10) & "      drop" & Chr(10)
+            End If
+            If vType = "BIGINT" OrElse UXBWasmIsText(vType) <> 0 Then Return UXBWasmEmitValue(ins.operands(1)) & "      call $uxb_print_string" & Chr(10)
             If vType = "F32" Then Return UXBWasmEmitValue(ins.operands(1)) & "      call $ux_print_f32" & Chr(10)
             ' S-085: 64-bit integers print exactly (BigInt host text); U32 prints its unsigned value.
             If UXBWasmSourceType(vType) = "I64" Then Return UXBWasmTypedValue(ins.operands(1), "I64") & "      call $ux_print_i64" & Chr(10)
@@ -622,6 +791,22 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
                 Return s & "      drop" & Chr(10)
             End If
         End If
+        If callName = "LEN" AndAlso ins.operandCount = 3 Then
+            ' A contextual selector is not a local variable. Only emit the string operand.
+            Select Case UXBLenModeId(ins.operands(1))
+            Case UXB_LEN_BYTES: stringId = 3
+            Case UXB_LEN_UTF16: stringId = 18
+            Case UXB_LEN_ASCII: stringId = 19
+            Case UXB_LEN_GRAPHEME: stringId = 20
+            Case Else: stringId = 17
+            End Select
+            s = "      i32.const " & LTrim(Str(stringId)) & Chr(10)
+            s &= UXBWasmTypedValue(ins.operands(2), "I32")
+            s &= "      i32.const 0" & Chr(10) & "      call $__uxb_str_op" & Chr(10)
+            s &= UXBWasmConvert("I32", resultType)
+            If ins.result <> "" Then Return s & UXBWasmEmitVarSet(ins.result)
+            Return s & "      drop" & Chr(10)
+        End If
         Select Case callName
         Case "LEN": stringId = 3
         Case "ASC": stringId = 4
@@ -636,7 +821,7 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
         Case "HEX", "HEX$": stringId = 13
         Case "OCT", "OCT$": stringId = 14
         Case "BIN", "BIN$": stringId = 15
-        Case "CPLEN": stringId = 16
+        Case "CPLEN": stringId = IIf(ins.operandCount = 2, 17, 16)
         End Select
         If stringId <> 0 Then
             s = "      i32.const " & LTrim(Str(stringId)) & Chr(10)
@@ -694,7 +879,7 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
         Select Case callName
         Case "_UXB_VAL_STATUS", "_UXB_VALI8_VALUE", "_UXB_VALU8_VALUE", "_UXB_VALI16_VALUE", "_UXB_VALU16_VALUE", "_UXB_VALI32_VALUE", "_UXB_VALU32_VALUE", "_UXB_VALI64_VALUE", "_UXB_VALU64_VALUE", "_UXB_VALF32_VALUE", "_UXB_VALF64_VALUE"
             numberCall = 1
-        Case "STR", "VAL", "CLNG", "CINT", "FIX", "INT", "SGN", "ISNAN", "ISINF", "ISFINITE", "CSNG", "CDBL", "ROUND", "ROUND_EVEN", "ROUND_AWAY", "ROUND_TRUNC", "ROUND_FLOOR", "ROUND_CEIL", "ABS", "SQR", "SIN", "COS", "TAN", "ATN", "LOG", "EXP"
+        Case "RND", "RANDOMIZE", "STR", "VAL", "CLNG", "CINT", "FIX", "INT", "SGN", "ISNAN", "ISINF", "ISFINITE", "CSNG", "CDBL", "ROUND", "ROUND_EVEN", "ROUND_AWAY", "ROUND_TRUNC", "ROUND_FLOOR", "ROUND_CEIL", "ABS", "SQR", "SIN", "COS", "TAN", "ATN", "LOG", "EXP"
             numberCall = 1
         End Select
         For i = 1 To ins.operandCount - 1
@@ -707,7 +892,12 @@ Private Function UXBWasmTypedInstruction(ByRef m As MIRModule, ByRef ins As MIRI
             End If
             If numberId < 0 Then errText = "UXB_WASM_CALL_TARGET_UNBOUND: " & callName: Return ""
             s = "      i32.const " & LTrim(Str(numberId)) & Chr(10)
+            ' Preserve omitted versus explicit zero in the second host slot.
             For i = 1 To 4
+                If i = 2 AndAlso ins.operandCount = 2 AndAlso (callName = "RND" Or callName = "RANDOMIZE") Then
+                    s &= "      f64.const 1" & Chr(10)
+                    Continue For
+                End If
                 If i < ins.operandCount Then s &= UXBWasmTypedValue(ins.operands(i), "F64") Else s &= "      f64.const 0" & Chr(10)
             Next i
             s &= "      call $uxb_host_number4" & Chr(10)

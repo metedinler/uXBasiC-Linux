@@ -2,6 +2,7 @@
 #include "uxb_runtime_state.h"
 #include "uxb_runtime_print.h"
 #include "uxb_runtime_text.h"
+#include "grapheme_data.h"
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -54,6 +56,23 @@ thread_local std::array<std::string, 32> text_ring;
 thread_local std::size_t text_ring_index = 0;
 std::mutex file_mutex;
 std::unordered_map<int64_t, std::FILE*> files;
+// One-based byte positions for BINARY, one-based record numbers for RANDOM.
+// Accessed under file_mutex. A zero stride denotes a byte-addressed channel.
+int64_t record_width[256] = {};
+
+bool seek_record(std::FILE* file, int64_t channel, int64_t position) {
+    if (position == -1) return true;
+    const auto stride = std::max<int64_t>(1, record_width[channel]);
+    if (position < 1 || position - 1 > LONG_MAX / stride) return false;
+    return std::fseek(file, static_cast<long>((position - 1) * stride), SEEK_SET) == 0;
+}
+
+int64_t transfer_width(int64_t channel, int64_t bytes) {
+    const auto width = record_width[channel];
+    if (bytes == 0) bytes = width ? width : 4;
+    if (width && (bytes != width || bytes == 3)) return 0;
+    return bytes > 0 && bytes <= 4 ? bytes : 0;
+}
 std::mutex random_mutex;
 std::mt19937_64 random_engine{0x55584241534943ULL};
 
@@ -911,6 +930,93 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_randomize(int64_t seed) {
     return seed;
 }
 
+enum class LengthMode { Grapheme, Scalar, Ascii, Utf16 };
+
+static int64_t unicode_length(const char* value, LengthMode mode, std::u16string* wide = nullptr) {
+    const auto text = text_or_empty(value);
+    const auto* p = reinterpret_cast<const unsigned char*>(text.data());
+    const auto* end = p + text.size();
+    unsigned state = 0;
+    int64_t count = 0;
+    while (p != end) {
+        const unsigned lead = *p++;
+        if (lead >= 0x80 && (lead < 0xc2 || lead > 0xf4)) return __uxb_rt_runtime_error_exit("UXB_LEN_UTF8: invalid UTF-8");
+        const unsigned extra = lead < 0x80 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+        unsigned cp = lead & (0x7f >> (extra ? extra + 1 : 0));
+        for (unsigned i = 0; i < extra; ++i) {
+            if (p == end || (*p & 0xc0) != 0x80) return __uxb_rt_runtime_error_exit("UXB_LEN_UTF8: invalid UTF-8");
+            cp = (cp << 6) | (*p++ & 63);
+        }
+        if ((extra == 2 && cp < 0x800) || (extra == 3 && cp < 0x10000) ||
+            (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff) return __uxb_rt_runtime_error_exit("UXB_LEN_UTF8: invalid UTF-8");
+        if (wide) {
+            if (cp <= 0xffff) {
+                wide->push_back(static_cast<char16_t>(cp));
+            } else {
+                wide->push_back(static_cast<char16_t>(0xd800 + ((cp - 0x10000) >> 10)));
+                wide->push_back(static_cast<char16_t>(0xdc00 + (cp & 1023)));
+            }
+        }
+        if (mode == LengthMode::Ascii && cp > 127)
+            return __uxb_rt_runtime_error_exit("UXB_LEN_ASCII: LEN invalid selector or text encoding: ASCII");
+        if (mode != LengthMode::Grapheme) {
+            count += 1 + (mode == LengthMode::Utf16 && cp > 0xffff);
+            continue;
+        }
+        size_t lo = 0, hi = sizeof(gcbRanges) / sizeof(gcbRanges[0]);
+        while (lo + 1 < hi) {
+            const size_t mid = (lo + hi) / 2;
+            if ((gcbRanges[mid] >> 5) <= cp) lo = mid; else hi = mid;
+        }
+        const auto transition = gcbSteps[state * gcb_width + (gcbRanges[lo] & 31)];
+        count += transition & 1;
+        state = transition >> 1;
+    }
+    return count;
+}
+
+UXB_RT_API const void* UXB_RT_CDECL __uxb_rt_wstrptr(const char* value) {
+    // Node storage keeps references stable across rehashes. Never mutate a pinned string.
+    static std::mutex lock;
+    static std::unordered_map<std::string, std::u16string> pins;
+    std::lock_guard<std::mutex> guard(lock);
+    auto key = text_or_empty(value);
+    auto entry = pins.find(key);
+    if (entry == pins.end()) {
+        if (pins.size() >= 8192) {
+            __uxb_rt_runtime_error_exit("WSTRPTR: pin limit exceeded");
+            return nullptr;
+        }
+        std::u16string units;
+        unicode_length(value, LengthMode::Utf16, &units);
+        entry = pins.emplace(std::move(key), std::move(units)).first;
+    }
+    return entry->second.c_str();
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_graphemes(const char* value) {
+    return unicode_length(value, LengthMode::Grapheme);
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_cplen(const char* value) {
+    return unicode_length(value, LengthMode::Scalar);
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_asciilen(const char* value) {
+    return unicode_length(value, LengthMode::Ascii);
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_utf16len(const char* value) {
+    return unicode_length(value, LengthMode::Utf16);
+}
+
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_cpwidth(const char* value, int64_t offset) {
+    const auto text = text_or_empty(value);
+    if (offset < 0 || static_cast<size_t>(offset) >= text.size()) return 1;
+    const unsigned char lead = text[offset];
+    return lead < 192 ? 1 : lead < 224 ? 2 : lead < 240 ? 3 : 4;
+}
+
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_strlen(const char* value) { return static_cast<int64_t>(text_or_empty(value).size()); }
 // S-737: VAL metnin BASIC sayi onekini okur. Eskiden strtod/strtoll kullaniliyordu: "&H1F" 0 cikiyor,
 // "0x1F" 31 cikiyor ("0x" BASIC sayisi degil), "1d2" 1 cikiyordu; AST/MIR yorumlayicilari (FreeBASIC Val)
@@ -1491,7 +1597,7 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_mem_write_sequence(void* address, const
     return length;
 }
 
-UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_open(const char* path, const char* mode, int64_t channel, int64_t) {
+UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_open(const char* path, const char* mode, int64_t channel, int64_t recordLength) {
     // BASIC file channels are a closed public range: 1..255.  Accepting 0 or
     // an arbitrary positive key here made native x64 silently succeed where
     // AST/MIR correctly report UXB_FILE_ERR_BAD_CHANNEL (S-625).
@@ -1514,6 +1620,7 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_open(const char* path, const char*
         file = std::fopen(path, mode);
     }
     if (!file) { files.erase(channel); return 0; }
+    record_width[channel] = (mu == "RANDOM" || mu == "R") ? (recordLength > 0 ? recordLength : 4) : 0;
     files[channel] = file;
     return 1;
 }
@@ -1529,7 +1636,7 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_seek(int64_t channel, int64_t posi
     std::lock_guard<std::mutex> lock(file_mutex);
     std::FILE* file = channel_file(channel);
     if (!file) return -1;
-    if (position >= 0 && std::fseek(file, static_cast<long>(position), SEEK_SET) != 0) return -1;
+    if (!seek_record(file, channel, position)) return -1;
     return static_cast<int64_t>(std::ftell(file));
 }
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_eof(int64_t channel) {
@@ -1555,18 +1662,18 @@ UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_get(int64_t channel, int64_t posit
     std::lock_guard<std::mutex> lock(file_mutex);
     std::FILE* file = channel_file(channel);
     if (!file) return -1;
-    if (position >= 0 && std::fseek(file, static_cast<long>(position), SEEK_SET) != 0) return -1;
-    if (bytes <= 1) return std::fgetc(file);
-    int64_t value = 0;
-    const std::size_t count = static_cast<std::size_t>(std::min<int64_t>(bytes, sizeof(value)));
-    return std::fread(&value, 1, count, file) == count ? value : -1;
+    if (!seek_record(file, channel, position)) return -1;
+    const auto count = static_cast<std::size_t>(transfer_width(channel, bytes));
+    int32_t value = 0;
+    if (!count || std::fread(&value, 1, count, file) != count) return -1;
+    return value;
 }
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_put(int64_t channel, int64_t position, int64_t bytes, int64_t value) {
     std::lock_guard<std::mutex> lock(file_mutex);
     std::FILE* file = channel_file(channel);
     if (!file) return 0;
-    if (position >= 0 && std::fseek(file, static_cast<long>(position), SEEK_SET) != 0) return 0;
-    const std::size_t count = static_cast<std::size_t>(std::max<int64_t>(1, std::min<int64_t>(bytes, sizeof(value))));
+    if (!seek_record(file, channel, position)) return 0;
+    const auto count = static_cast<std::size_t>(transfer_width(channel, bytes));
     return std::fwrite(&value, 1, count, file) == count ? static_cast<int64_t>(count) : 0;
 }
 UXB_RT_API int64_t UXB_RT_CDECL __uxb_rt_file_delete(const char* path) { return path && std::remove(path) == 0 ? 1 : 0; }

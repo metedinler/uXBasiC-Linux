@@ -26,7 +26,7 @@ build uxb_bigfp bigfp/uxb_bigfp_mpfr -DUXB_HAVE_GMP "$src/bigfp/uxb_bigi_gmp.c" 
     -L"$out" -luxb_bigfp -Wl,-rpath,'$ORIGIN' -o "$out/bigfp_threads"
 "$out/bigfp_threads"
 python3 "$src/bigfp/tests/intervals.py" "$out/libuxb_bigfp.so"
-glib_flags=$(pkg-config --cflags --libs glib-2.0)
+glib_flags=${UXB_GLIB_FLAGS:-$(pkg-config --cflags --libs glib-2.0)}
 read -r -a glib_args <<< "$glib_flags"
 build uxcollections uxcollections/uxcollections_glib -include "$src/uxcollections/uxcollections.h" "${glib_args[@]}" -ldl -Wl,-rpath,'$ORIGIN'
 "${CC:-gcc}" -std=c11 -Wall -Werror "$here/../tests/uxcollections/uxcollections_dll_probe.c" \
