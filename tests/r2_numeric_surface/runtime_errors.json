@@ -1,4 +1,5 @@
 {
+  "empty_return": "9301",
   "find_start": "INSTR start must be >= 1",
   "list_missing": "LIST index out of range",
   "dict_missing": "DICT key not found",

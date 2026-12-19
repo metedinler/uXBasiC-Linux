@@ -238,9 +238,18 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     Dim slots(1 To span + extraSlots + model.globalVarCount + routines(fn).arity + 2) As UxbElfSlot
     Dim labels(1 To span) As UxbElfSlot
     Dim used As Integer, labelCount As Integer
+    Dim gosubDepth As Integer, resumeCases As String
     Dim frameWords As Integer, initCode As String, cleanup As String
     For i As Integer = firstIdx To endIdx-1
         With m.instructions(i)
+            If UXBMIRCanonicalId(m.instructions(i)) = UXB_OPID_MIR_GOSUB Then
+                If gosubDepth = 0 Then
+                    frameWords = UBound(slots) + 1
+                    gosubDepth = frameWords
+                    initCode &= "mov " & ElfMem(gosubDepth) & ", 0" & nl
+                End If
+                resumeCases &= "cmp rax, " & ElfNum(i) & nl & "je " & prefix & "_resume" & ElfNum(i) & nl
+            End If
             If UXBMIRCanonicalId(m.instructions(i)) = UXB_OPID_MIR_LABEL Then
                 Dim labelName As String = .resultName
                 If labelName = "" AndAlso .operandCount = 1 Then labelName = .operands(0)
@@ -410,7 +419,24 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             End If
             If argc <> 0 Then Return 0
             code &= "xor eax, eax" & nl
+        Case UXB_OPID_MIR_GOSUB
+            If argc <> 1 OrElse gosubDepth = 0 Then Return 0
+            Dim subLabel As Integer = ElfFind(labels(), labelCount, ins->operands(0))
+            If subLabel = 0 Then Return 0
+            ' Push only an instruction number. Keep SysV alignment at every depth.
+            code &= "cmp " & ElfMem(gosubDepth) & ", 4096" & nl & "jae .Lgosub_limit" & nl
+            code &= "inc " & ElfMem(gosubDepth) & nl & "sub rsp, 16" & nl
+            code &= "mov QWORD PTR [rsp], " & ElfNum(i) & nl & "jmp " & blockPrefix & ElfNum(subLabel) & nl
+            code &= prefix & "_resume" & ElfNum(i) & ":" & nl
+            Continue For
         Case UXB_OPID_MIR_RETURN
+            If gosubDepth Then
+                code &= "cmp " & ElfMem(gosubDepth) & ", 0" & nl & "jne " & prefix & "_gosub_return" & nl
+            End If
+            If fn = 0 AndAlso ins->sourceTag = UXB_SOURCE_RETURN Then
+                code &= "jmp .Lgosub_empty" & nl
+                Continue For
+            End If
             If fn = 0 Then
                 If argc > 1 OrElse (argc = 1 AndAlso ins->operands(0) <> "__result__") Then Return 0
                 code &= "jmp .Lexit" & nl
@@ -842,6 +868,10 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
     If ElfIsFloat(routines(fn).carrier) Then body &= "movq xmm0, rax" & nl
     If routines(fn).carrier = UXB_TID_F32 Then body &= "cvtsd2ss xmm0, xmm0" & nl
     body &= "leave" & nl & "ret" & nl
+    If gosubDepth Then
+        body &= prefix & "_gosub_return:" & nl & "dec " & ElfMem(gosubDepth) & nl
+        body &= "mov rax, [rsp]" & nl & "add rsp, 16" & nl & resumeCases & "jmp .Lgosub_empty" & nl
+    End If
     Return 1
 End Function
 
@@ -893,6 +923,8 @@ Private Function UXBEmitElf64(ByRef model As MIRModule, ByRef m As UXBSemanticTo
     End If
     If usesModulo Then ElfEmitError f, ".Lmodzero", "modulo by zero"
     If InStr(body, ".Llist_index") Then ElfEmitError f, ".Llist_index", "LIST index out of range"
+    If InStr(body, ".Lgosub_limit") Then ElfEmitError f, ".Lgosub_limit", "MIR GOSUB stack limit exceeded"
+    If InStr(body, ".Lgosub_empty") Then ElfEmitError f, ".Lgosub_empty", "RETURN used without GOSUB (9301)"
     If InStr(body, ".Ldict_key") Then ElfEmitError f, ".Ldict_key", "DICT key not found"
     If InStr(body, ".Lfile_failure") Then ElfEmitError f, ".Lfile_failure", "file operation failed"
     If InStr(body, ".Lcoll_failure") Then ElfEmitError f, ".Lcoll_failure", "invalid collection operation"

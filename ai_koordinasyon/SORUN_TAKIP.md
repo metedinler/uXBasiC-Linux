@@ -13694,3 +13694,24 @@ Tarama dispatch 0, arşiv 609, diğer 25 eşleşme bildirdi.
 Bir GOSUB çağrısından dönüşün ardından ikinci bir RETURN çalışırsa
 WASM yalnız unreachable tuzağı veriyor. AST, MIR ve JS 9301 bildiriyor.
 Linux 337 ELF64 henüz GOSUB üretemiyor.
+
+### KAPSAM-190 • Linux 339 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_339.tsv) içinde ELF64 için 309 SAMPLE_PASS,
+15 REMOVED_PASS, 73 FAIL, 23 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4481/4520 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 904/904,
+ELF64 865/904. Linux 337 ile ortak 4505 kontrolde kayıp veya gerileme yok.
+labels ELF64 düzeldi. Üç yeni örneğin 15 kontrolü geçti.
+
+### KAPSAM-202 • GOSUB dönüş yığını • Doğrulandı
+
+ELF64 artık dönüş noktalarını yordam başına sayısal komut indisleriyle
+saklıyor. Yordam çağrısı başına 4096 etkin GOSUB sınırı var. Bu sınırın
+aşılması diğer motorlarla karşılaştırılmadı. İç içe GOSUB ve GOTO ile
+hedefe geçiş sınandı. Ana programda GOSUB yoksa açık RETURN derleme
+aşamasında 9301 ile reddedildi. Geçerli dönüşün ardından bir kez daha
+RETURN çalıştırıldığında beş yol da 9301 verdi. WASM artık bu durumda
+genel tuzaktan önce host_call4 ile tanıyı iletiyor.
+Paket koşusu 15/15, bağımsız ELF64 koşusu 379/379 geçti. Paket ikilisi
+R2 koşusundakiyle aynı. Sayısal IR, bellek, FFI ve iki semantik kontrol
+geçti. Metin taraması dispatch 0, arşiv 609 ve diğer 25 eşleşme bildirdi.

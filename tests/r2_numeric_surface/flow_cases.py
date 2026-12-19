@@ -791,3 +791,7 @@ for fp_kind, examples in (
         "integer operands required",
     )
     SYNTAX[fp_kind] = (*examples, rejection)
+
+SYNTAX["GOSUB"] += ("nested_sub", "empty_return")
+SYNTAX["RETURN"] += ("nested_sub", "empty_return", "bare_return_no_gosub")
+REJECTIONS["bare_return_no_gosub"] = ("RETURN", "RETURN used without GOSUB (9301)")

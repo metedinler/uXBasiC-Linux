@@ -587,9 +587,12 @@ Private Function UXBWasmEmitOneInstruction(ByRef module As MIRModule, ByRef ins 
             outText &= "        (local.set $__pc (i32.load (global.get $__gosub_sp)))" & Chr(10)
             outText &= "        br $dispatch))" & Chr(10)
             ' S-537: ana programda (MAIN) kaynak RETURN'u yalniz bir GOSUB'tan doner; yigin bossa sessizce bitmek yerine
-            ' acik calisma ani hatasidir (WASM'da tuzak: unreachable; GOSUB yigin tasmasi da ayni yolu kullanir).
+            ' acik calisma ani hatasidir. Host 9301 tanisini verir.
             If gWasmValueFunction <> 0 Then
-                If UCase(Trim(gWasmValueFunction->name)) = "MAIN" Then outText &= "      unreachable" & Chr(10)
+                If UCase(Trim(gWasmValueFunction->name)) = "MAIN" Then
+                    outText &= "      (drop (call $uxb_host_call4 (i32.const 9301) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))" & Chr(10)
+                    outText &= "      unreachable" & Chr(10)
+                End If
             End If
         End If
         ' S-085: the result local has the function's return carrier (i64 for 64-bit integer returns).

@@ -73,6 +73,7 @@ Function UXBWasmRuntimeBridgeJs(ByRef moduleValue As MIRModule) As String
     s &= "    case " & Str(UXB_RAT_GE) & ": {const x=rat(a),y=rat(b);return x[0]*y[1]>=y[0]*x[1]?-1:0;}" & Chr(10)
     s &= "    case 1000: if(globalThis.ux&&globalThis.ux.println) { globalThis.ux.println(); advanceWasmCursor('\n'); } else write((typeof process!=='undefined'&&process.platform==='win32')?'\r\n':'\n'); return 0;" & Chr(10)
     ' S-776 (2026-12-12): under node the PRINT line end is the platform newline (CRLF on Windows), as on AST/MIR/native.
+    s &= "    case 9301: throw new Error('RETURN used without GOSUB (9301)');" & Chr(10)
     s &= "    case 1001: write(' '.repeat(14-(printColumn%14))); return 0; case 1002: write(' '); return 0;" & Chr(10)
     s &= "    case 3: { const d=new Date(); return (d.getHours()*3600+d.getMinutes()*60+d.getSeconds())|0; } case 4: return uxbRng.u32()|0; case 5: uxbRng.seed(c ? (BigInt(b >>> 0) << 32n) | BigInt(a >>> 0) : a); return a|0;" & Chr(10)
     s &= "    case " & Str(UXB_WASM_CONSOLE_GETKEY) & ": if (typeof globalThis.uxbKeyInput?.getkey !== ""function"") throw new Error(""GETKEY requires synchronous keyboard input""); return globalThis.uxbKeyInput.getkey() & 255;" & Chr(10)

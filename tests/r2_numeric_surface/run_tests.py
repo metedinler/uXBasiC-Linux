@@ -46,7 +46,7 @@ def main():
     manifest = ROOT / "manifests/library_types/uxmath/rational.library_type.json"
     (positive / manifest.name).write_bytes(manifest.read_bytes())
     positives = ["radix", "radix_signed", "radix_wide", "unary", "edges", "text", "conversions", "special", "select", "flow", "types", "round", "round_ties", "each", "static_each", "cplen", "lengths", "bounds", "find", "find_bytes", "find_nul", "val", "valn", "branches", "named", "routines", "void_call", "space", "tipn", "grapheme", "list", "dict", "set",
-                 "typed_list", "typed_set", "typed_dict", "conditional", "steps", "labels", "inline",
+                 "typed_list", "typed_set", "typed_dict", "conditional", "steps", "labels", "nested_sub", "inline",
                  "catch_full", "catch_short", "catch_range", "catch_fields", "catch_filters", "catch_scalar", "catch_nested",
                  "layout", "records", "rotations", "rotation_widths", "assertions", "optional", "bigi", "bigi_ops", "bigi_boundary", "bigi_initializer", "bigi_zero",
                  "contracts", "f80", "f128", "brackets", "literal_nested", "literal_dict", "literal_set",
@@ -82,7 +82,7 @@ def main():
     for stem in ("atomic_methods", "lock_exit_paths", "lock_goto_exit", "continue_lock", *failures):
         family = "compiler_consolidation" if stem == "continue_lock" else "task_sync"
         folder = fixture_root.parent / family
-        if stem in ("lib_zero", "lib_divzero", "list_missing", "dict_missing", "find_start"):
+        if stem in ("empty_return", "lib_zero", "lib_divzero", "list_missing", "dict_missing", "find_start"):
             folder = fixture_root
         src = folder / (stem + ".uxb")
         (positive / src.name).write_bytes(src.read_bytes())

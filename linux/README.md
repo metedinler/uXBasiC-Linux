@@ -640,3 +640,9 @@ This suite does not establish automatic synchronization of shared data.
 Run `linux/test_text_each.sh` for UTF-8 FOR EACH and DO EACH, nested and
 empty loops, BREAK VALUE and array regression coverage. Like the MIR
 interpreter, ELF64 captures string bytes on entry and iterates by code point.
+
+### GOSUB
+
+Run `linux/test_gosub.sh` for labels, nested GOSUB and error 9301 after
+an extra RETURN. Linux ELF64 uses a per-routine stack of continuation
+numbers and checks a limit of 4096 active GOSUB calls per invocation.

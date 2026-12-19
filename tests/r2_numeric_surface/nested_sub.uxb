@@ -1,0 +1,14 @@
+DIM n AS I32 = 1
+GOSUB outerSub
+GOSUB innerSub
+GOTO done
+outerSub:
+n += 2
+GOSUB innerSub
+PRINT n
+RETURN
+innerSub:
+n *= 3
+RETURN
+done:
+PRINT n
