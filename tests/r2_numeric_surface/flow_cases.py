@@ -718,7 +718,22 @@ REJECTIONS.update({
     "internal_error": ("DIM x AS TYPE_ERROR", "unknown type: TYPE_ERROR"),
 })
 
-SYNTAX["ATOMIC"] = ("atomic_methods", "atomic_bool_add", "atomic_string")
+# Independent oracle for all six ATOMIC member signatures.
+ATOMIC_BAD_CALLS = {
+    "LOAD(3)": 0, "STORE()": 1, "ADD(1,2)": 1, "SUB()": 1,
+    "EXCHANGE()": 1, "CAS(1)": 2,
+}
+atomic_negatives = []
+for expression, count in ATOMIC_BAD_CALLS.items():
+    method = expression.split("(")[0]
+    case = "atomic_arity_" + method.lower()
+    REJECTIONS[case] = (f"DIM ATOMIC counter AS I64 = 2\nPRINT counter.{expression}",
+                        f"ATOMIC COUNTER.{method} {count} arguman ister")
+    atomic_negatives.append(case)
+REJECTIONS["atomic_unknown"] = ("DIM ATOMIC counter AS I64 = 2\nPRINT counter.INVALID()",
+                                "bilinmeyen metot: INVALID")
+SYNTAX["ATOMIC"] = ("atomic_methods", "atomic_bool_add", "atomic_string",
+                    "atomic_unknown", *atomic_negatives)
 SYNTAX["MUTEX"] = ("mutex_local", "lock_distinct", "mutex_relock")
 SYNTAX["LOCK"] = ("continue_lock", "lock_exit_paths", "lock_goto_exit", "lock_distinct",
                   "lock_repeat", "lock_local", "lock_undeclared")

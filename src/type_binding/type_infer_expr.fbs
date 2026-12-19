@@ -1,3 +1,4 @@
+#include once "../mir/mir_atomic_service.bi"
 #include once "../parser/ast_kind_index.fbs"
 #include once "../mir/mir_opcode_id.fbs"
 #ifndef UXB_TYPE_INFER_EXPR_FBS
@@ -857,17 +858,16 @@ End Function
 
 ' TASK/TASKGROUP alicili uye (metot ya da alan) tipi. 1 = cozuldu (typeOut dolu), 0 = TASK alicisi degil.
 Private Function UXBStep3TaskMemberType(ByRef ps As ParseState, ByVal receiverNode As Integer, ByRef receiverTypeCanon As String, ByRef memberRaw As String, ByRef typeOut As String) As Integer
-    Dim member As String
-    member = UCase(Trim(memberRaw))
+    Dim memberKey As Integer = UXBExactOpcodeId(UCase(Trim(memberRaw)))
     If receiverTypeCanon = TYPE_TASK Then
-        Select Case member
-        Case "STATUS", "ERRORTEXT"
+        Select Case memberKey
+        Case UXB_KEY_MEMBER_STATUS, UXB_KEY_MEMBER_ERRORTEXT
             typeOut = TYPE_STRING
             Return 1
-        Case "WAIT", "CANCEL"
+        Case UXB_KEY_MEMBER_WAIT, UXB_KEY_MEMBER_CANCEL
             typeOut = TYPE_VOID
             Return 1
-        Case "RESULT", "JOIN"
+        Case UXB_KEY_MEMBER_RESULT, UXB_KEY_MEMBER_JOIN
             Dim isTask As Integer
             Dim resultType As String
             resultType = UXBTaskExprResultType(ps, receiverNode, isTask)
@@ -881,8 +881,8 @@ Private Function UXBStep3TaskMemberType(ByRef ps As ParseState, ByVal receiverNo
         Return 0
     End If
     If receiverTypeCanon = TYPE_TASKGROUP Then
-        Select Case member
-        Case "ADD", "JOIN"
+        Select Case memberKey
+        Case UXB_OPID_ADD, UXB_KEY_MEMBER_JOIN
             typeOut = TYPE_VOID
             Return 1
         End Select
@@ -934,15 +934,14 @@ Function UXBAtomicMemberType(ByRef ps As ParseState, ByVal receiverNode As Integ
     If rk <> UXB_AST_KIND_IDENTIFIER And rk <> UXB_AST_KIND_LONG_IDENTIFIER Then Return 0
     Dim decl As Integer = UXBAtomicDeclFor(ps, ps.ast.nodes(receiverNode).value, receiverNode)
     If decl = -1 Then Return 0
-    Select Case UCase(Trim(memberRaw))
-    Case "LOAD", "STORE", "ADD", "SUB", "EXCHANGE"
-        typeOut = UXBStep3TypeCanonical(UXBAtomicDeclType(ps, decl))
-        Return 1
-    Case "CAS"
+    Dim service As Integer = UXBAtomicMemberService(memberRaw)
+    If service = UXB_MIR_ATOMIC_NONE Then Return 0
+    If service = UXB_MIR_ATOMIC_CAS Then
         typeOut = TYPE_I32
-        Return 1
-    End Select
-    Return 0
+    Else
+        typeOut = UXBStep3TypeCanonical(UXBAtomicDeclType(ps, decl))
+    End If
+    Return 1
 End Function
 
 Private Function UXBStep3InferMethodCallReturnType(ByRef ps As ParseState, ByVal callNodeIdx As Integer, ByRef callNameRaw As String, ByRef typeOut As String, ByRef errText As String) As Integer

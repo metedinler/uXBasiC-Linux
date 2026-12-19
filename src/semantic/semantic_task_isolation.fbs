@@ -1,3 +1,4 @@
+#include once "../mir/mir_atomic_service.bi"
 #include once "../mir/mir_opcode_id.fbs"
 #include once "../parser/ast_kind_index.fbs"
 #ifndef UXB_SEMANTIC_TASK_ISOLATION_FBS
@@ -1201,12 +1202,8 @@ Function StiValidateAtomic(ByRef ps As ParseState, ByRef errText As String) As I
             argc += 1
             a = ps.ast.nodes(a).nextSibling
         Loop
-        Dim want As Integer = -1
-        Select Case member
-        Case "LOAD": want = 0
-        Case "STORE", "ADD", "SUB", "EXCHANGE": want = 1
-        Case "CAS": want = 2
-        End Select
+        Dim atomicService As Integer = UXBAtomicMemberService(member)
+        Dim want As Integer = UXBAtomicMemberArity(atomicService)
         Dim whereText As String = " -- satir " & LTrim(Str(ps.ast.nodes(i).lineNo))
         Dim vn As String = UCase(Trim(ps.ast.nodes(recv).value))
         If want = -1 Then
@@ -1217,7 +1214,7 @@ Function StiValidateAtomic(ByRef ps As ParseState, ByRef errText As String) As I
             errText = "semantic: ATOMIC " & vn & "." & member & " " & LTrim(Str(want)) & " arguman ister" & whereText
             Return 0
         End If
-        If (member = "ADD" Or member = "SUB") AndAlso StiAtomicTypeKind(UXBAtomicDeclType(ps, decl)) = 2 Then
+        If (atomicService = UXB_MIR_ATOMIC_ADD Or atomicService = UXB_MIR_ATOMIC_SUB) AndAlso StiAtomicTypeKind(UXBAtomicDeclType(ps, decl)) = 2 Then
             errText = "semantic: ATOMIC " & vn & "." & member & ": BOOLEAN uzerinde aritmetik yok (STORE/EXCHANGE/CAS kullanin)" & whereText
             Return 0
         End If

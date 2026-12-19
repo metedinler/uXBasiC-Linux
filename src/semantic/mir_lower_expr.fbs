@@ -1,3 +1,4 @@
+#include once "../mir/mir_atomic_service.bi"
 #include once "../mir/mir_memory_width.bi"
 #include once "../common/integer_magnitude.bi"
 #include once "../mir/mir_collection_service.bi"
@@ -981,30 +982,31 @@ End Function
 Private Function MIRLowerTaskMember(ByRef ps As ParseState, ByVal receiverIdx As Integer, ByRef receiverKind As String, ByRef memberRaw As String, ByVal argsParentIdx As Integer, ByVal isMethod As Integer, ByRef module As MIRModule, ByVal fnIdx As Integer, ByRef blkIdx As Integer, ByRef tempSeed As Integer, ByRef valueNameOut As String, ByRef errText As String) As Integer
     Dim member As String
     member = UCase(Trim(memberRaw))
+    Dim memberKey As Integer = UXBExactOpcodeId(member)
     Dim callName As String
     Dim wantArgs As Integer = 0
     Dim resultMeta As String
 
     If receiverKind = "TASK" Then
         If isMethod <> 0 Then
-            Select Case member
-            Case "WAIT": callName = "TASK_WAIT"
-            Case "JOIN": callName = "TASK_JOIN"
-            Case "CANCEL": callName = "TASK_CANCEL"
+            Select Case memberKey
+            Case UXB_KEY_MEMBER_WAIT: callName = "TASK_WAIT"
+            Case UXB_KEY_MEMBER_JOIN: callName = "TASK_JOIN"
+            Case UXB_KEY_MEMBER_CANCEL: callName = "TASK_CANCEL"
             End Select
         Else
-            Select Case member
-            Case "STATUS": callName = "TASK_STATUS": resultMeta = "STRING"
-            Case "RESULT": callName = "TASK_RESULT"
-            Case "ERRORTEXT": callName = "TASK_ERROR": resultMeta = "STRING"
+            Select Case memberKey
+            Case UXB_KEY_MEMBER_STATUS: callName = "TASK_STATUS": resultMeta = "STRING"
+            Case UXB_KEY_MEMBER_RESULT: callName = "TASK_RESULT"
+            Case UXB_KEY_MEMBER_ERRORTEXT: callName = "TASK_ERROR": resultMeta = "STRING"
             End Select
         End If
     Else
         If isMethod <> 0 Then
-            Select Case member
-            Case "ADD": callName = "TASK_GROUP_ADD": wantArgs = 1
-            Case "JOIN": callName = "TASK_GROUP_JOIN"
-            Case "JOINALL"
+            Select Case memberKey
+            Case UXB_OPID_ADD: callName = "TASK_GROUP_ADD": wantArgs = 1
+            Case UXB_KEY_MEMBER_JOIN: callName = "TASK_GROUP_JOIN"
+            Case UXB_KEY_MEMBER_JOINALL
                 errText = "mir: TASKGROUP.JOINALL() henuz desteklenmiyor (S-147: LIST sonuc sozlesmesi) -- TASKGROUP.JOIN() ile bekleyip her uyenin .RESULT alanini okuyun"
                 Return 0
             End Select
@@ -1030,7 +1032,7 @@ Private Function MIRLowerTaskMember(ByRef ps As ParseState, ByVal receiverIdx As
     End If
 
     ' JOIN/RESULT: TASK OF <tip> ise sonuc o tipte (S-149); tipsiz TASK'ta metadata yok.
-    If callName = "TASK_JOIN" Or callName = "TASK_RESULT" Then
+    If receiverKind = "TASK" AndAlso (memberKey = UXB_KEY_MEMBER_JOIN OrElse memberKey = UXB_KEY_MEMBER_RESULT) Then
         Dim isTask As Integer
         Dim declared As String
         declared = UXBTaskExprResultType(ps, receiverIdx, isTask)
@@ -1067,13 +1069,14 @@ Private Function MIRLowerAtomicMember(ByRef ps As ParseState, ByVal callIdx As I
     handledOut = 1
     Dim member As String = UCase(MIRMethodLeafName(Trim(ps.ast.nodes(callIdx).value)))
     Dim resultMeta As String = MIRCanonicalTypeName(UXBAtomicDeclType(ps, decl))
-    If member = "CAS" Then resultMeta = "I32"
+    Dim atomicId As Integer = UXBAtomicMemberService(member)
+    If atomicId = UXB_MIR_ATOMIC_CAS Then resultMeta = "I32"
     Dim ops(0 To 3) As String
     ops(0) = "ATOMIC_" & member
     ops(1) = Trim(ps.ast.nodes(recv).value)
     Dim argc As Integer = MIRChildCount(ps, callIdx)
-    If argc > 2 Then
-        errText = "mir: ATOMIC ." & member & " en fazla 2 arguman alir"
+    If atomicId = UXB_MIR_ATOMIC_NONE OrElse argc <> UXBAtomicMemberArity(atomicId) Then
+        errText = "mir: invalid ATOMIC member or arity: " & member
         Return 0
     End If
     Dim i As Integer

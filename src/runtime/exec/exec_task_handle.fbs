@@ -1,3 +1,4 @@
+#include once "../../mir/mir_atomic_service.bi"
 #include once "../../mir/mir_opcode_id.fbs"
 #include once "../../parser/ast_kind_index.fbs"
 ' S-030: TASK / TASKGROUP calisma zamani tutamaclari -- AST yorumlayicisi (`run`).
@@ -760,6 +761,11 @@ Function ExecInvokeAtomicMember(ByRef ps As ParseState, ByRef es As ExecState, B
     Dim vn As String = Trim(ps.ast.nodes(recvIdx).value)
     Dim cur As ExecValue
     Dim argc As Integer = ExecChildCount(ps, callNodeIdx)
+    Dim atomicId As Integer = UXBAtomicMemberService(methodName)
+    If atomicId = UXB_MIR_ATOMIC_NONE OrElse argc <> UXBAtomicMemberArity(atomicId) Then
+        errText = "exec: invalid ATOMIC member or arity: " & methodName
+        Return 0
+    End If
     Dim argv(0 To 1) As ExecValue
     Dim i As Integer
     For i = 0 To argc - 1
@@ -772,31 +778,30 @@ Function ExecInvokeAtomicMember(ByRef ps As ParseState, ByRef es As ExecState, B
         errText = "exec: ATOMIC degisken okunamadi: " & vn
         Return 0
     End If
-    Dim m As String = UCase(Trim(methodName))
     Dim nv As ExecValue
     Dim raw As ExecValue
-    Select Case m
-    Case "LOAD"
+    Select Case atomicId
+    Case UXB_MIR_ATOMIC_LOAD
         valueOut = cur
-    Case "STORE", "EXCHANGE"
+    Case UXB_MIR_ATOMIC_STORE, UXB_MIR_ATOMIC_EXCHANGE
         If ExecApplyDeclaredType(argv(0), declType, nv, errText) = 0 Then Return 0
         ExecSetVarValue es, vn, nv
-        If m = "STORE" Then valueOut = nv Else valueOut = cur
-    Case "ADD", "SUB"
+        If atomicId = UXB_MIR_ATOMIC_STORE Then valueOut = nv Else valueOut = cur
+    Case UXB_MIR_ATOMIC_ADD, UXB_MIR_ATOMIC_SUB
         ExecValueInit raw
         If isFloat <> 0 Then
             Dim df As Double = ExecValueToFloat(argv(0))
-            If m = "SUB" Then df = -df
+            If atomicId = UXB_MIR_ATOMIC_SUB Then df = -df
             ExecValueSetFloat raw, ExecValueToFloat(cur) + df
         Else
             Dim di As LongInt = ExecValueToInteger(argv(0))
-            If m = "SUB" Then di = -di
+            If atomicId = UXB_MIR_ATOMIC_SUB Then di = -di
             ExecValueSetInteger raw, ExecValueToInteger(cur) + di
         End If
         If ExecApplyDeclaredType(raw, declType, nv, errText) = 0 Then Return 0
         ExecSetVarValue es, vn, nv
         valueOut = nv
-    Case "CAS"
+    Case UXB_MIR_ATOMIC_CAS
         Dim ex As ExecValue
         If ExecApplyDeclaredType(argv(0), declType, ex, errText) = 0 Then Return 0
         Dim eq As Integer
@@ -813,7 +818,7 @@ Function ExecInvokeAtomicMember(ByRef ps As ParseState, ByRef es As ExecState, B
         ExecValueSetInteger raw, IIf(eq <> 0, -1, 0)
         If ExecApplyDeclaredType(raw, "I32", valueOut, errText) = 0 Then Return 0
     Case Else
-        errText = "exec: ATOMIC '" & UCase(vn) & "' uzerinde bilinmeyen metot: " & m
+        errText = "exec: ATOMIC '" & UCase(vn) & "' uzerinde bilinmeyen metot: " & methodName
         Return 0
     End Select
     Return 1
@@ -1055,8 +1060,7 @@ End Function
 
 ' TASK/TASKGROUP alan OKUMASI: .STATUS / .RESULT / .ERRORTEXT (FIELD_EXPR).
 Private Function ExecReadTaskField(ByRef kindText As String, ByVal handleId As Integer, ByRef fieldName As String, ByRef valueOut As ExecValue, ByRef errText As String) As Integer
-    Dim f As String
-    f = UCase(Trim(fieldName))
+    Dim fieldKey As Integer = UXBExactOpcodeId(UCase(Trim(fieldName)))
 
     If kindText <> "TASK" Then
         errText = "exec: TASKGROUP uzerinde alan yok: " & fieldName
@@ -1064,8 +1068,8 @@ Private Function ExecReadTaskField(ByRef kindText As String, ByVal handleId As I
     End If
 
     ExecWorkerRefresh handleId, 0, 0
-    Select Case f
-    Case "STATUS"
+    Select Case fieldKey
+    Case UXB_KEY_MEMBER_STATUS
         ExecValueInit valueOut
         valueOut.valueType = EXEC_VT_STRING
         If handleId = 0 Then
@@ -1076,7 +1080,7 @@ Private Function ExecReadTaskField(ByRef kindText As String, ByVal handleId As I
         End If
         Return 1
 
-    Case "ERRORTEXT"
+    Case UXB_KEY_MEMBER_ERRORTEXT
         ExecValueInit valueOut
         valueOut.valueType = EXEC_VT_STRING
         If handleId = 0 Then
@@ -1087,7 +1091,7 @@ Private Function ExecReadTaskField(ByRef kindText As String, ByVal handleId As I
         End If
         Return 1
 
-    Case "RESULT"
+    Case UXB_KEY_MEMBER_RESULT
         If handleId = 0 Then
             errText = "exec: TASK.RESULT: bos (NULL) gorev tutamaci"
             Return 0
@@ -1108,13 +1112,12 @@ End Function
 ' TASK/TASKGROUP metot CAGRISI: .WAIT()/.JOIN()/.CANCEL() (TASK),
 ' .ADD()/.JOIN()/.JOINALL() (TASKGROUP) (dotted CALL_EXPR).
 Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecState, ByRef kindText As String, ByVal handleId As Integer, ByRef methodName As String, ByVal callNodeIdx As Integer, ByRef valueOut As ExecValue, ByRef errText As String) As Integer
-    Dim m As String
-    m = UCase(Trim(methodName))
+    Dim methodKey As Integer = UXBExactOpcodeId(UCase(Trim(methodName)))
     ExecValueInit valueOut
 
     If kindText = "TASK" Then
-        Select Case m
-        Case "WAIT"
+        Select Case methodKey
+        Case UXB_KEY_MEMBER_WAIT
             If ExecChildCount(ps, callNodeIdx) <> 0 Then
                 errText = "exec: TASK.WAIT() arguman almaz"
                 Return 0
@@ -1126,7 +1129,7 @@ Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecSt
             If ExecTaskRunIfDeferred(ps, es, handleId, errText) = 0 Then Return 0
             Return 1
 
-        Case "CANCEL"
+        Case UXB_KEY_MEMBER_CANCEL
             ExecWorkerRefresh handleId, 0, 1
             If ExecChildCount(ps, callNodeIdx) <> 0 Then
                 errText = "exec: TASK.CANCEL() arguman almaz"
@@ -1146,7 +1149,7 @@ Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecSt
             ' PENDING yakalayamaz -- belgelenmis Faz 1 siniri (bkz. dosya basi).
             Return 1
 
-        Case "JOIN"
+        Case UXB_KEY_MEMBER_JOIN
             If ExecChildCount(ps, callNodeIdx) <> 0 Then
                 errText = "exec: TASK.JOIN() arguman almaz"
                 Return 0
@@ -1165,8 +1168,8 @@ Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecSt
     End If
 
     If kindText = "TASKGROUP" Then
-        Select Case m
-        Case "ADD"
+        Select Case methodKey
+        Case UXB_OPID_ADD
             If ExecChildCount(ps, callNodeIdx) <> 1 Then
                 errText = "exec: TASKGROUP.ADD(gorev) tam bir arguman ister"
                 Return 0
@@ -1198,7 +1201,7 @@ Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecSt
             grpRec.memberCount += 1
             Return 1
 
-        Case "JOIN"
+        Case UXB_KEY_MEMBER_JOIN
             If ExecChildCount(ps, callNodeIdx) <> 0 Then
                 errText = "exec: TASKGROUP.JOIN() arguman almaz"
                 Return 0
@@ -1222,7 +1225,7 @@ Private Function ExecInvokeTaskMember(ByRef ps As ParseState, ByRef es As ExecSt
             Next gi
             Return 1
 
-        Case "JOINALL"
+        Case UXB_KEY_MEMBER_JOINALL
             errText = "exec: TASKGROUP.JOINALL() henuz desteklenmiyor (Faz 1 siniri) -- TASKGROUP.JOIN() ile bekleyip her uyenin .RESULT alanini okuyun"
             Return 0
 

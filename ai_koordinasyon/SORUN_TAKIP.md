@@ -13947,3 +13947,13 @@ Sayısal IR testine 15 doğrulama eklendi. Dış servis numaraları, eş adlar,
 büyük/küçük harf davranışı ve bilinmeyen üye reddi sınandı. Linux 361 ile
 karşılaştırılan 4760 kontrol geçti. R2 tablosu Linux 360 ile aynı.
 Bağımsız ELF64 379/379, paket REF 55/55 ve sayısal IR denetimleri geçti.
+
+### KAPSAM-215 — Linux 365 TASK ve ATOMIC üye seçimi
+
+TASK ve TASKGROUP için yedi üye ortak sayısal anahtarlara bağlandı.
+ATOMIC üyesi ve argüman sayısı AST, tür bağlama, semantik denetim ve MIR
+üretiminde ortak servisle kontrol ediliyor. Altı hatalı argüman sayısı ve
+bir bilinmeyen üye beş motorda beklenen tanıyla reddedildi (35/35).
+AST, MIR, JS, WASM ve ELF64 için 959'ar kontrol geçti (4795/4795).
+Linux 363'e göre kayıp ve gerileme yok. Bağımsız ELF64 379/379,
+paket REF 55/55 ve sayısal IR denetimleri geçti. R2 eşlemesi değişmedi.
