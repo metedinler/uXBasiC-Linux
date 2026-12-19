@@ -1,3 +1,4 @@
+#include once "mir_opcode_id.fbs"
 #ifndef UXB_MIR_ATOMIC_BI
 #define UXB_MIR_ATOMIC_BI
 Enum UXBMIRAtomicOp
@@ -10,16 +11,20 @@ Enum UXBMIRAtomicOp
     UXB_MIR_ATOMIC_CAS
 End Enum
 
-Private Function UXBMIRAtomicService(ByRef nameText As String) As Integer
-    Select Case nameText
-    Case "ATOMIC_LOAD": Return UXB_MIR_ATOMIC_LOAD
-    Case "ATOMIC_STORE": Return UXB_MIR_ATOMIC_STORE
-    Case "ATOMIC_ADD": Return UXB_MIR_ATOMIC_ADD
-    Case "ATOMIC_SUB": Return UXB_MIR_ATOMIC_SUB
-    Case "ATOMIC_EXCHANGE": Return UXB_MIR_ATOMIC_EXCHANGE
-    Case "ATOMIC_CAS": Return UXB_MIR_ATOMIC_CAS
+Private Function UXBMIRAtomicServiceByKey(ByVal keyId As Integer) As Integer
+    Select Case keyId
+    Case UXB_OP_LEGACY_ATOMIC_LOAD: Return UXB_MIR_ATOMIC_LOAD
+    Case UXB_OP_LEGACY_ATOMIC_STORE: Return UXB_MIR_ATOMIC_STORE
+    Case UXB_OP_LEGACY_ATOMIC_ADD: Return UXB_MIR_ATOMIC_ADD
+    Case UXB_OP_LEGACY_ATOMIC_SUB: Return UXB_MIR_ATOMIC_SUB
+    Case UXB_OP_LEGACY_ATOMIC_EXCHANGE: Return UXB_MIR_ATOMIC_EXCHANGE
+    Case UXB_OP_LEGACY_ATOMIC_CAS: Return UXB_MIR_ATOMIC_CAS
     End Select
     Return UXB_MIR_ATOMIC_NONE
+End Function
+
+Private Function UXBMIRAtomicService(ByRef nameText As String) As Integer
+    Return UXBMIRAtomicServiceByKey(UXBExactOpcodeId(nameText))
 End Function
 
 Private Function UXBMIRAtomicOperandCount(ByVal service As Integer) As Integer

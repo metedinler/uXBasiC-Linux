@@ -594,17 +594,17 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 Continue For
             End If
             Dim builtinId As Integer = UXBExactOpcodeId(ins->operands(0))
-            Dim printId As Integer = UXBMIRPrintService(ins->operands(0))
-            Dim collId As Integer = UXBMIRCollectionService(ins->operands(0))
+            Dim printId As Integer = UXBMIRPrintServiceByKey(builtinId)
+            Dim collId As Integer = UXBMIRCollectionServiceByKey(builtinId)
             If argc = 1 AndAlso printId = UXB_MIR_PRINT_SEMICOLON Then Continue For
             Dim ratId As Integer = UXBMIRRationalService(ins->operands(0))
-            Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
+            Dim fileId As Integer = UXBMIRFileServiceByKey(builtinId)
             Dim roundId As Integer = UXBRoundModeId(ins->operands(0))
-            Dim taskId As Integer = UXBMIRTaskService(ins->operands(0))
-            Dim lockId As Integer = UXBMIRLockService(ins->operands(0))
+            Dim taskId As Integer = UXBMIRTaskServiceByKey(builtinId)
+            Dim lockId As Integer = UXBMIRLockServiceByKey(builtinId)
             Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
             If consoleCall < 0 Then Return 0
-            Dim atomicId As Integer = UXBMIRAtomicService(ins->operands(0))
+            Dim atomicId As Integer = UXBMIRAtomicServiceByKey(builtinId)
             If wideInput Then
                 If argc <> 2 OrElse rhs <= 0 OrElse printId <> UXB_MIR_PRINT_VALUE Then Return 0
                 If ElfWideArg(slots(), rhs, "r11", "rdi", code) < 80 Then Return 0
@@ -627,7 +627,7 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
                 End If
                 code &= "call uxb_big_string" & nl
                 destType = UXB_TID_STRING
-            ElseIf UXBMIRClassService(ins->operands(0)) = UXB_CLASS_INSTANCEOF Then
+            ElseIf UXBMIRClassServiceByKey(builtinId) = UXB_CLASS_INSTANCEOF Then
                 If argc <> 3 OrElse rhs = 0 OrElse slots(rhs).carrier <> UXB_TID_PTR Then Return 0
                 Dim wanted As Integer = ElfClassIndex(model, ins->operands(2))
                 If wanted < 0 Then Return 0

@@ -1,11 +1,16 @@
+#include once "mir_opcode_id.fbs"
 #ifndef UXB_MIR_CLASS_SERVICE
 #define UXB_MIR_CLASS_SERVICE
 ' Canonical CALL names enter here. Class indices belong to the current module.
 Const UXB_CLASS_INSTANCEOF = 119
 Const UXB_WASM_INSTANCEOF = 159
-Private Function UXBMIRClassService(ByRef targetName As String) As Integer
-    If targetName = "INSTANCEOF" Then Return UXB_CLASS_INSTANCEOF
+Private Function UXBMIRClassServiceByKey(ByVal keyId As Integer) As Integer
+    If keyId = UXB_KEY_CALL_INSTANCEOF Then Return UXB_CLASS_INSTANCEOF
     Return -1
+End Function
+
+Private Function UXBMIRClassService(ByRef targetName As String) As Integer
+    Return UXBMIRClassServiceByKey(UXBExactOpcodeId(targetName))
 End Function
 
 Private Function UXBMIRClassIndex(names() As String, ByVal n As Integer, ByVal key As String) As Integer

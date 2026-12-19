@@ -1,3 +1,4 @@
+#include once "mir_opcode_id.fbs"
 #ifndef UXB_MIR_COLLECTION_SERVICE
 #define UXB_MIR_COLLECTION_SERVICE
 ' Preserve the published WASM host IDs across emitters.
@@ -24,31 +25,35 @@ Const UXB_COLL_SETCLEAR = 134
 Const UXB_COLL_SETLEN = 135
 Const UXB_COLL_SETMEMBERAT = 136
 
-Private Function UXBMIRCollectionService(ByRef canonicalName As String) As Integer
-    Select Case canonicalName
-    Case "LIST_NEW": Return UXB_COLL_LIST_NEW
-    Case "LISTADD": Return UXB_COLL_LISTADD
-    Case "LISTGET": Return UXB_COLL_LISTGET
-    Case "LISTSET": Return UXB_COLL_LISTSET
-    Case "LISTREMOVE": Return UXB_COLL_LISTREMOVE
-    Case "LISTCLEAR": Return UXB_COLL_LISTCLEAR
-    Case "LISTLEN": Return UXB_COLL_LISTLEN
-    Case "DICT_NEW": Return UXB_COLL_DICT_NEW
-    Case "DICTSET": Return UXB_COLL_DICTSET
-    Case "DICTGET": Return UXB_COLL_DICTGET
-    Case "DICTHAS": Return UXB_COLL_DICTHAS
-    Case "DICTCLEAR": Return UXB_COLL_DICTCLEAR
-    Case "DICTLEN": Return UXB_COLL_DICTLEN
-    Case "DICTKEYAT": Return UXB_COLL_DICTKEYAT
-    Case "DICTVALUEAT": Return UXB_COLL_DICTVALUEAT
-    Case "SET_NEW": Return UXB_COLL_SET_NEW
-    Case "SETADD": Return UXB_COLL_SETADD
-    Case "SETHAS": Return UXB_COLL_SETHAS
-    Case "SETREMOVE": Return UXB_COLL_SETREMOVE
-    Case "SETCLEAR": Return UXB_COLL_SETCLEAR
-    Case "SETLEN": Return UXB_COLL_SETLEN
-    Case "SETMEMBERAT": Return UXB_COLL_SETMEMBERAT
+Private Function UXBMIRCollectionServiceByKey(ByVal keyId As Integer) As Integer
+    Select Case keyId
+    Case UXB_KEY_CALL_LIST_NEW: Return UXB_COLL_LIST_NEW
+    Case UXB_KEY_CALL_LISTADD: Return UXB_COLL_LISTADD
+    Case UXB_KEY_CALL_LISTGET: Return UXB_COLL_LISTGET
+    Case UXB_KEY_CALL_LISTSET: Return UXB_COLL_LISTSET
+    Case UXB_KEY_CALL_LISTREMOVE: Return UXB_COLL_LISTREMOVE
+    Case UXB_KEY_CALL_LISTCLEAR: Return UXB_COLL_LISTCLEAR
+    Case UXB_KEY_CALL_LISTLEN: Return UXB_COLL_LISTLEN
+    Case UXB_KEY_CALL_DICT_NEW: Return UXB_COLL_DICT_NEW
+    Case UXB_KEY_CALL_DICTSET: Return UXB_COLL_DICTSET
+    Case UXB_KEY_CALL_DICTGET: Return UXB_COLL_DICTGET
+    Case UXB_KEY_CALL_DICTHAS: Return UXB_COLL_DICTHAS
+    Case UXB_KEY_CALL_DICTCLEAR: Return UXB_COLL_DICTCLEAR
+    Case UXB_KEY_CALL_DICTLEN: Return UXB_COLL_DICTLEN
+    Case UXB_KEY_CALL_DICTKEYAT: Return UXB_COLL_DICTKEYAT
+    Case UXB_KEY_CALL_DICTVALUEAT: Return UXB_COLL_DICTVALUEAT
+    Case UXB_KEY_CALL_SET_NEW: Return UXB_COLL_SET_NEW
+    Case UXB_KEY_CALL_SETADD: Return UXB_COLL_SETADD
+    Case UXB_KEY_CALL_SETHAS: Return UXB_COLL_SETHAS
+    Case UXB_KEY_CALL_SETREMOVE: Return UXB_COLL_SETREMOVE
+    Case UXB_KEY_CALL_SETCLEAR: Return UXB_COLL_SETCLEAR
+    Case UXB_KEY_CALL_SETLEN: Return UXB_COLL_SETLEN
+    Case UXB_KEY_CALL_SETMEMBERAT: Return UXB_COLL_SETMEMBERAT
     End Select
     Return 0
+End Function
+
+Private Function UXBMIRCollectionService(ByRef canonicalName As String) As Integer
+    Return UXBMIRCollectionServiceByKey(UXBExactOpcodeId(canonicalName))
 End Function
 #endif

@@ -47,7 +47,7 @@ Private Function UXBOpcodeHash(ByRef keyText As String) As Integer
     Return h
 End Function
 
-Const UXB_KEY_MIN As Integer = UXB_KEY_CALL_DLL
+Const UXB_KEY_MIN As Integer = UXB_KEY_CALL_SLOT_OFF
 #assert UXB_OPID_MAX - UXB_KEY_MIN < 2048
 Function UXBExactOpcodeId(ByRef keyText As String) As Integer
     Static slots(0 To 2047) As Integer

@@ -1,3 +1,4 @@
+#include once "mir_opcode_id.fbs"
 #ifndef UXB_MIR_TASK_SERVICE
 #define UXB_MIR_TASK_SERVICE
 Const UXB_MIR_TASK_SPAWN = 1030
@@ -11,19 +12,23 @@ Const UXB_MIR_TASK_WAIT = 1037
 Const UXB_MIR_TASK_ERROR = 1038
 Const UXB_MIR_TASK_HIGH = 1039
 
-Private Function UXBMIRTaskService(ByRef target As String) As Integer
-    Select Case target
-    Case "TASK_SPAWN": Return UXB_MIR_TASK_SPAWN
-    Case "TASK_JOIN", "TASK_RESULT": Return UXB_MIR_TASK_JOIN
-    Case "TASK_WAIT": Return UXB_MIR_TASK_WAIT
-    Case "TASK_STATUS": Return UXB_MIR_TASK_STATUS
-    Case "TASK_CANCEL": Return UXB_MIR_TASK_CANCEL
-    Case "TASK_ERROR": Return UXB_MIR_TASK_ERROR
-    Case "TASK_GROUP_CREATE": Return UXB_MIR_GROUP_CREATE
-    Case "TASK_GROUP_ADD": Return UXB_MIR_GROUP_ADD
-    Case "TASK_GROUP_JOIN": Return UXB_MIR_GROUP_JOIN
+Private Function UXBMIRTaskServiceByKey(ByVal keyId As Integer) As Integer
+    Select Case keyId
+    Case UXB_KEY_CALL_TASK_SPAWN: Return UXB_MIR_TASK_SPAWN
+    Case UXB_KEY_CALL_TASK_JOIN, UXB_KEY_CALL_TASK_RESULT: Return UXB_MIR_TASK_JOIN
+    Case UXB_KEY_CALL_TASK_WAIT: Return UXB_MIR_TASK_WAIT
+    Case UXB_KEY_CALL_TASK_STATUS: Return UXB_MIR_TASK_STATUS
+    Case UXB_KEY_CALL_TASK_CANCEL: Return UXB_MIR_TASK_CANCEL
+    Case UXB_KEY_CALL_TASK_ERROR: Return UXB_MIR_TASK_ERROR
+    Case UXB_KEY_CALL_TASK_GROUP_CREATE: Return UXB_MIR_GROUP_CREATE
+    Case UXB_KEY_CALL_TASK_GROUP_ADD: Return UXB_MIR_GROUP_ADD
+    Case UXB_KEY_CALL_TASK_GROUP_JOIN: Return UXB_MIR_GROUP_JOIN
     End Select
     Return 0
+End Function
+
+Private Function UXBMIRTaskService(ByRef target As String) As Integer
+    Return UXBMIRTaskServiceByKey(UXBExactOpcodeId(target))
 End Function
 
 

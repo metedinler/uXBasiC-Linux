@@ -13933,3 +13933,17 @@ R2 tablosu docs/analiz/R2_LINUX_360.tsv ile bayt düzeyinde aynı.
 İç VAL reddi 55/55, dosya türleri 173/173 ve yanıt dosyaları 10/10
 yürütme ile 50/50 ret verdi. Dört Linux nesne bağlantısı ve 17 ret geçti.
 Bağımsız ELF64 379/379, paket REF 55/55 ve sayısal IR testleri geçti.
+
+### KAPSAM-214 • Linux 363 • Ortak MIR servis seçimleri
+
+Görev, kilit, atomik işlem, koleksiyon, sınıf, yazdırma, dosya, SLOT ve
+SHELL seçicileri ortak anahtar tablosunu kullanıyor. ELF64 yedi servis
+grubunun seçiminde hesaplanmış çağrı kimliğini yeniden kullanıyor.
+MIR yorumlayıcısının görev yürütücüsünde aynı çağrı için yinelenen
+metin karşılaştırmaları kaldırıldı. Servis seçimi ile gerçek sağlayıcı
+desteği ayrı konulardır. SHELL bu değişiklikle uygulanmış sayılmadı.
+
+Sayısal IR testine 15 doğrulama eklendi. Dış servis numaraları, eş adlar,
+büyük/küçük harf davranışı ve bilinmeyen üye reddi sınandı. Linux 361 ile
+karşılaştırılan 4760 kontrol geçti. R2 tablosu Linux 360 ile aynı.
+Bağımsız ELF64 379/379, paket REF 55/55 ve sayısal IR denetimleri geçti.

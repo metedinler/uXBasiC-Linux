@@ -505,26 +505,27 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
     handledOut = 0
     If UXBMIRCanonicalId(ins) <> UXB_OPID_MIR_CALL Or ins.operandCount < 1 Then Return UXBInterpValueVoid()
     Dim callName As String = UCase(Trim(ins.operands(0)))
-    Select Case callName
-    Case "INKEY", "GETKEY"
+    Dim callKey As Integer = UXBExactOpcodeId(callName)
+    Select Case callKey
+    Case UXB_OPID_INKEY, UXB_OPID_GETKEY
         handledOut = 1
-        Dim keyResult As UXBInterpValue = UXBInterpValueInt(ExecReadKeyCode(callName = "GETKEY"))
+        Dim keyResult As UXBInterpValue = UXBInterpValueInt(ExecReadKeyCode(callKey = UXB_OPID_GETKEY))
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, keyResult
         Return keyResult
-    Case "CSRLIN", "POS"
+    Case UXB_OPID_CSRLIN, UXB_OPID_POS
         handledOut = 1
         Dim cursorResult As UXBInterpValue
-        If callName = "CSRLIN" Then
+        If callKey = UXB_OPID_CSRLIN Then
             cursorResult = UXBInterpValueInt(ctx.runtime.cursorRow)
         Else
             cursorResult = UXBInterpValueInt(ctx.runtime.printColumnPos + 1)
         End If
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, cursorResult
         Return cursorResult
-    Case "TASK_SPAWN", "TASK_WAIT", "TASK_JOIN", "TASK_CANCEL", "TASK_STATUS", "TASK_RESULT", "TASK_ERROR", _
-         "TASK_GROUP_CREATE", "TASK_GROUP_ADD", "TASK_GROUP_JOIN", _
-         "SYNC_ENTER", "SYNC_LEAVE", "STR_SNAPSHOT", "LOCK_ENTER", "LOCK_LEAVE", "LOCK_MARK", "LOCK_RELEASE_TO", "MUTEX_NEW", _
-         "ATOMIC_LOAD", "ATOMIC_STORE", "ATOMIC_ADD", "ATOMIC_SUB", "ATOMIC_EXCHANGE", "ATOMIC_CAS", "RND", "RANDOMIZE", "CLS", "COLOR", "LOCATE", "INPUT"
+    Case UXB_KEY_CALL_TASK_SPAWN, UXB_KEY_CALL_TASK_WAIT, UXB_KEY_CALL_TASK_JOIN, UXB_KEY_CALL_TASK_CANCEL, UXB_KEY_CALL_TASK_STATUS, UXB_KEY_CALL_TASK_RESULT, UXB_KEY_CALL_TASK_ERROR, _
+         UXB_KEY_CALL_TASK_GROUP_CREATE, UXB_KEY_CALL_TASK_GROUP_ADD, UXB_KEY_CALL_TASK_GROUP_JOIN, _
+         UXB_KEY_CALL_SYNC_ENTER, UXB_KEY_CALL_SYNC_LEAVE, UXB_KEY_CALL_STR_SNAPSHOT, UXB_KEY_CALL_LOCK_ENTER, UXB_KEY_CALL_LOCK_LEAVE, UXB_KEY_CALL_LOCK_MARK, UXB_KEY_CALL_LOCK_RELEASE_TO, UXB_KEY_CALL_MUTEX_NEW, _
+         UXB_OP_LEGACY_ATOMIC_LOAD, UXB_OP_LEGACY_ATOMIC_STORE, UXB_OP_LEGACY_ATOMIC_ADD, UXB_OP_LEGACY_ATOMIC_SUB, UXB_OP_LEGACY_ATOMIC_EXCHANGE, UXB_OP_LEGACY_ATOMIC_CAS, UXB_OPID_RND, UXB_OPID_RANDOMIZE, UXB_OPID_CLS, UXB_OPID_COLOR, UXB_OPID_LOCATE, UXB_OPID_INPUT
         handledOut = 1
     Case Else
         Return UXBInterpValueVoid()
@@ -535,10 +536,10 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
     Dim failText As String
 
     ' S-146 Model D: senkron ve kilit islemleri.
-    Select Case callName
-    Case "SYNC_LEAVE"
+    Select Case callKey
+    Case UXB_KEY_CALL_SYNC_LEAVE
         Return UXBInterpValueVoid()
-    Case "SYNC_ENTER"
+    Case UXB_KEY_CALL_SYNC_ENTER
         ' Tek is parcacigi: otomatik deyim kilidi baska bir otomatik kilitle cakisamaz. Ancak depo
         ' BASKA bir gorevin acik LOCK'unda ise (o gorev bu gorevi JOIN/WAIT ile bekliyor) native'de
         ' bu gorev sonsuza dek bekler: ayni tani burada da verilir.
@@ -556,26 +557,26 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
             Next si
         End If
         Return UXBInterpValueVoid()
-    Case "STR_SNAPSHOT"
+    Case UXB_KEY_CALL_STR_SNAPSHOT
         If ins.operandCount <> 2 Then Return UXBMIRTaskError("MIR: STR_SNAPSHOT tek deger ister")
         resultValue = UXBInterpLibraryValueCopy(UXBMIRInterpGetOperand(st, ins.operands(1)))
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "LOCK_ENTER"
+    Case UXB_KEY_CALL_LOCK_ENTER
         If ins.operandCount < 3 Then Return UXBMIRTaskError("MIR: LOCK_ENTER kimlik ve ad listesi ister")
         Return UXBMIRLockEnter(st, ins)
-    Case "LOCK_LEAVE"
+    Case UXB_KEY_CALL_LOCK_LEAVE
         Return UXBMIRLockLeave(instructions(), instructionCount, ctx, st, ins)
-    Case "LOCK_MARK"
+    Case UXB_KEY_CALL_LOCK_MARK
         resultValue = UXBInterpValueInt(UXBMIRLockKeyDepth(gMirCurrentTaskKey))
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "LOCK_RELEASE_TO"
+    Case UXB_KEY_CALL_LOCK_RELEASE_TO
         If ins.operandCount <> 2 Then Return UXBMIRTaskError("MIR: LOCK_RELEASE_TO tek derinlik ister")
         UXBMIRLockReleaseKeyTo gMirCurrentTaskKey, CInt(UXBMIRInterpGetOperand(st, ins.operands(1)).intValue)
         If gMirLkHeldTotal = 0 Then Return UXBMIRTaskDrainDeferred(instructions(), instructionCount, ctx, st)
         Return UXBInterpValueVoid()
-    Case "ATOMIC_LOAD", "ATOMIC_STORE", "ATOMIC_ADD", "ATOMIC_SUB", "ATOMIC_EXCHANGE", "ATOMIC_CAS"
+    Case UXB_OP_LEGACY_ATOMIC_LOAD, UXB_OP_LEGACY_ATOMIC_STORE, UXB_OP_LEGACY_ATOMIC_ADD, UXB_OP_LEGACY_ATOMIC_SUB, UXB_OP_LEGACY_ATOMIC_EXCHANGE, UXB_OP_LEGACY_ATOMIC_CAS
         ' Islenen 1 = ATOMIC degiskenin adi. Tek is parcacikli yorumlayicida islem zaten bolunmez;
         ' deger tipi (tasma/daraltma) degiskenin bildirilen tipine gore uygulanir.
         If ins.operandCount < 2 Then Return UXBMIRTaskError("MIR: " & callName & " degisken adi ister")
@@ -583,34 +584,34 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
         Dim acur As UXBInterpValue = UXBMIRInterpGetOperand(st, avName)
         If UXBInterpIsError(acur) <> 0 Then Return acur
         Dim aType As String = UCase(Trim(ins.resultType))
-        If callName = "ATOMIC_CAS" Or aType = "" Then aType = UCase(Trim(acur.typeName))
+        If callKey = UXB_OP_LEGACY_ATOMIC_CAS Or aType = "" Then aType = UCase(Trim(acur.typeName))
         Dim aIsFloat As Integer = IIf(acur.kind = UXB_VAL_F64 Or acur.kind = UXB_VAL_F32, 1, 0)
         Dim anew As UXBInterpValue
-        Select Case callName
-        Case "ATOMIC_LOAD"
+        Select Case callKey
+        Case UXB_OP_LEGACY_ATOMIC_LOAD
             resultValue = acur
-        Case "ATOMIC_STORE", "ATOMIC_EXCHANGE"
+        Case UXB_OP_LEGACY_ATOMIC_STORE, UXB_OP_LEGACY_ATOMIC_EXCHANGE
             If ins.operandCount <> 3 Then Return UXBMIRTaskError("MIR: " & callName & " bir deger ister")
             anew = UXBMIRInterpGetOperand(st, ins.operands(2))
             If aType <> "" Then anew = UXBInterpApplyDeclaredType(anew, aType)
             UXBMIRInterpAssignVar st, avName, anew
-            If callName = "ATOMIC_STORE" Then resultValue = anew Else resultValue = acur
-        Case "ATOMIC_ADD", "ATOMIC_SUB"
+            If callKey = UXB_OP_LEGACY_ATOMIC_STORE Then resultValue = anew Else resultValue = acur
+        Case UXB_OP_LEGACY_ATOMIC_ADD, UXB_OP_LEGACY_ATOMIC_SUB
             If ins.operandCount <> 3 Then Return UXBMIRTaskError("MIR: " & callName & " bir deger ister")
             Dim adelta As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(2))
             If aIsFloat <> 0 Then
                 Dim df As Double = IIf(adelta.kind = UXB_VAL_F64 Or adelta.kind = UXB_VAL_F32, adelta.floatValue, CDbl(adelta.intValue))
-                If callName = "ATOMIC_SUB" Then df = -df
+                If callKey = UXB_OP_LEGACY_ATOMIC_SUB Then df = -df
                 anew = UXBInterpValueFloat(acur.floatValue + df)
             Else
                 Dim di As LongInt = IIf(adelta.kind = UXB_VAL_F64 Or adelta.kind = UXB_VAL_F32, CLngInt(adelta.floatValue), adelta.intValue)
-                If callName = "ATOMIC_SUB" Then di = -di
+                If callKey = UXB_OP_LEGACY_ATOMIC_SUB Then di = -di
                 anew = UXBInterpValueInt(acur.intValue + di)
             End If
             If aType <> "" Then anew = UXBInterpApplyDeclaredType(anew, aType)
             UXBMIRInterpAssignVar st, avName, anew
             resultValue = anew
-        Case "ATOMIC_CAS"
+        Case UXB_OP_LEGACY_ATOMIC_CAS
             If ins.operandCount <> 4 Then Return UXBMIRTaskError("MIR: ATOMIC_CAS beklenen ve yeni deger ister")
             Dim aexp As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(2))
             If aType <> "" Then aexp = UXBInterpApplyDeclaredType(aexp, aType)
@@ -629,37 +630,37 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
         End Select
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "CLS", "COLOR", "LOCATE"
+    Case UXB_OPID_CLS, UXB_OPID_COLOR, UXB_OPID_LOCATE
         ' S-164: AST ile ayni konsol yardimcilari (src/runtime/...: UxbConsoleCls/Color/Locate).
-        Select Case callName
-        Case "CLS"
+        Select Case callKey
+        Case UXB_OPID_CLS
             UxbConsoleCls
             ctx.runtime.cursorRow = 1
             ctx.runtime.printColumnPos = 0
-        Case "COLOR"
+        Case UXB_OPID_COLOR
             If ins.operandCount < 3 Then Return UXBMIRTaskError("MIR: COLOR on ve arka plan rengi ister")
             UxbConsoleColor CInt(UXBMIRInterpGetOperand(st, ins.operands(1)).intValue), CInt(UXBMIRInterpGetOperand(st, ins.operands(2)).intValue)
-        Case "LOCATE"
+        Case UXB_OPID_LOCATE
             If ins.operandCount < 3 Then Return UXBMIRTaskError("MIR: LOCATE satir ve sutun ister")
             UxbConsoleLocate CInt(UXBMIRInterpGetOperand(st, ins.operands(1)).intValue), CInt(UXBMIRInterpGetOperand(st, ins.operands(2)).intValue)
             ctx.runtime.cursorRow = gUxbConsole.row
             ctx.runtime.printColumnPos = gUxbConsole.col - 1
         End Select
         Return UXBInterpValueVoid()
-    Case "INPUT"
+    Case UXB_OPID_INPUT
         ' S-164: konsoldan bir satir; hedefin bildirilen tipine atama (STORE_VAR) donusturur.
         Dim inputLine As String
         If ExecDebugInputQueuePop(inputLine) = 0 Then UxbStdinReadLine inputLine
         resultValue = UXBInterpValueString(inputLine)
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "RND", "RANDOMIZE"
+    Case UXB_OPID_RND, UXB_OPID_RANDOMIZE
         ' S-163 / S-146 madde 9: tum motorlarda ayni uretec (src/common/uxb_rng.fbs), gorev basina durum.
         Dim rArgGiven As Integer = IIf(ins.operandCount >= 2, 1, 0)
         Dim rArg As Double = 0
         Dim rv As UXBInterpValue
         If rArgGiven Then rv = UXBMIRInterpGetOperand(st, ins.operands(1))
-        If callName = "RANDOMIZE" Then
+        If callKey = UXB_OPID_RANDOMIZE Then
             If rArgGiven = 0 Then
                 UXBRngRandomizeTime gMirCurrentTaskKey
             ElseIf rv.kind = UXB_VAL_F64 Or rv.kind = UXB_VAL_F32 Then
@@ -676,12 +677,12 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
         resultValue = UXBInterpValueFloat(UXBRngRnd(gMirCurrentTaskKey, rArgGiven, rArg))
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "MUTEX_NEW"
+    Case UXB_KEY_CALL_MUTEX_NEW
         gMirMutexNext += 1
         resultValue = UXBInterpValueInt((1LL Shl 32) + gMirMutexNext)
         If Trim(ins.resultName) <> "" Then UXBMIRInterpSetVar st, ins.resultName, resultValue
         Return resultValue
-    Case "TASK_WAIT", "TASK_JOIN", "TASK_RESULT"
+    Case UXB_KEY_CALL_TASK_WAIT, UXB_KEY_CALL_TASK_JOIN, UXB_KEY_CALL_TASK_RESULT
         ' Ertelenmis gorev beklenirken simdi calisir (tuttugumuz kilidi istiyorsa LOCK_DEADLOCK).
         If ins.operandCount = 2 Then
             Dim waitTarget As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
@@ -693,7 +694,7 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
                 If ctx.heap.slots(waitSlot).names(0) = "RUNNING" Then Return UXBMIRLockFatal("TASK_WAIT_CYCLE: gorevler birbirini bekliyor (A.JOIN <-> B.JOIN)")
             End If
         End If
-    Case "TASK_GROUP_JOIN"
+    Case UXB_KEY_CALL_TASK_GROUP_JOIN
         If ins.operandCount = 2 Then
             Dim waitGroup As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
             Dim groupSlot As Integer
@@ -711,18 +712,18 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
         End If
     End Select
 
-    Select Case callName
-    Case "TASK_SPAWN"
+    Select Case callKey
+    Case UXB_KEY_CALL_TASK_SPAWN
         resultValue = UXBMIRTaskSpawn(instructions(), instructionCount, ctx, st, ins)
         If UXBInterpIsError(resultValue) <> 0 Then Return resultValue
 
-    Case "TASK_WAIT", "TASK_JOIN", "TASK_CANCEL", "TASK_STATUS", "TASK_RESULT", "TASK_ERROR"
+    Case UXB_KEY_CALL_TASK_WAIT, UXB_KEY_CALL_TASK_JOIN, UXB_KEY_CALL_TASK_CANCEL, UXB_KEY_CALL_TASK_STATUS, UXB_KEY_CALL_TASK_RESULT, UXB_KEY_CALL_TASK_ERROR
         If ins.operandCount <> 2 Then Return UXBMIRTaskError("MIR: " & callName & " tek bir TASK tutamaci ister")
         Dim taskValue As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
         Dim isValid As Integer = UXBMIRTaskSlot(ctx, taskValue, "TASK", slotId)
-        If isValid Then MIRWorkerRefresh ctx, slotId, 0, IIf(callName = "TASK_CANCEL", 1, 0)
-        Select Case callName
-        Case "TASK_STATUS"
+        If isValid Then MIRWorkerRefresh ctx, slotId, 0, IIf(callKey = UXB_KEY_CALL_TASK_CANCEL, 1, 0)
+        Select Case callKey
+        Case UXB_KEY_CALL_TASK_STATUS
             ' AST ile ayni: SPAWN edilmemis (NULL) tutamacin durumu PENDING.
             If isValid = 0 Then
                 resultValue = UXBInterpValueString("PENDING")
@@ -730,36 +731,36 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
                 If ctx.heap.slots(slotId).names(0) = "ERROR" Or ctx.heap.slots(slotId).names(0) = "CANCELLED" Then ctx.heap.slots(slotId).names(4) = "1"
                 resultValue = UXBInterpValueString(ctx.heap.slots(slotId).names(0))
             End If
-        Case "TASK_ERROR"
+        Case UXB_KEY_CALL_TASK_ERROR
             If isValid = 0 Then
                 resultValue = UXBInterpValueString("")
             Else
                 If ctx.heap.slots(slotId).names(1) <> "" Then ctx.heap.slots(slotId).names(4) = "1"
                 resultValue = UXBInterpValueString(ctx.heap.slots(slotId).names(1))
             End If
-        Case "TASK_WAIT"
+        Case UXB_KEY_CALL_TASK_WAIT
             If isValid = 0 Then Return UXBMIRTaskError("TASK.WAIT(): bos (NULL) gorev tutamaci")
             ' Bekleme ve sonuc aktarimi UXBMIRTaskRunDeferredSlot icinde yapildi.
-        Case "TASK_CANCEL"
+        Case UXB_KEY_CALL_TASK_CANCEL
             If isValid = 0 Then Return UXBMIRTaskError("TASK.CANCEL(): bos (NULL) gorev tutamaci")
             ' K6: yalniz iptal ISTEGI; tekrar CANCEL zararsiz; baslamamis gorev CANCELLED olur.
             If ctx.heap.slots(slotId).names(0) = "PENDING" Then
                 ctx.heap.slots(slotId).names(0) = "CANCELLED"
                 ctx.heap.slots(slotId).names(1) = "CANCELLED"
             End If
-        Case "TASK_JOIN", "TASK_RESULT"
-            If isValid = 0 Then Return UXBMIRTaskError(IIf(callName = "TASK_JOIN", "TASK.JOIN()", "TASK.RESULT") & ": bos (NULL) gorev tutamaci")
+        Case UXB_KEY_CALL_TASK_JOIN, UXB_KEY_CALL_TASK_RESULT
+            If isValid = 0 Then Return UXBMIRTaskError(IIf(callKey = UXB_KEY_CALL_TASK_JOIN, "TASK.JOIN()", "TASK.RESULT") & ": bos (NULL) gorev tutamaci")
             If UXBMIRTaskFailureText(ctx, slotId, failText) <> 0 Then Return UXBMIRTaskError(failText)
             resultValue = ctx.heap.slots(slotId).values(0)
         End Select
 
-    Case "TASK_GROUP_CREATE"
+    Case UXB_KEY_CALL_TASK_GROUP_CREATE
         If ins.operandCount <> 1 Then Return UXBMIRTaskError("MIR: TASK_GROUP_CREATE arguman almaz")
         Dim groupId As Integer = UXBInterpHeapAlloc(ctx.heap, "TASKGROUP", "TASKGROUP")
         ctx.heap.slots(groupId).count = 0
         resultValue = UXBMIRTaskHandleValue("TASKGROUP", groupId)
 
-    Case "TASK_GROUP_ADD"
+    Case UXB_KEY_CALL_TASK_GROUP_ADD
         If ins.operandCount <> 3 Then Return UXBMIRTaskError("TASKGROUP.ADD(gorev) tam bir arguman ister")
         Dim addGroup As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
         If UXBMIRTaskSlot(ctx, addGroup, "TASKGROUP", slotId) = 0 Then Return UXBMIRTaskError("TASKGROUP.ADD(): bos (NULL) grup tutamaci")
@@ -776,7 +777,7 @@ Function UXBMIRInterpExecTaskCall(instructions() As UXBMIRInstructionRecord, ByV
             .count += 1
         End With
 
-    Case "TASK_GROUP_JOIN"
+    Case UXB_KEY_CALL_TASK_GROUP_JOIN
         If ins.operandCount <> 2 Then Return UXBMIRTaskError("TASKGROUP.JOIN() arguman almaz")
         Dim joinGroup As UXBInterpValue = UXBMIRInterpGetOperand(st, ins.operands(1))
         If UXBMIRTaskSlot(ctx, joinGroup, "TASKGROUP", slotId) = 0 Then Return UXBMIRTaskError("TASKGROUP.JOIN(): bos (NULL) grup tutamaci")

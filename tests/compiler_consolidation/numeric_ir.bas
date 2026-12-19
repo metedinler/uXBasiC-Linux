@@ -2,6 +2,13 @@
 #include once "src/mir/mir_round_mode.bi"
 #include once "src/mir/mir_file_service.bi"
 #include once "src/mir/mir_print_service.bi"
+#include once "src/mir/mir_atomic_service.bi"
+#include once "src/mir/mir_class_service.bi"
+#include once "src/mir/mir_collection_service.bi"
+#include once "src/mir/mir_lock_service.bi"
+#include once "src/mir/mir_slot_service.bi"
+#include once "src/mir/mir_task_service.bi"
+#include once "src/mir/mir_shell_service.bi"
 #include once "src/parser/ast.fbs"
 #include once "src/mir/mir_memory_width.bi"
 #include once "src/parser/ast_node_kind_id.fbs"
@@ -205,6 +212,22 @@ Next
 CheckKindKeys " unregistered "
 CheckOpKeys " unregistered "
 ' Host ABI and opt-in x64 aliases. Unknown user CALLs must stay unclaimed.
+' Test the key boundary separately from the external service numbers.
+If UXBMIRTaskServiceByKey(UXB_KEY_CALL_TASK_JOIN) <> 1031 Then End 151
+If UXBMIRTaskService("TASK_RESULT") <> 1031 Then End 152
+If UXBMIRTaskService("TASK_GROUP_JOIN") <> 1034 Then End 153
+If UXBMIRTaskService("task_join") <> 0 Then End 154
+If UXBMIRLockServiceByKey(UXB_KEY_CALL_LOCK_ENTER) <> 1021 Then End 155
+If UXBMIRAtomicServiceByKey(UXB_OP_LEGACY_ATOMIC_CAS) <> UXB_MIR_ATOMIC_CAS Then End 156
+If UXBMIRAtomicService("ATOMIC_CAS_USER") <> UXB_MIR_ATOMIC_NONE Then End 157
+If UXBMIRClassService("INSTANCEOF") <> 119 OrElse UXBMIRClassService("INSTANCEOF_USER") <> -1 Then End 158
+If UXBMIRCollectionService("SETMEMBERAT") <> 136 Then End 159
+If UXBMIRSlotService(" slot_on ") <> 183 OrElse UXBMIRSlotServiceByKey(UXB_KEY_CALL_SLOT_OFF) <> 184 Then End 160
+If UXBMIRShellService("SHELL_TIMEOUT") <> 202 Then End 161
+If UXBMIRPrintServiceByKey(UXB_KEY_CALL_CONSOLE_PRINT) <> 0 Then End 162
+If UXBMIRPrintServiceByKey(UXB_KEY_CALL_CONSOLE_PRINT, 1) <> 1 Then End 163
+If UXBMIRFileServiceByKey(UXB_KEY_CALL_FILE_PRINT_END) <> 60 Then End 164
+If UXBMIRTaskServiceByKey(UXB_KEY_CALL_SLOT_ON) <> 0 Then End 165
 If UXBMIRPrintService("PRINT") <> 1 Then End 81
 If UXBMIRPrintService("PRINTLN") <> 1000 Then End 82
 If UXBMIRPrintService("PRINT_SEP_COMMA") <> 1001 Then End 83
