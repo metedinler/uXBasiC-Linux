@@ -14005,3 +14005,22 @@ R2_LINUX_368.tsv içinde SHELL ve yedi seçenek bu iki hedefte açık.
 AST, MIR ve ELF64 için 57, JS ve WASM için 65 satır eşleştirilmedi.
 Ortak koşu 4795/4795, ELF64 379/379, DATA 45/45, paket REF 55/55
 ve sayısal IR geçti. Linux 367 ile karşılaştırmada gerileme görülmedi.
+
+### KAPSAM-217 — Linux 370 beş Linux profilinde doğrulandı
+
+JS ve WASM üreticileri aynı sayısal MIR seçeneklerini işliyor. Node
+sağlayıcısı açıkça yüklendiğinde ELF64 ile aynı libuxb_runtime.so üzerinden
+çalışıyor. Sağlayıcısız iki yürütme UXB_SHELL_PROVIDER_REQUIRED tanısı
+verdi. Tarayıcıya işletim sistemi erişimi eklenmedi. Kullanım ve izin
+sınırları linux/README.md içinde.
+
+Linux 369 denemesinde I64 CODEVAR hedefi için WASM doğrulayıcısı i32
+sonucu reddetti. Linux 370 hedef türüne dönüştürüyor. wide.uxb beş
+motorda ready ve 21 üretti. Zaman aşımı, alt süreç temizliği, eşzamanlı
+ve NOWAIT başlatma, yollar, yeniden kullanım ve 35 tür tanısı geçti.
+Paket ve kaynak koşularının derleyici ve sağlayıcı SHA256 değerleri aynı.
+
+Linux 368'e göre ortak 4795 kontrolde kayıp veya gerileme yok.
+Bağımsız ELF64 379/379, DATA 45/45, REF 55/55 ve sayısal IR geçti.
+R2_LINUX_370.tsv içinde her profilde 57 satır eşleştirilmemiş durumda.
+RUN, EXEC ve EXECS bu kayıtla doğrulanmış sayılmadı.

@@ -24,6 +24,39 @@ Declare Function UXBWatDefaultMemory() As String
 ' R2 DATA/READ/RESTORE uses the existing i32 host-call ABI.  DATA append and
 ' RESTORE carry a string-handle label; READ is emitted once per target so a
 ' multi-target statement preserves the same stream semantics as AST/MIR/x64.
+#include once "../web_shell.fbs"
+Private Function UXBWasmShell(ByRef state As UXBWebShell) As String
+    Dim nl As String = Chr(10), s As String
+    ' Prepare path handles, then execute synchronously without crossing a yield.
+    s = "      i32.const 201" & nl
+    For k As Integer = UXB_MIR_SHELL_RUNPATH To UXB_MIR_SHELL_ERRPATH
+        If state.arg(k) = "" Then
+            s &= "      i32.const 0" & nl
+        Else
+            s &= UXBWasmTypedValue(state.arg(k), "I32")
+        End If
+    Next
+    s &= "      i32.const 0" & nl & "      call $uxb_host_call4" & nl & "      drop" & nl
+    s &= "      i32.const 200" & nl & UXBWasmTypedValue(state.arg(UXB_MIR_SHELL), "I32")
+    s &= "      i32.const " & IIf(state.arg(UXB_MIR_SHELL_NOWAIT) = "", "0", "1") & nl
+    If state.arg(UXB_MIR_SHELL_TIMEOUT) = "" Then
+        s &= "      i32.const 0" & nl
+    Else
+        s &= UXBWasmTypedValue(state.arg(UXB_MIR_SHELL_TIMEOUT), "I32")
+    End If
+    s &= "      i32.const 0" & nl & "      call $uxb_host_call4" & nl & "      drop" & nl
+    For k As Integer = UXB_MIR_SHELL_OUTVAR To UXB_MIR_SHELL_CODEVAR
+        If state.arg(k) = "" Then Continue For
+        s &= "      i32.const " & Str(k) & nl
+        For j As Integer = 1 To 4
+            s &= "      i32.const 0" & nl
+        Next
+        s &= "      call $uxb_host_call4" & nl & UXBWasmConvert("I32", UXBWasmValueType(state.arg(k))) & UXBWasmEmitVarSet(state.arg(k))
+    Next
+    UXBWebShellClear(state)
+    Return s
+End Function
+
 Private Function UXBWasmTryEmitDataCall(ByRef ins As MIRIRInstruction, ByRef handled As Integer, ByRef errText As String) As String
     handled = 0
     If ins.operandCount < 1 Then Return ""
@@ -1135,8 +1168,14 @@ Private Function UXBWasmEmitFunction(ByRef module As MIRModule, ByRef originalFn
         outText &= "        i32.const " & Str(fn.blocks(b).id) & Chr(10)
         outText &= "        i32.eq" & Chr(10)
         outText &= "        if" & Chr(10)
+        Dim shellState As UXBWebShell
         For j = 0 To fn.blocks(b).instructionCount - 1
             ins = fn.blocks(b).instructions(j)
+            Dim shellId As Integer = UXBWebShellCollect(shellState, ins, UXBWasmCanonicalOpcodeId(ins))
+            If shellId Then
+                If shellId = UXB_MIR_SHELL Then outText &= UXBWasmShell(shellState)
+                Continue For
+            End If
             ' Dynamic collection reads have no static numeric lane. For immediate
             ' PRINT preserve the JS value until the host formats it as text.
             If j + 1 < fn.blocks(b).instructionCount AndAlso UXBWasmCanonicalOpcodeId(ins) = UXB_OPID_HOST_IMPORT AndAlso ins.operandCount = 3 AndAlso ins.resultTypeId = UXB_TID_OBJECT Then

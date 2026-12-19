@@ -200,7 +200,7 @@ def write_coverage(directory):
                     rejected = checks.get(f"{stem}/{engine}")
                     status = "INCOMPLETE" if rejected is None else ("REMOVED_PASS" if rejected else "FAIL")
                 elif stem == "shell_linux":
-                    if engine in ("AST", "MIR", "ELF64"):
+                    if engine in ("AST", "MIR", "ELF64", "JS", "WASM"):
                         passed = checks.get(f"{stem}/{engine}")
                         status = "INCOMPLETE" if passed is None else "SAMPLE_PASS" if passed else "FAIL"
                 elif name in addresses:

@@ -1,0 +1,31 @@
+#ifndef UXB_WEB_SHELL_FBS
+#define UXB_WEB_SHELL_FBS
+#include once "../mir/mir_shell_service.bi"
+
+' A statement is lowered to option calls followed by a single SHELL call.
+' Remember operands only while emitting the current basic block.
+Type UXBWebShell
+    arg(UXB_MIR_SHELL To UXB_MIR_SHELL_CODEVAR) As String
+End Type
+
+Private Function UXBWebShellCollect(ByRef state As UXBWebShell, ByRef ins As MIRIRInstruction, ByVal op As Integer) As Integer
+    If op <> UXB_OPID_CALL AndAlso op <> UXB_OPID_HOST_IMPORT Then Return 0
+    If ins.operandCount < 1 Then Return 0
+    Dim id As Integer = UXBMIRShellService(ins.operands(0))
+    If id = 0 Then Return 0
+    If id = UXB_MIR_SHELL_NOWAIT Then
+        state.arg(id) = "1"
+    ElseIf ins.operandCount = 2 Then
+        state.arg(id) = ins.operands(1)
+    Else
+        Return 0
+    End If
+    Return id
+End Function
+
+Private Sub UXBWebShellClear(ByRef state As UXBWebShell)
+    For k As Integer = UXB_MIR_SHELL To UXB_MIR_SHELL_CODEVAR
+        state.arg(k) = ""
+    Next
+End Sub
+#endif

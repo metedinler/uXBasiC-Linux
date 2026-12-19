@@ -1,6 +1,7 @@
 """Linux SHELL capture, process group timeout and asynchronous launch."""
 import concurrent.futures
 import os
+import shutil
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +15,28 @@ runner = Path(sys.argv[1]).resolve()
 
 
 def run(mode, case, cwd, out):
+    if mode in ('JS', 'WASM'):
+        folder = cwd / case
+        folder.mkdir()
+        if mode == 'JS':
+            program = folder / 'program.js'
+            args = ['jsw', suite / case, '--js-out', program]
+        else:
+            program = folder / 'run_wasm.js'
+            args = ['wat', suite / case, '--emit-wasm', '--wat-out', folder / 'program.wat',
+                    '--wasm-out', folder / 'program.wasm', '--wat2wasm=' + shutil.which('wat2wasm')]
+        build = subprocess.run([runner, *args, '--out-root', folder], cwd=cwd,
+                               capture_output=True, timeout=30)
+        if build.returncode:
+            return build
+        if case == 'capture.uxb':
+            denied = subprocess.run(['node', program], cwd=cwd, capture_output=True, timeout=8)
+            if denied.returncode <= 0 or b'UXB_SHELL_PROVIDER_REQUIRED' not in denied.stdout + denied.stderr:
+                raise AssertionError((mode, denied.returncode, denied.stdout, denied.stderr[:400]))
+        result = subprocess.run(['node', '-r', runner.parent / 'node_shell.cjs', program],
+                                cwd=cwd, capture_output=True, timeout=10)
+        (cwd / out).write_bytes(result.stdout)
+        return result
     if mode == 'ELF64':
         log = cwd / (case + '.log')
         program = cwd / (case + '.elf')
@@ -51,6 +74,9 @@ def check(mode):
             actual = (cwd / name).read_bytes()
             if actual != expected:
                 raise AssertionError((mode, name, actual, expected))
+        wide = run(mode, 'wide.uxb', cwd, 'wide.txt')
+        if wide.returncode or (cwd / 'wide.txt').read_bytes() != b'ready\n21\n':
+            raise AssertionError((mode, wide.stdout, wide.stderr))
         reuse = run(mode, 'reuse.uxb', cwd, 'reuse.txt')
         if reuse.returncode or (cwd / 'reuse.txt').read_bytes() != b'hello\n0\n0\nagain\n0\n0\nagain\n0\n0\n':
             raise AssertionError((mode, reuse.stdout, reuse.stderr))
@@ -60,7 +86,7 @@ def check(mode):
         time.sleep(0.8)
         if (cwd / 'late').exists():
             raise AssertionError('child survived SHELL timeout')
-        print('PASS', mode, 'capture, paths, codes, timeout, group cleanup, duplicate')
+        print('PASS', mode, 'capture, paths, codes, I64, reuse, timeout, group cleanup, duplicate')
 
 
 def check_nowait(mode):
@@ -97,13 +123,15 @@ def check_nowait(mode):
 
 def identity():
     compiler = Path(os.getenv('UXB') or runner.parent / 'out/uxbasic')
-    return dict(compiler=str(runner), compilerSha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
+    provider = {name: hashlib.sha256((runner.parent / name).read_bytes()).hexdigest()
+                for name in ('node_shell.cjs', 'out/uxb-shell', 'out/lib/libuxb_runtime.so')}
+    return dict(providerSha256=provider, compiler=str(runner), compilerSha256=hashlib.sha256(runner.read_bytes()).hexdigest(),
                 linuxCompilerSha256=hashlib.sha256(compiler.read_bytes()).hexdigest())
 
 
 if __name__ == '__main__':
     report = identity()
-    modes = ('AST', 'MIR', 'ELF64')
+    modes = ('AST', 'MIR', 'ELF64', 'JS', 'WASM')
     with concurrent.futures.ThreadPoolExecutor(3) as workers:
         list(workers.map(check, modes))
         list(workers.map(check_nowait, modes))

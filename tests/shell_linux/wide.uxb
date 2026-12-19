@@ -1,0 +1,6 @@
+DIM rc AS I64
+DIM tm AS I64 = 3000
+DIM s AS STRING
+SHELL "printf ready; exit 20" TIMEOUT tm OUTVAR s CODEVAR rc
+PRINT s
+PRINT rc + 1

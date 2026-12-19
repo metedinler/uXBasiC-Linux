@@ -722,3 +722,27 @@ bir adres üretimi olarak sayılmaz. Örnekler için bağımsız kontrolü çal�
 ```sh
 python3 -B tests/r2_numeric_surface/check_code_addresses.py /tmp/uxb-s076-new
 ```
+
+### Node üzerinde SHELL izni
+
+JS ve WAT'tan derlenen WASM, SHELL için açıkça yüklenen bir Linux
+sağlayıcısı kullanır. Sağlayıcı yüklü değilse ilk SHELL işlemi
+`UXB_SHELL_PROVIDER_REQUIRED` hatası verir. Tarayıcıya otomatik olarak
+işletim sistemi erişimi verilmez.
+
+Depo kökünde kaynak derlemesi için önce `linux/build_runtime.sh`, ardından
+`linux/build_node_shell.sh` çalıştırın. Hazır pakette
+`linux/out/uxb-shell` ve `linux/node_shell.cjs` bulunur. Yalnızca güvendiğiniz
+programlara bu izni verin. Komutlar Node sürecinin kullanıcı yetkileriyle
+çalışır. İzin tek Node çağrısına aittir.
+
+```sh
+node -r ./linux/node_shell.cjs program.js
+node -r ./linux/node_shell.cjs run_wasm.js
+```
+
+Sağlayıcı, ELF64 ile aynı Linux çalışma zamanını kullanır. NOWAIT yalnızca
+başlatmayı bekler. Diğer çağrılar tamamlanana veya TIMEOUT süresi dolana
+kadar Node iş parçacığını bekletir. Çıktılar UTF-8 metin olarak taşınır.
+`tests/shell_linux/check.py` beş motoru, sağlayıcısız çalışmayı ve gerçek
+dosya etkilerini denetler. WASM testi için PATH üzerinde wat2wasm gerekir.

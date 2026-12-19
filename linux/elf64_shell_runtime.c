@@ -62,3 +62,32 @@ int64_t uxb_shell_dispatch(const ShellCall *args) {
     free(data);
     return status;
 }
+
+#ifdef UXB_NODE_SHELL
+/* Synchronous IPC for Node and WASM. The native runtime returns C strings. */
+static Text *input(const char *arg) {
+    Text *slot = NULL;
+    capture(&slot, arg);
+    return slot;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 7) return 2;
+    Text *output = NULL, *errors = NULL;
+    ShellCall call = {input(argv[1]), atoi(argv[2]), strtoll(argv[3], NULL, 10),
+                      input(argv[4]), input(argv[5]), input(argv[6]), NULL, NULL};
+    if (!call.nowait) {
+        call.out_var = &output;
+        call.err_var = &errors;
+    }
+    int status = (int)uxb_shell_dispatch(&call);
+    printf("%s%c%s%c%d", value(output), 0, value(errors), 0, status);
+    free(output);
+    free(errors);
+    free((void *)call.command);
+    free((void *)call.run_path);
+    free((void *)call.out_path);
+    free((void *)call.err_path);
+    return 0;
+}
+#endif

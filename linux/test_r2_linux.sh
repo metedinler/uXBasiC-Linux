@@ -24,6 +24,7 @@ python3 -B "$files/check_artifacts.py" "$compiler" "$out/exports" --linux || sta
 python3 -B "$files/check_linux_imports.py" "$out/tools" || status=1
 python3 -B "$numeric/check_code_addresses.py" "$out/code_addresses" || status=1
 python3 -B tests/r2_data_read_restore/run_tests.py "$compiler" "$out/data" --linux || status=1
+linux/build_node_shell.sh
 python3 -B tests/shell_linux/check.py "$compiler" "$out/shell.json" || status=1
 python3 -B tests/shell_linux/check_types.py "$compiler" "$out/shell_types.json" || status=1
 sha256sum --check <<<"$fingerprint"
