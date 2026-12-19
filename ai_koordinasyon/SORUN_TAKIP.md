@@ -13641,3 +13641,27 @@ paketten 65/65 karşılaştırma ve 30/30 hata tanısı doğruladı.
 çağrı zorla kesilmiyor. Paylaşılan durum, BYREF ve tamsayı dışındaki
 görev parametreleri bu doğrulamaya dahil değil.
 Bağımsız linux/test_elf64.sh koşusunda 379 kontrol geçti.
+
+### KAPSAM-190 • Linux 336 • Kısmi ilerleme
+
+[490 R2 satırı](../docs/analiz/R2_LINUX_336.tsv) içinde ELF64 için 301 SAMPLE_PASS,
+15 REMOVED_PASS, 81 FAIL, 23 INCOMPLETE ve 70 UNMAPPED var. Beş yolda
+4462/4505 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 901/901,
+ELF64 858/901. Linux 334 ile ortak 4505 kontrolde altı iyileşme var.
+Önceden geçen bir kontrol kaybolmadı. Sayısal IR testi 218 AST ve 762 MIR
+kaydı bildirdi. Bellek, FFI ve semantik kontroller geçti. Metin taramasında
+dispatch 0, arşiv 609 ve diğer 25 eşleşme var.
+
+### KAPSAM-200 • Linux açık kilitleri • Kısmi
+
+Web ve ELF64 ortak sayısal kilit hizmetlerini kullanıyor. LOCK_ENTER,
+LOCK_LEAVE ve istisna sonrası kilit yığınını geri alma işlemleri yerel
+çalışma zamanına bağlandı. MIR_GOTO aynı yordamın etiket tablosunu kullanıyor.
+İstisna devam bloğunda tanımlanan tamsayı sabitlerinin yeri önceden
+ayrılıyor. Atama, kontrol akışında özgün yerinde çalışıyor.
+
+linux/test_locks.sh ile 30/30 karşılaştırma geçti. MUTEX, çoklu kilit,
+CONTINUE, EXIT FOR, RETURN, GOTO ve THROW sonrasında kilidi tekrar alma
+ve çağrı üzerinden SELF_DEADLOCK tanısı sınandı. Paylaşılan veri üzerinde
+işçiler arası yarışlar ve otomatik eşzamanlama bu testlerin kapsamı dışında.
+Bağımsız ELF64 koşusunda 379 kontrol geçti. Paket ikilisi ile R2 derleyicisi birebir aynı.

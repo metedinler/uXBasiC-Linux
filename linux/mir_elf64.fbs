@@ -176,6 +176,8 @@ End Function
 #include once "elf64_array_refs.fbs"
 #include once "elf64_records.fbs"
 #include once "elf64_tasks.fbs"
+#include once "../src/mir/mir_lock_service.bi"
+#include once "elf64_locks.fbs"
 #include once "elf64_ffi.fbs"
 #include once "elf64_text.fbs"
 #include once "elf64_collections.fbs"
@@ -289,6 +291,19 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
         slots(used).carrier = UXB_TID_I64
         slots(used).globalId = model.globalVarCount+k
         If fn = 0 Then ro &= ".local .Lglobal" & ElfNum(slots(used).globalId) & nl & ".comm .Lglobal" & ElfNum(slots(used).globalId) & ",8,8" & nl
+    Next
+    ' An exception continuation can initialize a loop bound in a later
+    ' numbered block. Reserve its slot now, but emit the store in that block.
+    For i As Integer = firstIdx To endIdx-1
+        With m.instructions(i)
+            If UXBMIRCanonicalId(m.instructions(i)) <> UXB_OPID_MIR_LOAD_CONST Then Continue For
+            If .resultTypeId <> UXB_TID_I32 AndAlso .resultTypeId <> UXB_TID_I64 Then Continue For
+            If Left(UCase(.resultName), 3) <> "__T" Then Continue For
+            If ElfFind(slots(), used, .resultName) Then Continue For
+            used += 1
+            slots(used).key = UCase(.resultName)
+            slots(used).carrier = .resultTypeId
+        End With
     Next
     For i As Integer = firstIdx To endIdx-1
         Dim ins As MIRIRInstruction Ptr = @m.instructions(i)
@@ -427,9 +442,9 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
                 code &= "jmp " & prefix & "_return" & nl
             End If
             Continue For
-        Case UXB_OPID_MIR_JMP, UXB_OPID_MIR_JMP_IF_TRUE, UXB_OPID_MIR_JMP_IF_FALSE
+        Case UXB_OPID_MIR_GOTO, UXB_OPID_MIR_JMP, UXB_OPID_MIR_JMP_IF_TRUE, UXB_OPID_MIR_JMP_IF_FALSE
             Dim target As Integer, jumpOp As String = "jmp"
-            If opId = UXB_OPID_MIR_JMP Then
+            If opId = UXB_OPID_MIR_JMP OrElse opId = UXB_OPID_MIR_GOTO Then
                 If argc <> 1 Then Return 0
                 target = ElfFind(labels(), labelCount, ins->operands(0))
             Else
@@ -478,7 +493,11 @@ Private Function ElfRoutine(ByRef model As MIRModule, ByRef m As UXBSemanticToCa
             Dim fileId As Integer = UXBMIRFileService(ins->operands(0))
             Dim roundId As Integer = UXBRoundModeId(ins->operands(0))
             Dim taskId As Integer = UXBMIRTaskService(ins->operands(0))
-            If taskId Then
+            Dim lockId As Integer = UXBMIRLockService(ins->operands(0))
+            If lockId Then
+                If ElfLockService(lockId, *ins, slots(), used, code, ro, destType) = 0 Then Return 0
+                If ins->resultName = "" Then Continue For
+            ElseIf taskId Then
                 If ElfSpawnService(taskId, *ins, slots(), used, routines(), code, destType) = 0 Then Return 0
                 If ins->resultName = "" Then Continue For
             ElseIf builtinId = UXB_OPID_INSTR Then

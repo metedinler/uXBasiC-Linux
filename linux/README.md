@@ -626,3 +626,11 @@ Run `linux/test_task_workers.sh` for AST, MIR, JS, WASM and ELF64. Set
 SPAWN uses libuxb_runtime for isolated integer THREAD and PARALEL bodies
 with up to eleven arguments. Running tasks observe cancellation at MIR
 block boundaries. This does not provide preemption inside a blocking call.
+
+### Explicit locks
+
+Run `linux/test_locks.sh` for explicit LOCK on variables and MUTEX handles.
+It checks repeated acquisition after normal and nonlocal exits and the
+SELF_DEADLOCK diagnostic for recursive acquisition through a procedure.
+The Linux backend calls the runtime lock stack for explicit lock groups.
+This suite does not establish automatic synchronization of shared data.

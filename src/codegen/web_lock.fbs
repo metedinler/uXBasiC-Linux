@@ -1,22 +1,16 @@
 #ifndef UXB_WEB_LOCK_FBS
 #define UXB_WEB_LOCK_FBS
 ' A lock stack belongs to a single generated program, never the browser process.
-Const UXB_WEB_MUTEX_NEW = 1020
-Const UXB_WEB_LOCK_ENTER = 1021
-Const UXB_WEB_LOCK_LEAVE = 1022
-Const UXB_WEB_LOCK_MARK = 1023
-Const UXB_WEB_LOCK_RELEASE_TO = 1024
+#include once "../mir/mir_lock_service.bi"
+Const UXB_WEB_MUTEX_NEW = UXB_MIR_MUTEX_NEW
+Const UXB_WEB_LOCK_ENTER = UXB_MIR_LOCK_ENTER
+Const UXB_WEB_LOCK_LEAVE = UXB_MIR_LOCK_LEAVE
+Const UXB_WEB_LOCK_MARK = UXB_MIR_LOCK_MARK
+Const UXB_WEB_LOCK_RELEASE_TO = UXB_MIR_LOCK_RELEASE_TO
 Const UXB_WEB_LOCK_ARG = 1025
 
 Private Function UXBWebLockService(ByRef target As String) As Integer
-    Select Case target
-    Case "MUTEX_NEW": Return UXB_WEB_MUTEX_NEW
-    Case "LOCK_ENTER": Return UXB_WEB_LOCK_ENTER
-    Case "LOCK_LEAVE": Return UXB_WEB_LOCK_LEAVE
-    Case "LOCK_MARK": Return UXB_WEB_LOCK_MARK
-    Case "LOCK_RELEASE_TO": Return UXB_WEB_LOCK_RELEASE_TO
-    End Select
-    Return 0
+    Return UXBMIRLockService(target)
 End Function
 
 Private Function UXBWebLockRuntime() As String
