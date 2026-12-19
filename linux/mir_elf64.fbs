@@ -8,6 +8,7 @@ Const ELF_RATIONAL As Integer = -1001
 ' Non-escaping local slots live in one aligned main frame.
 Const ELF_STRING_ITERATOR = -1000000
 Type UxbElfSlot
+    wideOffset As Integer
     ownsDescriptor As Integer
     generationWord As Integer
     borrowedField As Integer
@@ -178,8 +179,13 @@ End Sub
 
 #include once "../src/mir/mir_class_service.bi"
 #include once "elf64_dispatch.fbs"
+Private Function ElfWide(ByVal tid As Integer) As Integer
+    Return tid = UXB_TID_F80 OrElse tid = UXB_TID_F128
+End Function
+
 #include once "elf64_storage.fbs"
 #include once "elf64_big.fbs"
+#include once "elf64_extended.fbs"
 #include once "../src/mir/mir_task_service.bi"
 #include once "../src/mir/isolated_task.fbs"
 Private Function ElfSpawnTarget(ByVal raw As String) As String
@@ -359,7 +365,7 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             i += 1
             Continue For
         End If
-        If ElfScalar(destType) = 0 AndAlso destType <> UXB_TID_VOID AndAlso destType <> UXB_TID_ARRAY AndAlso ins->resultName <> "" Then
+        If ElfWide(destType) = 0 AndAlso ElfScalar(destType) = 0 AndAlso destType <> UXB_TID_VOID AndAlso destType <> UXB_TID_ARRAY AndAlso ins->resultName <> "" Then
             destType = ElfReferenceCarrier(model, destType, ins->resultTypeSpelling)
             If destType = UXB_TID_NAMED AndAlso opId = UXB_OPID_MIR_LOAD_CONST AndAlso i+1 < endIdx AndAlso ins->operands(0) = "0" Then
                 Dim holder As MIRIRInstruction Ptr = @m.instructions(i+1)
@@ -404,6 +410,13 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
         why = "ELF64 desteklenmeyen komut veya operand " & ins->opcode & " (MIR " & ElfNum(i) & ")"
         code &= ElfResolve(slots(), lhs, "r10")
         code &= ElfResolve(slots(), rhs, "r11")
+        Dim wideInput As Integer = (lhs > 0 AndAlso ElfWide(slots(lhs).carrier)) OrElse (rhs > 0 AndAlso ElfWide(slots(rhs).carrier))
+        If opId = UXB_OPID_MIR_LOAD_CONST Then wideInput = 0
+        If ElfWide(destType) OrElse (wideInput AndAlso destType = UXB_TID_F64) Then
+            If ElfWideEmit(*ins, opId, destType, slots(), used, lhs, rhs, frameWords, code) = 0 Then Return 0
+            Continue For
+        End If
+        If wideInput AndAlso opId <> UXB_OPID_MIR_CALL Then Return 0
         Select Case opId
         Case UXB_OPID_MIR_LABEL
             Dim symbolName As String = ins->resultName
@@ -559,6 +572,13 @@ Private Function ElfRoutine(ByVal trackCursor As Integer, ByRef model As MIRModu
             Dim consoleCall As Integer = ElfConsoleCall(builtinId, *ins, slots(), used, code)
             If consoleCall < 0 Then Return 0
             Dim atomicId As Integer = UXBMIRAtomicService(ins->operands(0))
+            If wideInput Then
+                If argc <> 2 OrElse rhs <= 0 OrElse printId <> UXB_MIR_PRINT_VALUE Then Return 0
+                If ElfWideArg(slots(), rhs, "r11", "rdi", code) < 80 Then Return 0
+                code &= "call uxb_extended_print" & IIf(slots(rhs).carrier = UXB_TID_F80, "80", "128") & nl
+                If trackCursor Then code &= "mov edi, eax" & nl & "call uxb_console_advance" & nl
+                Continue For
+            End If
             If builtinId = UXB_OPID_BIGINIT Then
                 If ElfBigInit(*ins, slots(), used, destType, code) = 0 Then Return 0
             ElseIf argc = 2 AndAlso rhs > 0 AndAlso ElfIsBig(slots(rhs).carrier) AndAlso (builtinId = UXB_OPID_STR OrElse printId = UXB_MIR_PRINT_VALUE) Then

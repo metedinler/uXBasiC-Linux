@@ -1,0 +1,64 @@
+Private Function ElfWideAddr(slots() As UxbElfSlot, ByVal idx As Integer) As String
+    If slots(idx).globalId Then Return "[rip+.Lglobal" & ElfNum(slots(idx).globalId) & "]"
+    Return "[rbp-" & ElfNum(slots(idx).wideOffset) & "]"
+End Function
+
+Private Function ElfWideArg(slots() As UxbElfSlot, ByVal idx As Integer, ByVal baseReg As String, ByVal reg As String, ByRef code As String) As Integer
+    If idx <= 0 OrElse slots(idx).indirect Then Return -1
+    Dim tid As Integer = slots(idx).carrier
+    If ElfWide(tid) Then
+        If slots(idx).globalId = 0 AndAlso slots(idx).wideOffset = 0 Then Return -1
+        code &= "lea " & reg & ", " & ElfWideAddr(slots(), idx) & Chr(10)
+        Return IIf(tid = UXB_TID_F80, 80, 128)
+    End If
+    Dim tag As Integer = ElfBigSource(tid, -1)
+    If tag < 1 OrElse tag > 3 Then Return -1
+    code &= ElfLoadBits(slots(), idx, baseReg, reg)
+    Return tag
+End Function
+
+Private Function ElfWideEmit(ByRef ins As MIRIRInstruction, ByVal opId As Integer, ByVal dest As Integer, slots() As UxbElfSlot, ByRef used As Integer, ByVal lhs As Integer, ByVal rhs As Integer, ByRef words As Integer, ByRef code As String) As Integer
+    Dim nl As String = Chr(10), op As Integer = UXBBigOperationId(opId)
+    Dim a As Integer, b As Integer
+    If ins.resultName = "" Then Return 0
+    Select Case opId
+    Case UXB_OPID_MIR_LOAD_CONST, UXB_OPID_MIR_LOCAL_DECL
+        If opId = UXB_OPID_MIR_LOAD_CONST AndAlso ins.operands(0) <> "0" Then Return 0
+        code &= "xor edx, edx" & nl
+    Case UXB_OPID_MIR_STORE_LOCAL, UXB_OPID_MIR_LOAD_LOCAL, UXB_OPID_MIR_NEG, UXB_OPID_MIR_FNEG
+        a = ElfWideArg(slots(), lhs, "r10", "rdx", code)
+        If opId = UXB_OPID_MIR_NEG OrElse opId = UXB_OPID_MIR_FNEG Then op = -1
+    Case Else
+        If op < UXB_BIG_ADD OrElse op > UXB_BIG_DIV Then Return 0
+        a = ElfWideArg(slots(), lhs, "r10", "rdx", code)
+        b = ElfWideArg(slots(), rhs, "r11", "rcx", code)
+    End Select
+    If a < 0 OrElse b < 0 Then Return 0
+    If b = 0 Then code &= "xor ecx, ecx" & nl
+    Dim idx As Integer = ElfFind(slots(), used, ins.resultName)
+    If idx = 0 Then
+        If used >= UBound(slots) Then Return 0
+        used += 1: idx = used
+        slots(idx).key = UCase(Trim(ins.resultName))
+        slots(idx).carrier = dest
+        If ElfWide(dest) Then
+            If words = 0 Then words = UBound(slots)
+            words = (words + 3) And Not 1
+            slots(idx).wideOffset = words * 8
+        End If
+    End If
+    If slots(idx).carrier <> dest OrElse slots(idx).indirect Then Return 0
+    Dim suffix As String
+    If ElfWide(dest) Then
+        If slots(idx).wideOffset = 0 AndAlso slots(idx).globalId = 0 Then Return 0
+        code &= "lea rdi, " & ElfWideAddr(slots(), idx) & nl
+        suffix = IIf(dest = UXB_TID_F80, "80", "128")
+    Else
+        If dest <> UXB_TID_F64 Then Return 0
+        code &= "lea rdi, " & ElfDirect(slots(), idx) & nl
+        suffix = "64"
+    End If
+    code &= "mov esi, " & ElfNum(op) & nl & "mov r8d, " & ElfNum(a) & nl & "mov r9d, " & ElfNum(b) & nl
+    code &= "call uxb_extended_eval" & suffix & nl
+    Return 1
+End Function

@@ -13834,3 +13834,20 @@ bağlandı. Paket koşusunda 14 örnek beş motorda 70/70 geçti.
 30 basamaklı tamsayı, karma hassasiyet ve aralık bölmesi sınandı.
 Değerler kapanışa kadar tutulduğu için uzun döngülerde bellek tüketimi
 artabilir. Dizi ve harici çağrı desteği bu testlerle doğrulanmadı.
+
+### KAPSAM-190 • Linux 350 • R2
+
+docs/analiz/R2_LINUX_350.tsv içinde 350 örnek geçti, 40 başarısız,
+15 eksik, 70 eşleşmemiş, 15 kaldırılmış öğenin kontrolü geçti.
+4750/4760 geçti. AST, MIR, JS ve WAT üzerinden WASM ayrı ayrı 952/952,
+ELF64 942/952. Linux 349 ile karşılaştırmada def_defaults, f80 ve f128
+düzeldi. Önceden geçen kontrollerde gerileme yok.
+
+### KAPSAM-208 • ELF64 F80, F128 ve DEFEXT • Kısmi
+
+Paket ve çalışma ağacında üç örnek beş motorda 15/15 geçti.
+ELF64 üzerinde (2^53 + 1) - 2^53 işlemi F80 ile ve (2^64 + 1) - 2^64
+işlemi F128 ile 1 verdi. Diğer motorlarda bu hassasiyet doğrulanmadı.
+MIR F64 sonuç istediğinde yuvarlama yapılır. Quadmath gereklidir.
+Sayısal IR taraması dispatch 0, arşiv 609, diğer 25 eşleşme bildirdi.
+Bağımsız ELF64 379/379 ve paket REF 55/55 geçti.

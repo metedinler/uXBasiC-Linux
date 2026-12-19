@@ -85,9 +85,9 @@ Private Function ElfGlobals(ByRef model As MIRModule, ByVal fn As Integer, slots
             elementId = carrier
             carrier = UXB_TID_ARRAY
         End If
-        If carrier <> UXB_TID_ARRAY AndAlso ElfScalar(carrier) = 0 Then Continue For
+        If carrier <> UXB_TID_ARRAY AndAlso ElfScalar(carrier) = 0 AndAlso ElfWide(carrier) = 0 Then Continue For
         If fn = 0 Then
-            ro &= ".local .Lglobal" & ElfNum(g+1) & Chr(10) & ".comm .Lglobal" & ElfNum(g+1) & ",8,8" & Chr(10)
+            ro &= ".local .Lglobal" & ElfNum(g+1) & Chr(10) & ".comm .Lglobal" & ElfNum(g+1) & IIf(ElfWide(carrier), ",16,16", ",8,8") & Chr(10)
         Else
             If ElfFind(slots(), used, key) Then Continue For
             Dim shadowed As Integer = 0

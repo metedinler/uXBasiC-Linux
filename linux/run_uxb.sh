@@ -54,6 +54,7 @@ if (( ${#libs[@]} )); then
 fi
 if grep -q "^call uxb_vm_" "$tmp/main.s"; then libs+=("$root/linux/elf64_virtual_runtime.c"); fi
 if grep -q "^call uxb_addr_" "$tmp/main.s"; then libs+=("$root/linux/elf64_address_runtime.c"); fi
+if grep -q "^call uxb_extended_" "$tmp/main.s"; then libs+=("$root/linux/elf64_extended_runtime.c" -lquadmath); fi
 if grep -q "^call uxb_big_" "$tmp/main.s"; then
     libs+=("$root/linux/elf64_big_runtime.c" -L"$out/lib" -luxb_bigfp -Wl,-rpath,'$ORIGIN/lib' -Wl,-rpath,"$out/lib")
 fi

@@ -668,3 +668,13 @@ with the executable and install its GMP and MPFR dependencies. The native
 runtime retains immutable values until shutdown. Long loops may accumulate
 intermediate values. The scalar tests cover mixed precision and do not
 establish arbitrary-precision array or foreign-call support.
+
+### ELF64 geniş kayan nokta
+
+`linux/test_extended.sh` F80, F128 ve DEFEXT örneklerini beş motorda,
+ayrıca 2^53 ve 2^64 üzerindeki birim farklarını ELF64 üzerinde sınar.
+Skaler işlemler x86-64 long double ve GCC __float128 kullanır.
+Bu programlar için GCC quadmath başlıkları ve libquadmath gerekir.
+Sonuç türünü MIR belirler. F64 sonuçlu işlemlerde değer F64'e yuvarlanır.
+Diziler, harici çağrılar ve tüm motorlarda yüksek hassasiyet eşitliği
+bu testlerin kapsamı dışındadır.
